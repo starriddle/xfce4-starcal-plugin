@@ -1,0 +1,6 @@
+# 含可翻译字符串的文件清单（阶段 2 启用 i18n 时取消注释并核对）：
+# panel-plugin/plugin.c
+# panel-plugin/panel-button.c
+# panel-plugin/calendar-window.c
+# panel-plugin/settings-dialog.c
+# data/calendar.desktop.in

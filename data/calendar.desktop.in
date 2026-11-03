@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=X-XFCE-PanelPlugin
+Encoding=UTF-8
+_Name=Calendar
+_Comment=Calendar panel plugin with traditional calendars and world clock
+Icon=view-calendar
+X-XFCE-Module=calendar
+X-XFCE-Module-Path=@PLUGIN_LIBDIR@
+X-XFCE-Unique=false

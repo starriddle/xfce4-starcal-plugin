@@ -1,0 +1,52 @@
+project(
+    'xfce4-calendar-plugin', 'c',
+    version: '0.1.0',
+    meson_version: '>= 0.53.0',
+    default_options: [
+        'c_std=c11',
+        'warning_level=2',
+    ],
+)
+
+# 版本策略（docs/design.md §4）：Xfce 各库严格 pin >= 4.20.0
+gtk_dep = dependency('gtk+-3.0', version: '>= 3.24.0')
+panel_dep = dependency('libxfce4panel-2.0', version: '>= 4.20.0')
+ui_dep = dependency('libxfce4ui-2', version: '>= 4.20.0')
+xfconf_dep = dependency('libxfconf-0', version: '>= 4.20.0')
+
+plugin_deps = [gtk_dep, panel_dep, ui_dep, xfconf_dep]
+
+prefix = get_option('prefix')
+plugin_libdir = join_paths(prefix, get_option('libdir'), 'xfce4', 'panel', 'plugins')
+plugin_datadir = join_paths(prefix, get_option('datadir'), 'xfce4', 'panel', 'plugins')
+
+conf = configuration_data()
+conf.set_quoted('GETTEXT_PACKAGE', meson.project_name())
+conf.set_quoted('VERSION', meson.project_version())
+
+plugin_libdir_conf = configuration_data()
+plugin_libdir_conf.set('PLUGIN_LIBDIR', plugin_libdir)
+
+# 插件描述文件（面板按此识别插件；阶段 2 换 i18n.merge_file 做本地化）
+calendar_desktop = configure_file(
+    input: 'data/calendar.desktop.in',
+    output: 'calendar.desktop',
+    configuration: plugin_libdir_conf,
+    install: true,
+    install_dir: plugin_datadir,
+)
+
+shared_module(
+    'calendar',
+    'panel-plugin/plugin.c',
+    c_args: [
+        '-DG_LOG_DOMAIN="@0@"'.format(meson.project_name()),
+    ],
+    dependencies: plugin_deps,
+    install: true,
+    install_dir: plugin_libdir,
+)
+
+# i18n（阶段 2 启用）：po/LINGUAS、po/POTFILES.in 已就位
+# i18n = import('i18n')
+# i18n.gettext(meson.project_name(), po_dir: join_paths(meson.project_source_root(), 'po'))

@@ -1,0 +1,10 @@
+build/
+build.*/
+.zcode/
+*.o
+*.a
+*.so
+*.mo
+*.gmo
+*.pot
+*.desktop
