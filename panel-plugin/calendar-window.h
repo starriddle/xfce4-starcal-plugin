@@ -1,0 +1,33 @@
+/*
+ * panel-plugin/calendar-window.h - 点击弹出的日历窗口
+ */
+
+#ifndef __CAL_CALENDAR_WINDOW_H__
+#define __CAL_CALENDAR_WINDOW_H__
+
+#include <gtk/gtk.h>
+#include <libxfce4panel/libxfce4panel.h>
+
+G_BEGIN_DECLS
+
+typedef struct _CalCalendarWindow CalCalendarWindow;
+
+/*
+ * 创建日历窗口管理对象（窗口本体延迟到首次弹出时创建，之后复用）。
+ * @anchor_button 为面板上的锚定按钮（toggle 状态与之同步）。
+ */
+CalCalendarWindow *
+cal_calendar_window_new (XfcePanelPlugin *plugin,
+                         GtkWidget *anchor_button);
+
+/* 开关弹窗：可见则隐藏，否则定位并弹出（定位/关闭行为由 panel 侧处理） */
+void
+cal_calendar_window_toggle (CalCalendarWindow *window);
+
+/* 销毁窗口并释放对象 */
+void
+cal_calendar_window_free (CalCalendarWindow *window);
+
+G_END_DECLS
+
+#endif /* !__CAL_CALENDAR_WINDOW_H__ */

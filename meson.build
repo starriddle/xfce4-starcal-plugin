@@ -20,15 +20,11 @@ prefix = get_option('prefix')
 plugin_libdir = join_paths(prefix, get_option('libdir'), 'xfce4', 'panel', 'plugins')
 plugin_datadir = join_paths(prefix, get_option('datadir'), 'xfce4', 'panel', 'plugins')
 
-conf = configuration_data()
-conf.set_quoted('GETTEXT_PACKAGE', meson.project_name())
-conf.set_quoted('VERSION', meson.project_version())
-
 plugin_libdir_conf = configuration_data()
 plugin_libdir_conf.set('PLUGIN_LIBDIR', plugin_libdir)
 
 # 插件描述文件（面板按此识别插件；阶段 2 换 i18n.merge_file 做本地化）
-calendar_desktop = configure_file(
+configure_file(
     input: 'data/calendar.desktop.in',
     output: 'calendar.desktop',
     configuration: plugin_libdir_conf,
@@ -36,9 +32,18 @@ calendar_desktop = configure_file(
     install_dir: plugin_datadir,
 )
 
+plugin_sources = files(
+    'panel-plugin/plugin.c',
+    'panel-plugin/panel-button.c',
+    'panel-plugin/calendar-window.c',
+    'core/format.c',
+    'core/clock.c',
+)
+
 shared_module(
     'calendar',
-    'panel-plugin/plugin.c',
+    plugin_sources,
+    include_directories: include_directories('.'),
     c_args: [
         '-DG_LOG_DOMAIN="@0@"'.format(meson.project_name()),
     ],

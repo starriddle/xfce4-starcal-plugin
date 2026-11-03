@@ -1,0 +1,57 @@
+/*
+ * panel-plugin/panel-button.h - 面板按钮：时间显示、tooltip、点击开关日历弹窗
+ */
+
+#ifndef __CAL_PANEL_BUTTON_H__
+#define __CAL_PANEL_BUTTON_H__
+
+#include <gtk/gtk.h>
+#include <libxfce4panel/libxfce4panel.h>
+
+#include "core/clock.h"
+
+G_BEGIN_DECLS
+
+typedef struct _CalPanelButton CalPanelButton;
+
+/*
+ * 创建面板按钮（toggle button + 时间标签）。
+ * 默认状态：format = "%H:%M"，tooltip 开启且独立格式。
+ */
+CalPanelButton *
+cal_panel_button_new (XfcePanelPlugin *plugin);
+
+/* 取按钮控件（加到 XfcePanelPlugin 容器用） */
+GtkWidget *
+cal_panel_button_get_widget (CalPanelButton *button);
+
+/* 设置主显示格式；刷新间隔自动跟随（含秒 1s，否则 60s） */
+void
+cal_panel_button_set_format (CalPanelButton *button,
+                             const gchar *format);
+
+const gchar *
+cal_panel_button_get_format (CalPanelButton *button);
+
+/* 悬浮提示（tooltip）：开关与独立格式 */
+void
+cal_panel_button_set_tooltip_enabled (CalPanelButton *button,
+                                      gboolean enabled);
+
+gboolean
+cal_panel_button_get_tooltip_enabled (CalPanelButton *button);
+
+void
+cal_panel_button_set_tooltip_format (CalPanelButton *button,
+                                     const gchar *format);
+
+const gchar *
+cal_panel_button_get_tooltip_format (CalPanelButton *button);
+
+/* 销毁（含关闭弹窗、停止时间源） */
+void
+cal_panel_button_free (CalPanelButton *button);
+
+G_END_DECLS
+
+#endif /* !__CAL_PANEL_BUTTON_H__ */
