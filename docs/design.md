@@ -131,6 +131,7 @@ struct _CalendarFeature
 - `XfceTitledDialog`（libxfce4ui），入口：部件右键菜单"属性"→ `configure-plugin` 回调。
 - 阶段 0–2 仅一页"外观"：格式预设下拉 + 自定义格式输入框、刷新间隔、tooltip 开关 + tooltip 格式。
 - 所有控件改动立即写入 SettingsStore（即时生效），对话框无独立确定/取消回滚语义（与面板插件惯例一致）。
+- **生命周期（方案 A：关闭即销毁，用户确认）**：所有者把指针槽位（`&plugin->dialog`）交给对话框对象；GTK 任意销毁路径（关闭按钮/标题栏 ×/所有者主动 destroy）统一汇入 destroy 回调——**先回置 `*owner = NULL` 再释放自身**，顺序与单次释放由单点回调保证。所有者侧 free_data 仅经 `cal_settings_dialog_free` → `gtk_widget_destroy` 触发同一回调。
 
 ### 3.9 多语言（i18n）
 - gettext：`GETTEXT_PACKAGE=xfce4-calendar-plugin`；`po/LINGUAS`（首批 `zh_CN`）、`po/POTFILES.in`。

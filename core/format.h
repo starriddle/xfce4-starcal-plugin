@@ -6,11 +6,11 @@
 #define __CAL_FORMAT_H__
 
 #include <glib.h>
-#include <glib-object.h>
+#include <glib/gi18n.h>
 
 G_BEGIN_DECLS
 
-/* 单个显示格式预设（id 用于设置存储；display_name 供阶段 2 设置界面与翻译） */
+/* 单个显示格式预设（id 用于设置存储；display_name 供设置界面显示，用 N_ 标记翻译） */
 typedef struct
 {
     const gchar *id;

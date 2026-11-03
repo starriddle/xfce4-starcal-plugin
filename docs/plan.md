@@ -42,25 +42,27 @@ docs/
 
 **工作流约定**：每个阶段开始前，先把已完成成果做一次本地 `git commit`（不自动推送）；提交信息按阶段编号。
 
-### 阶段 0：文档 → 依赖 → 骨架（进行中）
+### 阶段 0：文档 → 依赖 → 骨架（已完成）
 1. [x] 保存本计划到 `docs/plan.md`
-2. [ ] 需求文档 `docs/requirements.md`
-3. [ ] 设计文档 `docs/design.md`
-4. [ ] **暂停点：文档交用户确认后再进入编码**
-5. [ ] 依赖分类安装与记录（① 开发依赖 ② 运行时依赖 ③ 自动带入的传递依赖；安装前 `apt-get --simulate` 快照、安装后对照 `/var/log/apt/history.log` 核实；各类附回退命令）
+2. [x] 需求文档 `docs/requirements.md`
+3. [x] 设计文档 `docs/design.md`
+4. [x] 文档交用户确认（已确认，含多实例 F7、严格 4.20+、本机环境等澄清）
+5. [x] 依赖分类安装与记录（① 开发依赖 ② 运行时依赖 ③ 自动带入 84 包；含 libbz2 对齐事件与连带移除恢复，见 system-packages.md）
 6. [x] 运行环境确认：Xubuntu 26.10 / Xfce 4.20 / GTK 3.24.52（用户提供，满足严格 4.20+ 策略）
-7. [ ] 创建项目骨架 + `git init`（不自动提交）
+7. [x] 创建项目骨架 + `git init`
 
-### 阶段 1：时钟基础
-- [ ] `panel-plugin/plugin.c`：`XFCE_PANEL_PLUGIN_REGISTER_FUNCTION` 注册，多实例
-- [ ] `panel-plugin/panel-button.c`：GDateTime 定时刷新（每秒/每分可配）+ 格式渲染（预设：24h/12h/带秒/日期+时间；自定义 strftime）
-- [ ] 悬浮提示：开关 + 独立格式（预设/自定义，默认完整日期时间）
-- [ ] `panel-plugin/calendar-window.c`：点击弹 GtkCalendar 弹窗（定位/失焦关闭/Esc，对照面板内置 `clock.c`）
+### 阶段 1：时钟基础（已完成，含三轮修复）
+- [x] `panel-plugin/plugin.c`：`XFCE_PANEL_PLUGIN_REGISTER` 注册（以 4.20 头文件为准修正宏名），多实例
+- [x] `panel-plugin/panel-button.c`：GDateTime 定时刷新 + 格式渲染（预设：24h/12h/带秒/日期+时间；自定义 strftime）
+- [x] 悬浮提示：开关 + 独立格式（悬浮期间独立时间源，秒数每秒跳动）
+- [x] `panel-plugin/calendar-window.c`：点击弹 GtkCalendar 弹窗（定位/失焦关闭/Esc，复用 `xfce_panel_plugin_popup_window`）
+- [x] 修复记录：desktop 文件按面板 4.20 契约重写；分钟对齐延迟 guint 下溢（时钟停摆）改整数秒算术；秒模式对齐墙钟整秒边界
 
-### 阶段 2：设置持久化 + 多语言
-- [ ] xfconf channel `xfce4-calendar-plugin`，`xfce_panel_plugin_get_property_base()` 按实例存取
-- [ ] `panel-plugin/settings-dialog.c`：XfceTitledDialog 外观页，改动即时生效
-- [ ] gettext：meson i18n、`po/LINGUAS`（zh_CN）、`POTFILES.in`、desktop 本地化
+### 阶段 2：设置持久化 + 多语言（已完成，含三次修复）
+- [x] xfconf channel `xfce4-calendar-plugin`，`xfce_panel_plugin_get_property_base()` 按实例存取，`xfconf_g_property_bind` 双向绑定
+- [x] `panel-plugin/settings-dialog.c`：XfceTitledDialog 外观页（预设下拉+自定义输入联动、tooltip 开关），改动即时生效；生命周期=方案 A（关闭即销毁，二级指针回置）
+- [x] gettext：meson i18n、`po/LINGUAS`（zh_CN）、`POTFILES.in`、desktop 本地化（msgfmt --desktop）
+- [x] 修复记录：g_signal_connect_object 误用（notify 链路断）、store 默认值缺失、对话框悬空指针
 
 ### 阶段 3：传统历法（下一里程碑，开工前细化并确认）
 - [ ] `features/feature-provider.h` 统一接口（id/名称/弹窗贡献/设置页/xfconf 前缀）

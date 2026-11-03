@@ -1,0 +1,7 @@
+#ifndef __CAL_CONFIG_H__
+#define __CAL_CONFIG_H__
+
+#mesondefine GETTEXT_PACKAGE
+#mesondefine LOCALEDIR
+
+#endif /* !__CAL_CONFIG_H__ */

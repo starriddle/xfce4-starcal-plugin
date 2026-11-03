@@ -6,13 +6,13 @@
 
 #include <string.h>
 
-/* 预设定义表（阶段 2 起显示名走 gettext） */
+/* 预设定义表（display_name 用 N_ 标记，使用处经 _() 翻译） */
 static const CalFormatPreset cal_format_presets[] =
 {
-    { "24h",      "%H:%M",           "24-hour"        },
-    { "12h",      "%I:%M %p",        "12-hour"        },
-    { "seconds",  "%H:%M:%S",        "With seconds"   },
-    { "datetime", "%Y-%m-%d %H:%M",  "Date and time"  },
+    { "24h",      "%H:%M",           N_("24-hour")        },
+    { "12h",      "%I:%M %p",        N_("12-hour")        },
+    { "seconds",  "%H:%M:%S",        N_("With seconds")   },
+    { "datetime", "%Y-%m-%d %H:%M",  N_("Date and time")  },
 };
 
 const CalFormatPreset *

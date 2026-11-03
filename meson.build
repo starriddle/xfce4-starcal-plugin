@@ -1,7 +1,7 @@
 project(
     'xfce4-calendar-plugin', 'c',
     version: '0.1.0',
-    meson_version: '>= 0.53.0',
+    meson_version: '>= 0.56.0',
     default_options: [
         'c_std=c11',
         'warning_level=2',
@@ -20,14 +20,23 @@ prefix = get_option('prefix')
 plugin_libdir = join_paths(prefix, get_option('libdir'), 'xfce4', 'panel', 'plugins')
 plugin_datadir = join_paths(prefix, get_option('datadir'), 'xfce4', 'panel', 'plugins')
 
-plugin_libdir_conf = configuration_data()
-plugin_libdir_conf.set('PLUGIN_LIBDIR', plugin_libdir)
-
-# 插件描述文件（面板按此识别插件；阶段 2 换 i18n.merge_file 做本地化）
+# config.h：gettext 包名与 locale 目录
+i18n = import('i18n')
+conf = configuration_data()
+conf.set_quoted('GETTEXT_PACKAGE', meson.project_name())
+conf.set_quoted('LOCALEDIR', join_paths(prefix, get_option('localedir')))
 configure_file(
+    input: 'config.h.in',
+    output: 'config.h',
+    configuration: conf,
+)
+
+# 插件描述文件（msgfmt --desktop 由 po 合并本地化）
+i18n.merge_file(
     input: 'data/calendar.desktop.in',
     output: 'calendar.desktop',
-    configuration: plugin_libdir_conf,
+    type: 'desktop',
+    po_dir: 'po',
     install: true,
     install_dir: plugin_datadir,
 )
@@ -36,6 +45,8 @@ plugin_sources = files(
     'panel-plugin/plugin.c',
     'panel-plugin/panel-button.c',
     'panel-plugin/calendar-window.c',
+    'panel-plugin/settings-store.c',
+    'panel-plugin/settings-dialog.c',
     'core/format.c',
     'core/clock.c',
 )
@@ -52,6 +63,5 @@ shared_module(
     install_dir: plugin_libdir,
 )
 
-# i18n（阶段 2 启用）：po/LINGUAS、po/POTFILES.in 已就位
-# i18n = import('i18n')
-# i18n.gettext(meson.project_name(), po_dir: join_paths(meson.project_source_root(), 'po'))
+# 翻译定义见 po/meson.build
+subdir('po')

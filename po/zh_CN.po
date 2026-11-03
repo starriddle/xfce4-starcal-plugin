@@ -1,0 +1,52 @@
+# zh_CN translations for xfce4-calendar-plugin.
+# Copyright (C) 2026 THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the xfce4-calendar-plugin package.
+msgid ""
+msgstr ""
+"Project-Id-Version: xfce4-calendar-plugin 0.1.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-04 03:00+0800\n"
+"PO-Revision-Date: 2026-11-04 03:00+0800\n"
+"Last-Translator: chen\n"
+"Language-Team: Chinese (Simplified)\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Calendar"
+msgstr "日历"
+
+msgid "Calendar panel plugin with traditional calendars and world clock"
+msgstr "日历面板插件：支持传统历法与世界时钟"
+
+msgid "24-hour"
+msgstr "24 小时制"
+
+msgid "12-hour"
+msgstr "12 小时制"
+
+msgid "With seconds"
+msgstr "显示秒"
+
+msgid "Date and time"
+msgstr "日期和时间"
+
+msgid "Custom"
+msgstr "自定义"
+
+msgid "Display format:"
+msgstr "显示格式："
+
+msgid "Show _tooltip"
+msgstr "显示悬浮提示(_T)"
+
+msgid "Tooltip format:"
+msgstr "悬浮提示格式："
+
+msgid "Calendar settings"
+msgstr "日历设置"
+
+msgid "_Close"
+msgstr "关闭(_C)"
