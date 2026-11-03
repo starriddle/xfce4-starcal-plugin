@@ -68,16 +68,33 @@ cal_clock_next_delay_ms (const CalClock *clock)
     GDateTime *now;
     guint delay;
 
-    if (clock->interval_ms != 60000)
-        return clock->interval_ms;
+    switch (clock->interval_ms)
+    {
+        case 1000:
+            /* 秒模式：对齐到下一整秒边界（不锁定启动相位） */
+            now = g_date_time_new_now_local ();
+            delay = 1000 - (guint) (g_date_time_get_microsecond (now) / 1000);
+            g_date_time_unref (now);
+            break;
 
-    now = g_date_time_new_now_local ();
-    delay = 60000 - (guint) (g_date_time_get_seconds (now) * 1000
-                             + g_date_time_get_microsecond (now) / 1000);
-    g_date_time_unref (now);
+        case 60000:
+            /* 分模式：对齐到下一整分边界。分钟内已流逝的毫秒数 =
+             * 整数秒 × 1000 + 微秒/1000。注意不能用 g_date_time_get_seconds
+             * （含小数秒），再叠加 get_microsecond 会重复计数并下溢 guint。
+             */
+            now = g_date_time_new_now_local ();
+            delay = 60000 - (guint) (g_date_time_get_second (now) * 1000
+                                     + g_date_time_get_microsecond (now) / 1000);
+            g_date_time_unref (now);
+            break;
+
+        default:
+            delay = clock->interval_ms;
+            break;
+    }
 
     if (delay == 0)
-        delay = 60000;
+        delay = clock->interval_ms;
 
     return delay;
 }

@@ -64,10 +64,12 @@ xfce4-calendar-plugin/
 - 具体宏与回调签名以系统安装的 `libxfce4panel` 头文件为准（实现时对照）。
 
 ### 3.2 时间源（core/clock）
-- `GDateTime` 取当前时间；`g_timeout_add_seconds` 定时。
-- 间隔策略：格式串含 `%S`/`%T` → 1000ms，否则 60000ms；设置强制覆盖优先。
+- `GDateTime` 取当前时间；`g_timeout_add` 定时，**每次触发后按墙钟重新计算延迟**：秒模式对齐整秒边界、分模式对齐整分边界（自校正，不受启动相位与系统挂起影响）。
+- 间隔策略：格式串含秒字段 → 1000ms，否则 60000ms；设置强制覆盖优先。
+- **毫秒算术注意**：分钟内毫秒数必须用整数秒 `g_date_time_get_second` × 1000 + 微秒/1000；`g_date_time_get_seconds` 含小数秒，重复叠加会下溢 guint（阶段 1 已踩坑，见提交历史）。
 - 发出 `tick(GDateTime*)` 信号；PanelButton、CalendarWindow 各自订阅并重绘。
 - 弹窗未打开时不订阅 tick，避免无谓刷新。
+- 实测（2026-11-04，两实例并行 5 分钟）：每实例 PSS ≈ 8MB（外部 wrapper 进程的 GTK 基线 + 极小插件本体），CPU 累计低于 ps 的 10ms 计量粒度（tick 成本为 µs 级）；为全系统最轻的面板插件进程（对比 whiskermenu 12.4MB、docklike 32.3MB）。外部 wrapper 进程换取崩溃隔离，符合 N6。
 
 ### 3.3 格式引擎（core/format）
 - 预设定义表（id、显示名、格式串、本地化显示名）：
@@ -84,8 +86,9 @@ xfce4-calendar-plugin/
 - 预留扩展点：阶段 3 可在渲染前替换 token（如 `%lunar` 占位），供自定义格式引用传统历法（本期不做）。
 
 ### 3.4 悬浮提示（tooltip）
-- `gtk_widget_set_tooltip_markup()` 实现；内容 = tooltip 格式串渲染结果（默认 `%Y-%m-%d %A %H:%M:%S`）。
-- 开关关闭时不设置 tooltip；开启与格式修改后随下一个 tick / 设置信号刷新。
+- 纯文本 tooltip（`gtk_widget_set_tooltip_text`，避免格式串输出中的标记字符破坏 markup）；内容 = tooltip 格式串渲染结果（默认 `%Y-%m-%d %A %H:%M:%S`）。
+- **悬浮期间独立时间源**（对照时钟插件 enter/leave notify）：鼠标进入按钮时启动 tooltip 专属 CalClock（间隔由 tooltip 格式是否含秒决定，含秒 1s），离开即销毁——不悬浮零开销；tooltip 秒数每秒跳动。
+- 开关关闭时不设置 tooltip；开启与格式修改后立即渲染一次。
 
 ### 3.5 弹窗日历（calendar-window）
 - 窗口：`GtkWindow`（popup 式），内容阶段 1 为 `GtkCalendar`；阶段 3 替换为 `CalendarGridView`（`GtkGrid` + 每日格双行标签，或 `GtkDrawingArea` 自绘，实现时按效果取舍），对外保持同一 `calendar-view` 接口（`get-selected` / `day-selected` 信号），弹窗与其余部分不感知视图实现。

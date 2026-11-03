@@ -19,12 +19,15 @@ struct _CalPanelButton
     gchar *format;          /* 主显示格式 */
     gchar *tooltip_format;  /* tooltip 独立格式 */
     gboolean tooltip_enabled;
-    CalClock *clock;        /* 时间源 */
+    CalClock *clock;        /* 主时间源（驱动面板显示） */
+    CalClock *tooltip_clock;      /* 悬浮期间的 tooltip 时间源，离开即销毁（对照时钟插件） */
     CalCalendarWindow *calendar;  /* 点击弹出的日历窗口 */
 };
 
 static const gchar *DEFAULT_FORMAT = "%H:%M";
 static const gchar *DEFAULT_TOOLTIP_FORMAT = "%Y-%m-%d %A %H:%M:%S";
+
+static void cal_panel_button_render_tooltip (CalPanelButton *button, GDateTime *now);
 
 static void
 cal_panel_button_render (CalPanelButton *button,
@@ -40,17 +43,44 @@ cal_panel_button_render (CalPanelButton *button,
     g_free (text);
 
     if (button->tooltip_enabled)
-    {
-        /* 用纯文本 tooltip，避免格式串输出中的 & < > 破坏 markup */
-        text = cal_format_render_or_default (now, button->tooltip_format,
-                                             DEFAULT_TOOLTIP_FORMAT);
-        gtk_widget_set_tooltip_text (button->button, text);
-        g_free (text);
-        gtk_widget_trigger_tooltip_query (button->button);
-    }
+        cal_panel_button_render_tooltip (button, now);
     else if (gtk_widget_get_tooltip_text (button->button) != NULL)
-    {
         gtk_widget_set_tooltip_text (button->button, NULL);
+}
+
+/* 仅刷新 tooltip（悬浮期间的 tooltip tick 走这里，不动标签） */
+static void
+cal_panel_button_render_tooltip (CalPanelButton *button,
+                                 GDateTime *now)
+{
+    gchar *text;
+
+    /* 用纯文本 tooltip，避免格式串输出中的 & < > 破坏 markup */
+    text = cal_format_render_or_default (now, button->tooltip_format,
+                                         DEFAULT_TOOLTIP_FORMAT);
+    gtk_widget_set_tooltip_text (button->button, text);
+    g_free (text);
+    gtk_widget_trigger_tooltip_query (button->button);
+}
+
+static void
+cal_panel_button_tooltip_tick (CalClock *clock,
+                               GDateTime *now,
+                               CalPanelButton *button)
+{
+    (void) clock;
+    cal_panel_button_render_tooltip (button, now);
+}
+
+/* 停止并释放悬浮期间的 tooltip 时间源 */
+static void
+cal_panel_button_stop_tooltip_clock (CalPanelButton *button)
+{
+    if (button->tooltip_clock != NULL)
+    {
+        g_signal_handlers_disconnect_by_data (G_OBJECT (button->tooltip_clock), button);
+        g_object_unref (button->tooltip_clock);
+        button->tooltip_clock = NULL;
     }
 }
 
@@ -66,9 +96,49 @@ cal_panel_button_tick (CalClock *clock,
 static void
 cal_panel_button_apply_interval (CalPanelButton *button)
 {
-    guint interval = cal_format_has_seconds (button->format) ? 1000 : 60000;
+    /* 主显示刷新间隔由主格式决定（对照 clock_time_interval_from_format）；
+     * tooltip 由悬浮期间独立的时间源驱动，见 enter/leave notify */
+    cal_clock_set_interval (button->clock,
+                            cal_format_has_seconds (button->format) ? 1000 : 60000);
+}
 
-    cal_clock_set_interval (button->clock, interval);
+static gboolean
+cal_panel_button_enter_notify (GtkWidget *widget,
+                               GdkEventCrossing *event,
+                               CalPanelButton *button)
+{
+    GDateTime *now;
+
+    (void) widget;
+    (void) event;
+
+    /* 悬浮期间启动 tooltip 独立时间源：间隔由 tooltip 格式决定（对照时钟插件） */
+    if (button->tooltip_enabled && button->tooltip_clock == NULL)
+    {
+        button->tooltip_clock = cal_clock_new (cal_format_has_seconds (button->tooltip_format)
+                                               ? 1000 : 60000);
+        g_signal_connect (G_OBJECT (button->tooltip_clock), "tick",
+                          G_CALLBACK (cal_panel_button_tooltip_tick), button);
+
+        now = g_date_time_new_now_local ();
+        cal_panel_button_render_tooltip (button, now);
+        g_date_time_unref (now);
+    }
+
+    return FALSE;
+}
+
+static gboolean
+cal_panel_button_leave_notify (GtkWidget *widget,
+                               GdkEventCrossing *event,
+                               CalPanelButton *button)
+{
+    (void) widget;
+    (void) event;
+
+    /* 离开即销毁 tooltip 时间源，不悬浮零开销 */
+    cal_panel_button_stop_tooltip_clock (button);
+    return FALSE;
 }
 
 static gboolean
@@ -110,6 +180,10 @@ cal_panel_button_new (XfcePanelPlugin *plugin)
     /* 与时钟插件一致：事件须接在按钮上，否则默认处理器会拦截 */
     g_signal_connect (G_OBJECT (button->button), "button-press-event",
                       G_CALLBACK (cal_panel_button_press), button);
+    g_signal_connect (G_OBJECT (button->button), "enter-notify-event",
+                      G_CALLBACK (cal_panel_button_enter_notify), button);
+    g_signal_connect (G_OBJECT (button->button), "leave-notify-event",
+                      G_CALLBACK (cal_panel_button_leave_notify), button);
 
     button->label = gtk_label_new (NULL);
     gtk_container_add (GTK_CONTAINER (button->button), button->label);
@@ -177,6 +251,8 @@ cal_panel_button_set_tooltip_enabled (CalPanelButton *button,
         return;
 
     button->tooltip_enabled = enabled;
+    if (!enabled)
+        cal_panel_button_stop_tooltip_clock (button);
     now = g_date_time_new_now_local ();
     cal_panel_button_render (button, now);
     g_date_time_unref (now);
@@ -203,6 +279,11 @@ cal_panel_button_set_tooltip_format (CalPanelButton *button,
     g_free (button->tooltip_format);
     button->tooltip_format = g_strdup (format != NULL && *format != '\0' ? format : DEFAULT_TOOLTIP_FORMAT);
 
+    /* 悬浮中则同步新格式的刷新间隔 */
+    if (button->tooltip_clock != NULL)
+        cal_clock_set_interval (button->tooltip_clock,
+                                cal_format_has_seconds (button->tooltip_format) ? 1000 : 60000);
+
     now = g_date_time_new_now_local ();
     cal_panel_button_render (button, now);
     g_date_time_unref (now);
@@ -220,6 +301,8 @@ cal_panel_button_free (CalPanelButton *button)
 {
     if (button == NULL)
         return;
+
+    cal_panel_button_stop_tooltip_clock (button);
 
     /* 断开时钟信号后释放（finalize 内会移除超时源） */
     if (button->clock != NULL)
