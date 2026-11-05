@@ -90,27 +90,43 @@ xfce4-calendar-plugin/
 - **悬浮期间独立时间源**（对照时钟插件 enter/leave notify）：鼠标进入按钮时启动 tooltip 专属 CalClock（间隔由 tooltip 格式是否含秒决定，含秒 1s），离开即销毁——不悬浮零开销；tooltip 秒数每秒跳动。
 - 开关关闭时不设置 tooltip；开启与格式修改后立即渲染一次。
 
-### 3.5 弹窗日历（calendar-window）
-- 窗口：`GtkWindow`（popup 式），内容阶段 1 为 `GtkCalendar`；阶段 3 替换为 `CalendarGridView`（`GtkGrid` + 每日格双行标签，或 `GtkDrawingArea` 自绘，实现时按效果取舍），对外保持同一 `calendar-view` 接口（`get-selected` / `day-selected` 信号），弹窗与其余部分不感知视图实现。
-- 定位：对照面板内置时钟插件 `clock.c` 的弹窗做法——由 `XfcePanelPlugin` 的几何计算锚点，屏幕边缘自动翻转（具体定位函数实现时以安装的 libxfce4panel 头文件为准，如 `xfce_panel_plugin_position_menu` 的适用性）。
+### 3.5 弹窗日历（calendar-window）——两栏模块化面板
+- 窗口：`GtkWindow`（popup 式），内容为**左右两栏、栏内上下堆叠的模块面板**（用户要求，见 §3.19）：
+  - **左栏默认**：月历模块（6×7 网格，§3.14）→ 世界时钟模块（阶段 4 注册）；
+  - **右栏默认**（自上而下）：公历详细日期时间 → 传统历法详细日期 → 节日信息 → （后续：天气、日程……）。
+  - 栏容器用 `GtkPaned`（分隔条可拖调宽度，位置按实例持久化）。
+- 模块位置可自定义（设置对话框"日历布局"区块调整，见 §3.19）；弹窗内拖拽列为后续增强。
+- 定位：对照面板内置时钟插件 `clock.c` 的弹窗做法——由 `XfcePanelPlugin` 的几何计算锚点，屏幕边缘自动翻转。
 - 关闭：grab 失焦（点击外部）、`Esc` 键、再次点击部件。
 - 多实例：每个插件实例持有自己的 CalendarWindow，按需创建、关闭即销毁。
 
-### 3.6 功能 provider 接口（阶段 3 起启用）
+### 3.6 功能 provider 与弹窗模块框架（阶段 3 启用）
 ```c
-typedef struct _CalendarFeature CalendarFeature;
-struct _CalendarFeature
+/* 弹窗模块：provider（或核心）向两栏面板注册的可摆放单元 */
+typedef struct
 {
-    const gchar *id;                    /* "traditional" / "worldclock" / ... */
-    const gchar *display_name;          /* 本地化显示名 */
-    GtkWidget *(*get_popup_widget)   (CalendarPlugin *plugin, CalendarFeature *feature); /* 弹窗贡献内容 */
-    GtkWidget *(*get_settings_widget)(CalendarPlugin *plugin, CalendarFeature *feature); /* 设置页贡献内容 */
-    void       (*save)               (CalendarFeature *feature);
+    const gchar *module_id;       /* "month-grid" / "gregorian-detail" / "traditional-detail" / "festival-info" / "world-clock" / ... */
+    const gchar *title;           /* 模块标题（本地化，NULL=无标题，如月历） */
+    const gchar *default_column;  /* "left" / "right"：未出现在用户布局时的默认栏 */
+    gint         default_order;   /* 同列默认顺序（未出现在用户布局时追加到同序模块之后） */
+    GtkWidget *(*create) (CalSettingsStore *store);
+    void       (*update) (CalSettingsStore *store, GtkWidget *widget, GDateTime *selected);
+} CalPopupModule;
+
+typedef struct _CalFeature CalFeature;
+struct _CalFeature
+{
+    const gchar *id;              /* "traditional" / "worldclock" / ... */
+    const gchar *display_name;    /* 本地化显示名（设置区块标题） */
+    const CalPopupModule *(*get_popup_modules) (gsize *n);        /* 该功能贡献的模块集 */
+    gchar     *(*get_day_text)          (CalSettingsStore *store, GDateTime *day); /* 网格每日格副行文本 */
+    GtkWidget *(*create_settings_block) (CalSettingsStore *store);   /* 设置对话框内容块 */
 };
 ```
-- 核心维护注册表（静态数组起步，阶段 3 改 GList/插件式发现皆可）。
-- 新功能 = 新增子目录实现接口 + 注册一行 + 设置页挂载，不修改核心。
-- 传统历法 provider 内部再分"后端"（内置农历 / ICU），后端亦用同一小接口（输入公历日期 → 输出结构化年月日/闰月/干支），两后端并列注册为下拉选项。
+- **模块来源**：核心贡献 2 个（`month-grid` 左 0、`gregorian-detail` 右 0）；traditional 贡献 2 个（`traditional-detail` 右 1、`special-days` 右 2）；阶段 4 worldclock 贡献 `world-clock`（左 1）。
+- 注册表：`features/features.c`（阶段 3 注册 traditional，阶段 4 追加 worldclock）。
+- 核心只认接口：弹窗按布局把各模块 widget 装入左右两栏；网格选中日/翻月变化 → 依次调用各模块 `update`。
+- 新功能 = 新增子目录实现接口（含模块表）+ 注册一行，不修改核心；**未来天气/日程等即新 provider + 新 module_id**。
 
 ### 3.7 设置存储（xfconf）
 - Channel：`xfce4-calendar-plugin`。
@@ -129,18 +145,243 @@ struct _CalendarFeature
 
 ### 3.8 设置对话框
 - `XfceTitledDialog`（libxfce4ui），入口：部件右键菜单"属性"→ `configure-plugin` 回调。
-- 阶段 0–2 仅一页"外观"：格式预设下拉 + 自定义格式输入框、刷新间隔、tooltip 开关 + tooltip 格式。
+- 阶段 2"外观"页：格式预设下拉 + 自定义格式输入框、刷新间隔、tooltip 开关 + tooltip 格式。
+- 阶段 3 追加：
+  - **"传统历法"区块（provider 贡献）**：**单个下拉合并开关与选择**（用户要求）——第一项"无"=关闭，其余项=农历（内置）/农历（ICU）/佛历（ICU），ICU 项仅探测可用时显示；
+  - **"副行优先级"列表**：类别顺序上移/下移，实时写 xfconf（农历日名兜底项不进列表）；
+  - **"周起始"**：周一/周日下拉。
 - 所有控件改动立即写入 SettingsStore（即时生效），对话框无独立确定/取消回滚语义（与面板插件惯例一致）。
 - **生命周期（方案 A：关闭即销毁，用户确认）**：所有者把指针槽位（`&plugin->dialog`）交给对话框对象；GTK 任意销毁路径（关闭按钮/标题栏 ×/所有者主动 destroy）统一汇入 destroy 回调——**先回置 `*owner = NULL` 再释放自身**，顺序与单次释放由单点回调保证。所有者侧 free_data 仅经 `cal_settings_dialog_free` → `gtk_widget_destroy` 触发同一回调。
 
-### 3.9 多语言（i18n）
+### 3.10 传统历法：双后端 + 日文本源链（阶段 3；节气为预留扩展点）
+
+**后端接口**（`features/traditional/trad-backend.h`，并列注册）：
+```c
+typedef struct { gint year, month, day; gboolean leap_month; gint month_days; } CalTradDate;
+typedef struct
+{
+    const gchar *id;           /* "lunar-zh" / "icu:islamic-umalqura" / ... */
+    const gchar *display_name; /* 本地化，含来源标注：农历（内置）/ 伊斯兰历（ICU） */
+    gboolean (*convert)      (const struct _CalTradBackend *, GDateTime *day, CalTradDate *out);
+    gchar    *(*format_day)    (const struct _CalTradBackend *, const CalTradDate *);
+    gchar    *(*format_detail) (const struct _CalTradBackend *, const CalTradDate *);
+} CalTradBackend;
+```
+- **内置农历**（`chinese-lunar.c`）：**运行时纯自算、零依赖**（独立源码模块的本意）——自己的压缩年表（每 guint32：闰月 4b + 各月大小 13b + 闰月大小 1b）+ 换算代码（查表累加 + 干支生肖数学推算），基准 1900-01-31=正月初一，覆盖 1900–2100。**年表数据由 `tools/gen-lunar-table.c` 离线一次性从 ICU chinese 历法生成**（生成器入仓、生成物入仓）：ICU 只参与开发期数据来源，运行时与 ICU 再无关系；数据可信度由生成来源背书 + meson test 逐日一致性互验（内置 vs ICU 两套独立实现）。
+- **ICU 后端**（`icu-backend.c`）：**运行时可选依赖（用户要求的能力探测）**：
+  - 编译期只用 ICU 头文件（meson `partial_dependency`，仅 include 不链接）；运行期 `g_module_open` 动态加载 `libicui18n`（候选 soname 列表逐一探测：.78/.77/…/无版本号），`g_module_symbol` 解析所需函数指针（ucal_open/ucal_setDate/ucal_get/ucal_close/udat_* 等少数几个）。
+  - 探测时机：插件 construct 时一次，缓存结果。
+  - **不可用时的降级**（用户要求）：设置下拉中不显示任何 ICU 历法项；若 xfconf 中已存的 `traditional-calendar` 是 ICU 历法 → 自动回写为 `none`（即关闭）；日历界面不显示该历法信息。内置农历不受影响（纯静态数据表）。
+  - 首批 ICU 历法（用户确认缩减）：**chinese（ICU 农历，与内置农历并列可选）、buddhist（佛历）**；islamic-umalqura/hebrew/persian 接口已支持，后续按需加注册行即可。
+
+**日文本源链（分类化 + 多国家 + 用户可调优先级，阶段 3）**：
+```
+分类源注册表（每源带类别 id + 本地化显示名 + 可选 region 提示，可随时新增）：
+  类别 id 约定 <region>-<type> 形式，示例（仅示例，具体类别与名称实现时随数据模块注册确定）：
+    chinese-traditional-festival（中国传统节日）
+    chinese-modern-observance（中国现代节日）
+    chinese-holiday（中国法定假日）
+    chinese-solar-term（中国节气，阶段 5）
+  + lunar-day（农历日名，固定兜底，不进排序）
+        ↓
+优先级解析：按设置项 day-text-priority（类别 id 有序列表）排序逐源询问，
+第一个命中者决定副行文本；未列出的类别按注册默认排序排在列表之后
+        ↓
+默认优先级：由已注册类别声明的默认排序生成（不硬编码于文档/代码常量之外）；
+用户在设置中调整后以用户为准
+```
+- 每个源实现 `gchar *(*get_text) (GDateTime *day)`；命中返回文本，未命中返回 NULL。
+- **多国家框架**（用户要求）：节日数据按 国家/类别 组织为独立可注册单元；新增一个国家的节日类型 = 新数据模块 + 注册类别；类别可携带 region 提示，为将来"按用户区域默认收录对应国家节日"预留（策略实现时定）。
+- **新节日类型 = 新数据表 + 注册一个源（带新类别 id 与默认位置）**，优先级列表自动出现该项；阶段 5 节气落地时零迁移。
+- **同日多命中**：副行显示优先级最高者的文本；详情栏显示最优命中名称（同名命中如春节∈传统节日∩法定假日，显示不受影响）。
+- **节日源与"用户选中的传统历法后端"解耦**：农历类节日始终用内置农历换算判定（即使用户副行选了其他历法）。
+- **节气**（阶段 5）：新增 `solar-terms.c` 实现 `solar_term_for_day()` 注册即可；数据选型（天文算法 vs 年度数据表）届时定。
+
+**详情与节日信息模块**（traditional 贡献两个弹窗模块，右栏）：
+- `traditional-detail`：选中日的 `format_detail`（如"丙午年（马）十月初九"）+ 命中节日时追加"· 节日名"。
+- `special-days`（标题"节日信息"）：选中日命中的**所有类型**条目逐行列出（类别标注：`传统节日·中秋`、`法定假日·休` 等），无命中显示"—"（用户要求"所有类型节日信息"；中文"节日信息"自然涵盖节气）。
+
+### 3.11 自绘日历网格（`calendar-grid.{c,h}`，替换 GtkCalendar）
+- 结构：星期表头（周起始由设置决定，周一/周日）+ 6×7 格（GtkGrid，每格双行小部件：日号 + 副行文本）；邻月日期灰显补齐。
+- 顶部导航：`‹ 年月 ›`；今日高亮、选中日高亮、周末红字。
+- 选中日变化 → 通知各 provider `update_popup_content`。
+- `week-start` 设置变化 → 关闭中的弹窗下次打开生效；打开中则重建网格（廉价）。
+
+### 3.12 设置项追加（阶段 3）
+
+| 属性 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `traditional-calendar` | string | `none` | **开关与选择合一（用户要求）**：`none`=第一项"无"（关闭）；选其他历法即开启。ICU 不可用时下拉不显示 ICU 项，已存的 ICU 值自动回写 `none` |
+| `week-start` | string | `monday` | 日历网格周起始（monday/sunday） |
+| `day-text-priority` | string | 空（空 = 全部类别启用、按注册默认排序） | **类别筛选 + 排序**（用户要求）：逗号分隔的类别 id 有序列表——列表中=启用（位置即优先级），不在列表中=停用；类别清单启动时从数据文件动态发现（含用户自建类型）。**UI**：启用/停用双列表（带滚动条），中间一列四按钮：上/下移=启用列表内排序，左/右移=启用/停用切换（用户确认） |
+| `popup-layout` | string | ""（空=内置默认布局） | 弹窗两栏模块布局编码（§3.19） |
+| `paned-position` | int | -1（自动） | 弹窗左右栏分隔条位置 |
+
+- 注：原 `traditional-enabled` 独立开关取消（合并进下拉），阶段 3 未发布故直接改 schema。
+
+### 3.13 多语言（i18n）
 - gettext：`GETTEXT_PACKAGE=xfce4-calendar-plugin`；`po/LINGUAS`（首批 `zh_CN`）、`po/POTFILES.in`。
 - meson `i18n` 模块：`i18n.gettext()` 合并 pot；desktop 文件用 `i18n.merge_file()` 本地化。
 - 面板"添加插件"列表中的显示名/注释来自 desktop 文件，同样可翻译。
+- 阶段 3 新增翻译串：节日名、历法显示名、设置区块标题（"传统历法"、"周起始"）、星期表头（取自 locale 的 %a 生成，不硬编码）。
+
+### 3.14 日历网格交互细节
+- 鼠标：单击格=选中该日（含邻月灰显日，选中后跳转该月）；滚轮上/下=上/下一月；顶部 `‹ ›` 按钮翻月。
+- 每格 tooltip：完整传统历法描述（副行文本被截断时可见全貌）。
+- 键盘导航（方向键/PageUp-Down）：列为后续小增强，v1 不做。
+- 双击：v1 无特殊动作。
+- 性能：翻月一次性批量换算当月 42 格（农历表查表+累加，µs 级），不做跨月缓存；弹窗打开期间时钟 tick 不触发网格重绘（仅选中变化/翻月重绘）。
+- **颜色模型（预留，用户要求）**：每格先推导**日期类别**——普通工作日 / 双休日 / 法定休息日（rest=true 命中，含正日）/ 调休上班日（rest=false 命中）——再按"类别→颜色"映射渲染；v1 映射=主题默认（周末红，调休上班日不做周末红处理避免红字"班"）。后期设置项（备选方案）：各类别自定义颜色或整套法定假日配色方案——届时只扩设置 UI 与颜色映射表，渲染逻辑零改动。
+
+### 3.15 节日数据组织（**外部数据文件 + 动态加载**，用户确认；类别 id 与名称实现时随模块注册确定）
+
+**存储形态**：节日/假日数据外置为 KeyFile 格式数据文件（GLib 原生，零新依赖），**编译不入插件**；内置农历年表仍为代码内静态数据（算法数据，非节日数据，不外置）。
+**格式选型理由**：数据量几十 KB、用户手工编辑是第一需求、覆盖合并与热重载——KeyFile 全部最优（用户可任意文本编辑器直改、零新依赖、XDG 分层天然）；SQLite 的事务/大查询/并发优势在本负载用不上，且二进制不可手编；JSON 需新依赖且对用户编辑不友好。存储形态由 `get_text(day)` 接口隔离，将来数据量或需求升级（如在线订阅）可加 SQLite 等其他数据源后端，链与 UI 不动。
+
+**文件格式**（KeyFile，三类节名——`[general]` 类型定义、`[item/<节日id>]` 条目、隐藏节；用户与 AI 共同设计定稿）：
+```ini
+; ── 文件一：节日库（系统内置随插件安装；用户可仿照创建——[general] 即定义新节日类型，与内置类型同等地位）
+;    文件名推荐 = 类型 id（chinese-traditional-festival.conf），加载以 [general].id 为准、不依赖文件名
+[general]
+id = chinese-traditional-festival ; 类型 id：约定 <region>-<type> 形式，不含 "/"（用户创建的类型同样适用）
+name = 中国传统节日
+name[zh_CN] = 中国传统节日        ; 本地化键：g_key_file_get_locale_string 原生支持
+
+[item/chunjie]                   ; item/<节日id>：单文件内唯一（GKeyFile 同名组合并的硬约束）
+name = 春节
+name[zh_CN] = 春节
+type = lunar                     ; 历法 id：gregorian / lunar / 运行时注册的 icu:* 等
+month = 1
+day = 1                          ; 有 day → 按日期匹配
+
+[item/chuxi]
+name = 除夕
+type = lunar
+month = 1
+day = 1
+count = -1                       ; 相对基准日的天数偏移（缺省 0=当天；正=向后 N 天，负=向前 N 天；跨年自动正确）→ 除夕
+
+; ── 文件二：年度安排（年度文件命名 = <类型id>-<年份>.conf，同类型多文件自动合并；year 为条目缺省继承）
+[general]
+id = chinese-holiday             ; 类型 id 不带年份（避免类型列表逐年膨胀）；年份体现在文件名与条目 year
+name = 中国法定假日
+year = 2026
+
+[item/2026-05-rest]
+name = 休
+type = gregorian
+month = 5
+day = 2
+end-month = 5                    ; 可选：闭区间结束（一条表达多天，如连休）
+end-day = 5
+rest = true                      ; true=休 / false=调休上班（班）；两种写法解析等价，推荐 true/false
+
+[item/mother-day]                ; 有 weekday → 按星期匹配（用户可自行添加母亲节/父亲节/感恩节等）
+name = 母亲节
+type = gregorian
+month = 5
+weekday = 0                      ; 0=周日 … 6=周六
+count = 2                        ; 星期模式：第 2 个出现；缺省 0 = 每次出现；负数 = 倒数第 N 个
+
+; ── 文件三：custom.conf（用户专用，固定最高优先级，不进设置的类型列表）
+; 条目格式同上，但无 enabled 键（要删就删条目）；永不被隐藏（见隐藏机制）
+[item/my-birthday]
+name = 我的生日
+type = gregorian
+month = 7
+day = 15
+
+; ── 隐藏条目（可写在任何用户数据文件中；enable 必填——缺省视为无效节并警告，强制显式防误用）
+[chinese-traditional-festival/chuxi]   ; 含 "/"：隐藏指定类型中的指定节日（含启用的用户自建类型；custom.conf 条目免疫）
+enable = false                   ; false=隐藏；true=恢复显示（撤销隐藏）
+
+[christmas]                      ; 不含 "/"：隐藏所有启用类型中的同名节日
+enable = false
+
+[chinese-holiday/yuandan-rest]   ; 年度条目：不带 year = 隐藏所有年份的同 id 条目
+enable = false
+
+[chinese-holiday/yuandan-rest]   ; 带可选 year = 只隐藏该年份的匹配条目
+enable = false
+year = 2026
+
+[chinese-holiday/labor-work-*]   ; 尾部通配 = 隐藏该类型下所有前缀命中条目（如各年调休日）
+enable = false
+```
+- **键速查**：通用 `name(+locale)`｜按日期（有 day）：`type` `year`(继承) `month` `day` `end-month/end-day` `count`(缺省0=当天，正=向后N天，负=向前N天) `leap` `rest`｜按星期（有 weekday）：`type` `year` `month` `weekday` `count`(缺省0=每次，正=第N个，负=倒数第N个)｜**匹配模式与 count 语义由键组合隐含**（day→日期、weekday→星期）｜**未知键忽略**（前向兼容）。
+- **id 规则**：类型 id、节日 id 均不含 "/"；节日 id 单文件内唯一（GKeyFile 同名组合并覆盖的格式硬约束——冲突仅存在于这一层）。跨文件同类型 id 自动合并为一个类别；同 `<类型id>/<节日id>` 复合键的条目共存不冲突（各按日期生效）——id 不是内存数据集的主键，仅作为隐藏匹配的标签；隐藏键同名 = "全部命中"（设计语义）。**年度条目编写约定（随年份粒度机制更新）**：同一条目跨年使用相同 id（配合隐藏节 year 键实现单年/全部年份两种粒度，见"隐藏与覆盖机制"）；id 含年份的写法亦合法（等于唯一 id 的普通条目），但不推荐。
+- **custom.conf**：仅用户目录下识别该固定文件名；其条目默认最高优先级、无 enabled 键、**免疫隐藏条目**，special-days 模块中标注"自定义"。
+
+**目录与加载（XDG 两级，扩展名统一 `.conf`，支持 `#`/`;` 注释）**：
+- 系统级：`$datadir/xfce4-calendar-plugin/festivals/`（随插件安装的首批数据：`chinese-traditional-festival.conf`、`chinese-modern-observance.conf`、`chinese-holiday-2026.conf` 等）
+- 用户级：`~/.local/share/xfce4-calendar-plugin/festivals/`（**首次运行创建模板文件**：`custom.conf.template`——隐藏写法与自定义条目示例；`new-special-days.conf.template`——新建节日类型的完整范例；用户复制为 `.conf` 或去掉 `.template` 后缀即生效；插件升级不覆盖已有用户文件）
+- **加载器仅读 `*.conf`**，`.template` 模板文件完全不被解析（用户确认，彻底避免误读）
+- **空类型不入列表**：解析后既无节日条目也无隐藏条目的类型，不进入设置的类型列表（用户自建与应用预设同等适用——类型文件被删空后列表不留空壳）；custom.conf 为特殊源，不适用此规则
+- `GFileMonitor` 监视目录，`*.conf` 文件变更热重载，副行/详情即时刷新
+- 容错：格式错误文件警告+跳过；引用未知历法/类别跳过条目+警告；绝不影响运行
+
+**隐藏与覆盖机制（用户确认的模型）**：
+- **隐藏是唯一原语**：`[<类型id>/<节日id>]`（精确到类型）或 `[<节日id>]`（所有启用类型中的同名节日）节即把匹配条目从数据集剔除（副行与 special-days 模块都不再显示）；`enable` 键**必填**（`false`=隐藏 / `true`=恢复显示），缺省视为无效节并警告——强制显式、防误用。
+- **年份粒度（用户要求：单年与所有年份都要支持）**：隐藏节支持可选 `year` 键——不带 year = 隐藏该复合键下**所有年份**的匹配条目；带 year = 仅隐藏条目生效年份匹配的条目。配套约定：**年度条目跨年使用相同 id**（跨文件同复合键共存已定稿），年度文件编写只改 general.year 与日期。
+- **尾部通配（用户要求：跨年隐藏 id 集不一致的条目组，如各年调休日 labor-work-1/2）**：隐藏节值允许**末尾 `*`**（前缀匹配）——`[chinese-holiday/labor-work-*]` 隐藏该类型下所有前缀命中条目（所有年份），`[labor-work-*]` 跨类型隐藏；个人节日统一 `my-*` 前缀可一条全隐。精确 id 写法不受影响；通配仅支持末尾（避免中间通配的意外命中）。
+- **作用域**：系统内置类型与**启用的用户自建类型**均可被隐藏；`custom.conf` 条目免疫（防"隐藏春节+custom 替代条目同名"的死锁）。
+- **覆盖 = 隐藏 + 重新添加**：想修改系统节日 → 隐藏它 + 在 custom.conf 正常写一条替代（custom 固定最高优先）。不设独立的"覆盖"机制。
+- **用户自建节日类型与内置类型同等地位**：用户数据文件的 `[general]` 即定义新类型，自动出现在设置的类型列表中参与启用/停用/排序（custom.conf 除外——它不进列表、固定最高优先）。
+- **解析顺序**：隐藏过滤 → custom 条目（固定最高；**custom.conf 无生效条目时不参与解析**，如刚生成的全注释模板）→ 启用类别按用户排序 → 农历日名兜底（未启用传统历法时无兜底）。
+
+**限制（v1）**：数据文件中的名称显示原文不走 gettext；数据文件只引用已注册的历法与类别（用户自建类型经其数据文件注册）；内置农历年表为代码内静态数据（不外置）。
+
+**首批数据内容**（随插件安装的内置数据文件，内容即原定清单）：
+- **传统节日**（示例 id：chinese-traditional-festival）：春节(正月初一)、元宵节(正月十五)、龙抬头(二月初二)、端午节(五月初五)、七夕(七月初七)、中元节(七月十五)、中秋节(八月十五)、重阳节(九月初九)、腊八节(腊月初八)、小年·北(腊月廿三)、小年·南(腊月廿四)、**除夕(数据条目：type=lunar 基准正月初一 count=-1——对闰腊月、大小月均天然正确，属传统节日；可被用户隐藏)**。
+- **现代节日**（示例 id：chinese-modern-observance）：元旦(1/1)、妇女节(3/8)、植树节(3/12)、劳动节(5/1)、青年节(5/4)、儿童节(6/1)、建党节(7/1)、建军节(8/1)、教师节(9/10)、国庆节(10/1)。
+- **西方节日**（示例 id：western-observance）：情人节(2/14)、愚人节(4/1)、万圣夜(10/31)、平安夜(12/24)、圣诞节(12/25)。
+- **法定假日**（示例 id：chinese-holiday）：年度安排数据文件（2026 年起逐年增补）：
+  - 连休区间 = 一条条目 + `end-month/end-day`（rest=true）；**调休上班日 = 每天一条独立条目**（rest=false），id 建议命名 `<假期名>-work-N`（序号命名——同侧可能有两个调休日，不用 before/after；id 不承载语义，仅可读性建议）；跨年同 id（符合年度条目约定）。
+  - 副行文本：放假区间内的日子显示 **"休"**、调休上班日显示 **"班"**；正日（如 5/1）不显示"休"——让位给节日名（现代节日表已有"劳动节"），源内部对命中其他节日表的日子返回 NULL。
+  - 未录入安排的年份 → 该源静默返回 NULL（无 休/班 标记），不视为错误。
+  - 渲染细节：`rest=false` 的调休日若落在周末，网格不做红色周末处理（避免红字"班"）。
+  - **数据录入任务**：2026 年安排在实现阶段从国务院办公厅官方通知核对录入（用户提供或联网核对，不得凭记忆杜撰）。
+- 其他国家/地区的节日类别（如 us-holiday、korean-…）将来以同样方式注册，框架不变。
+
+通用规则：
+- **数据形态**（按日期重复语义）：① 公历固定条目（现代/西方节日，逐年重复）；② 农历固定条目（传统节日，查询经内置农历换算）；③ 规则条目（如除夕）；④ 年度安排表（法定假日，逐年显式增补）。优先级链只认 `get_text(day)` 接口，不感知数据形态与存储位置（系统文件/用户文件）。
+- **名称 i18n**：数据文件中的名称显示原文（v1 不走 gettext）；代码内字符串仍走 po。
+- **除夕特殊判定**：以数据条目的 `count = -1`（基准：正月初一）表达（"次日为正月初一"——腊月可能仅廿九天、且存在闰腊月的可能，"腊月最后一天"的字面说法在闰腊月年份有歧义）。
+- 小年南北并存（用户确认）：腊月廿三显示"小年·北"、腊月廿四显示"小年·南"，两天都标记。
+- 清明/端午/中秋等同时属于传统节日与法定假日——按类别优先级解析显示（同名不受影响）。
+- 节日源与传统历法后端解耦：农历类节日始终用内置农历换算判定，即使用户副行选择了其他历法。
+
+### 3.16 详情格式与 ICU 历法清单
+- 内置农历详情：`<干支>年（<生肖>）[闰]<月名><日名>`，如"丙午年（马）十月初九"、"乙巳年（蛇）闰六月十五"；干支=（年-4）mod 60 取天干地支，生肖=地支对应。
+- 月名/日名用中文数字：正、二…冬、腊月；初一~三十（三十仅大月存在，小月廿九后直接次日初一）。
+- ICU 首批清单：islamic-umalqura（伊斯兰历-乌姆库拉）、hebrew（希伯来历）、buddhist（佛历）、persian（波斯历）；显示名带来源标注（如"伊斯兰历（ICU）"）。
+- ICU 详情：ICU 本地化格式化（udat 按对应 calendar 输出完整日期文本）；副行：传统日号数字。
+- 范围：内置农历 1900-01-31 ~ 2100 年末之外换算失败 → 副行空、详情栏提示"超出支持范围（1900–2100）"；ICU 历法无此限制。
+
+### 3.17 边界与异常
+- `traditional-enabled=false`：网格无副行、无详情栏（弹窗布局收缩）， behaves as 阶段 1。
+- `traditional-calendar` 指向的 id 未注册（配置残留）：回退 `lunar-zh` 并以 warning 记录。
+- 换算失败（超范围）不视为错误，静默降级（UI 有提示）。
+- `week-start` 变更：弹窗关闭中→下次打开生效；打开中→重建网格。
+
+### 3.18 农历一致性测试（`tests/test-lunar-icu.c`，meson test）
+- 逐月首日 + 每月十五 + 每年最后日（1900–2100 约 3900 个采样日）：内置农历 vs ICU chinese 历法比对 year/month/day/leap_month，全部一致方通过。
+- 已知日期抽查：2025-01-29、2026-02-17 为春节正月初一。
+- 测试不安装、不进插件 .so，仅 `meson test` 运行。
+
+### 3.19 弹窗两栏布局框架（阶段 3；用户要求）
+- **布局模型**：每个模块一项布局记录 `{module_id, column, order}`；持久化为 xfconf 字符串 `popup-layout`（编码如 `L:0:month-grid,R:0:gregorian-detail,R:1:traditional-detail,...`，按 order 排序渲染）。
+- **前向兼容双向成立**：布局串中不存在的 module_id 被忽略（模块未注册时）；未出现在布局串中的已注册模块（如未来新增的天气）追加到其 `default_column/default_order` 位置——用户不调整也能看到新模块。
+- **弹窗构建**：左右两个 GtkBox 装入 GtkPaned；按布局解析结果把各模块 `create()` 的 widget 依序装箱；网格选中日/翻月 → 广播各模块 `update()`。
+- **调整 UI**（设置对话框"日历布局"区块，v1）：左/右两个模块列表 + 按钮（移至另一栏、上移、下移），实时写 xfconf；**弹窗内直接拖拽**列为后续增强。
+- 分隔条位置按实例持久化（xfconf `paned-position`，双精度整型）。
+- 默认布局（用户要求的默认排布）：`L:0:month-grid, L:1:world-clock(阶段4), R:0:gregorian-detail, R:1:traditional-detail, R:2:special-days`。
+- **gregorian-detail 模块**（核心，右栏首块）：选中日完整公历日期 + 星期 + 当下时间（随主时钟 tick 更新）。
+- **special-days 模块**（traditional，右栏）：选中日命中的所有类别条目逐行列出（带类别标注），无命中显示"—"。
 
 ## 4. 构建与安装
 
-- meson 顶层声明依赖（pkg-config）：`gtk+-3.0`、`libxfce4panel-2.0`、`libxfce4ui-2`、`libxfconf-0`（阶段 3 追加 `icu-i18n`）。
+- meson 顶层声明依赖（pkg-config）：`gtk+-3.0`、`libxfce4panel-2.0`、`libxfce4ui-2`、`libxfconf-0`；阶段 3 追加 `icu-i18n`（libicu-dev 已在阶段 0 随传递依赖装好，无需新装）。
 - **版本策略（已确认）：Xfce 各库依赖严格 pin `>= 4.20.0`**，与运行环境要求 Xfce 4.20+ 完全对齐；4.18 及更早系统从构建阶段即不允许。注：本项目只使用 4.14+ 稳定插件 API，二进制在 4.18 上"预期可运行"，但不承诺、不测试、不支持。
 - 目标：`shared_module('calendar', ...)` → `libcalendar.so`；desktop 经 merge_file 安装。
 - **开发期安装**：`meson setup --prefix=$HOME/.local build`。产物落位：
