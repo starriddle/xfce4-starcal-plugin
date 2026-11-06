@@ -17,6 +17,11 @@ G_BEGIN_DECLS
 const CalFeature *
 cal_feature_traditional (void);
 
+/* 选中日完整传统历法描述（详情文本 + 最优命中节日名），供网格每格
+ * tooltip 与 traditional-detail 模块共用；返回值由调用方 g_free */
+gchar *
+cal_traditional_build_detail_text (CalSettingsStore *store, GDateTime *day);
+
 G_END_DECLS
 
 #endif /* !__CAL_TRADITIONAL_H__ */

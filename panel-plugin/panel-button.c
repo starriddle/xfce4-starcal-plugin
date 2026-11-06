@@ -22,6 +22,7 @@ struct _CalPanelButton
     CalClock *clock;        /* 主时间源（驱动面板显示） */
     CalClock *tooltip_clock;      /* 悬浮期间的 tooltip 时间源，离开即销毁（对照时钟插件） */
     CalCalendarWindow *calendar;  /* 点击弹出的日历窗口 */
+    CalSettingsStore *store;      /* 每实例设置模型（转交日历弹窗） */
 };
 
 static const gchar *DEFAULT_FORMAT = "%H:%M";
@@ -100,6 +101,9 @@ cal_panel_button_apply_interval (CalPanelButton *button)
      * tooltip 由悬浮期间独立的时间源驱动，见 enter/leave notify */
     cal_clock_set_interval (button->clock,
                             cal_format_has_seconds (button->format) ? 1000 : 60000);
+
+    /* 弹窗可见期间把 tick 转发给两栏面板（gregorian-detail 实时时间） */
+    cal_calendar_window_tick (button->calendar);
 }
 
 static gboolean
@@ -160,7 +164,8 @@ cal_panel_button_press (GtkWidget *widget,
 }
 
 CalPanelButton *
-cal_panel_button_new (XfcePanelPlugin *plugin)
+cal_panel_button_new (XfcePanelPlugin  *plugin,
+                      CalSettingsStore *store)
 {
     CalPanelButton *button;
     GDateTime *now;
@@ -168,6 +173,7 @@ cal_panel_button_new (XfcePanelPlugin *plugin)
     g_return_val_if_fail (XFCE_IS_PANEL_PLUGIN (plugin), NULL);
 
     button = g_slice_new0 (CalPanelButton);
+    button->store = (store != NULL) ? g_object_ref (store) : NULL;
     button->plugin = plugin;
     button->format = g_strdup (DEFAULT_FORMAT);
     button->tooltip_format = g_strdup (DEFAULT_TOOLTIP_FORMAT);
@@ -193,7 +199,8 @@ cal_panel_button_new (XfcePanelPlugin *plugin)
     g_signal_connect (G_OBJECT (button->clock), "tick",
                       G_CALLBACK (cal_panel_button_tick), button);
 
-    button->calendar = cal_calendar_window_new (plugin, button->button);
+    button->calendar = cal_calendar_window_new (plugin, button->button,
+                                                button->store);
 
     /* 立即渲染一次，不等首个 tick */
     now = g_date_time_new_now_local ();

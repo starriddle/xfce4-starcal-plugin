@@ -1,36 +1,50 @@
 /*
- * panel-plugin/calendar-window.c - 日历弹窗实现
+ * panel-plugin/calendar-window.c - 日历弹窗窗口（阶段 3：两栏模块化面板）
  *
  * 模式完全对照时钟插件 4.20（plugins/clock/clock.c clock_plugin_popup_calendar）：
- * - GTK_WINDOW_TOPLEVEL + GtkCalendar，窗口创建一次、反复显隐复用；
+ * - GTK_WINDOW_TOPLEVEL，窗口创建一次、反复显隐复用；
  * - 定位、屏幕边缘翻转、Esc 关闭、点击窗口外关闭、面板 autohide 锁定
  *   全部由 xfce_panel_plugin_popup_window()（libxfce4panel 4.19+）负责；
- * - 窗口 "hide" 时把锚定 toggle 按钮复位，"show" 时选中今天。
+ * - 内容 = 弹窗两栏模块框架（popup-modules）构建的 GtkPaned 面板，
+ *   替换阶段 1 的 GtkCalendar（design.md §3.19）；
+ * - 显示时选中今天并广播各模块 update；主时钟 tick 经 cal_calendar_window_tick
+ *   驱动 gregorian-detail 的实时时间（弹窗可见期间）。
  */
 
 #include "calendar-window.h"
+#include "calendar-grid.h"
+#include "popup-modules.h"
 
 struct _CalCalendarWindow
 {
     XfcePanelPlugin *plugin;
     GtkWidget *button;    /* 锚定按钮（toggle 状态同步） */
     GtkWidget *window;    /* 弹窗，NULL 表示尚未创建/已销毁 */
-    GtkWidget *calendar;  /* GtkCalendar */
+    GtkWidget *panel;     /* 两栏模块面板（GtkPaned） */
+    CalSettingsStore *store;
+    GDateTime *selected;  /* 当前选中日 */
 };
 
+static void
+cal_calendar_window_refresh (CalCalendarWindow *window)
+{
+    if (window->panel != NULL)
+        cal_popup_modules_update_all (window->panel, window->store,
+                                      window->selected);
+}
+
+/* 弹窗 "show"：选中今天并全量刷新 */
 static void
 cal_calendar_window_on_show (GtkWidget *widget,
                              CalCalendarWindow *window)
 {
-    GDateTime *now;
+    GDateTime *now = g_date_time_new_now_local ();
 
-    now = g_date_time_new_now_local ();
-    gtk_calendar_select_month (GTK_CALENDAR (window->calendar),
-                               g_date_time_get_month (now) - 1,
-                               g_date_time_get_year (now));
-    gtk_calendar_select_day (GTK_CALENDAR (window->calendar),
-                             g_date_time_get_day_of_month (now));
-    g_date_time_unref (now);
+    (void) widget;
+    if (window->selected != NULL)
+        g_date_time_unref (window->selected);
+    window->selected = now;
+    cal_calendar_window_refresh (window);
 }
 
 static void
@@ -38,12 +52,26 @@ cal_calendar_window_on_hide (GtkWidget *widget,
                              CalCalendarWindow *window)
 {
     /* 弹窗隐藏（Esc/外点/二次点击均经此）时复位锚定按钮 */
+    (void) widget;
     gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (window->button), FALSE);
+}
+
+/* 网格选中日变化 → 广播各模块 */
+static void
+cal_calendar_window_on_day_selected (GtkWidget *grid, GDateTime *day,
+                                     CalCalendarWindow *window)
+{
+    (void) grid;
+    if (window->selected != NULL)
+        g_date_time_unref (window->selected);
+    window->selected = g_date_time_ref (day);
+    cal_calendar_window_refresh (window);
 }
 
 CalCalendarWindow *
 cal_calendar_window_new (XfcePanelPlugin *plugin,
-                         GtkWidget *anchor_button)
+                         GtkWidget *anchor_button,
+                         CalSettingsStore *store)
 {
     CalCalendarWindow *window;
 
@@ -53,6 +81,7 @@ cal_calendar_window_new (XfcePanelPlugin *plugin,
     window = g_slice_new0 (CalCalendarWindow);
     window->plugin = plugin;
     window->button = anchor_button;
+    window->store = (store != NULL) ? g_object_ref (store) : NULL;
 
     return window;
 }
@@ -76,13 +105,34 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
         window->window = gtk_window_new (GTK_WINDOW_TOPLEVEL);
         gtk_widget_set_name (window->window, "calendar-popup");
 
-        window->calendar = gtk_calendar_new ();
-        gtk_calendar_set_display_options (GTK_CALENDAR (window->calendar),
-                                          GTK_CALENDAR_SHOW_HEADING
-                                          | GTK_CALENDAR_SHOW_DAY_NAMES
-                                          | GTK_CALENDAR_SHOW_WEEK_NUMBERS);
-        gtk_container_add (GTK_CONTAINER (window->window), window->calendar);
-        gtk_widget_show (window->calendar);
+        /* 两栏模块面板（布局串接 store 为批次 E；NULL = 默认布局） */
+        window->panel = cal_popup_modules_build_panel (window->store, NULL,
+                                                       NULL, NULL);
+        gtk_container_add (GTK_CONTAINER (window->window), window->panel);
+
+        /* 网格选中日信号：面板内 month-grid → 找到 grid 挂接。
+         * 框架把 content 挂在行上，这里经左栏定位 month-grid widget */
+        {
+            GtkBox *lbox = g_object_get_data (G_OBJECT (window->panel),
+                                              "cal-left-box");
+            GList *children, *iter;
+
+            children = gtk_container_get_children (GTK_CONTAINER (lbox));
+            for (iter = children; iter != NULL; iter = iter->next)
+            {
+                GtkWidget *content = g_object_get_data (G_OBJECT (iter->data),
+                                                        "cal-module-content");
+
+                if (content != NULL && CAL_IS_CALENDAR_GRID (content))
+                {
+                    g_signal_connect (G_OBJECT (content),
+                                      CAL_CALENDAR_GRID_SIGNAL_DAY_SELECTED,
+                                      G_CALLBACK (cal_calendar_window_on_day_selected),
+                                      window);
+                }
+            }
+            g_list_free (children);
+        }
 
         g_signal_connect (G_OBJECT (window->window), "show",
                           G_CALLBACK (cal_calendar_window_on_show), window);
@@ -92,6 +142,16 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
 
     gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (window->button), TRUE);
     xfce_panel_plugin_popup_window (window->plugin, GTK_WINDOW (window->window), NULL);
+}
+
+/* 主时钟 tick（弹窗可见期间驱动实时时间；panel-button 转发） */
+void
+cal_calendar_window_tick (CalCalendarWindow *window)
+{
+    if (window == NULL)
+        return;
+    if (window->window != NULL && gtk_widget_get_visible (window->window))
+        cal_calendar_window_refresh (window);
 }
 
 void
@@ -104,8 +164,13 @@ cal_calendar_window_free (CalCalendarWindow *window)
     {
         gtk_widget_destroy (window->window);
         window->window = NULL;
-        window->calendar = NULL;
+        window->panel = NULL;
     }
-
+    if (window->selected != NULL)
+    {
+        g_date_time_unref (window->selected);
+        window->selected = NULL;
+    }
+    g_clear_object (&window->store);
     g_slice_free (CalCalendarWindow, window);
 }

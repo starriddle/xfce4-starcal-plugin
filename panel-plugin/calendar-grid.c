@@ -1,0 +1,731 @@
+/*
+ * panel-plugin/calendar-grid.c - 自绘日历网格实现（design.md §3.7/§3.14）
+ */
+
+#include "calendar-grid.h"
+#include "features/feature-provider.h"
+#include "features/traditional/traditional.h"
+#include "features/traditional/festival-data.h"
+#include <glib/gi18n.h>
+
+/* 回调互引用的前向声明 */
+static gboolean cal_calendar_grid_on_cell_pressed (GtkWidget *cell_box,
+                                                   GdkEventButton *event,
+                                                   CalCalendarGrid *grid);
+static gboolean cal_calendar_grid_on_scroll (GtkWidget *widget,
+                                             GdkEventScroll *event,
+                                             CalCalendarGrid *grid);
+void cal_calendar_grid_flip_month (CalCalendarGrid *grid, gint delta);
+
+/* ── 日期类别（颜色模型 §3.14） ─────────────────────────────────── */
+
+typedef enum
+{
+    CAL_DAYCAT_NORMAL,      /* 普通工作日 */
+    CAL_DAYCAT_WEEKEND,     /* 双休日 */
+    CAL_DAYCAT_REST,        /* 法定休息日（rest=true 命中，含正日） */
+    CAL_DAYCAT_WORK         /* 调休上班日（rest=false 命中） */
+} CalDayCategory;
+
+struct _CalCalendarGrid
+{
+    GtkBox parent_instance;
+
+    CalSettingsStore *store;        /* 批次 E 起 week-start/优先级接 store */
+    gint   week_start;              /* 0=周日..6=周六 */
+    gint   shown_year, shown_month; /* 当前显示年月 */
+    GDateTime *selected;            /* 选中日（NULL=未选中） */
+
+    GtkWidget *label_month;         /* "年月"标签（点击弹选择器） */
+    GtkWidget *popover;             /* 年月选择器 */
+    GtkWidget *picker_year;         /* 年份下拉 */
+    GtkWidget *picker_month;        /* 月份下拉 */
+    GtkWidget *grid;                /* 7 列 GtkGrid：表头 + 42 格 */
+};
+
+enum
+{
+    SIGNAL_DAY_SELECTED,
+    N_SIGNALS
+};
+
+static guint grid_signals[N_SIGNALS];
+
+static void cal_calendar_grid_finalize (GObject *object);
+
+G_DEFINE_FINAL_TYPE (CalCalendarGrid, cal_calendar_grid, GTK_TYPE_BOX)
+
+static void
+cal_calendar_grid_class_init (CalCalendarGridClass *klass)
+{
+    GObjectClass *object_class = G_OBJECT_CLASS (klass);
+
+    object_class->finalize = cal_calendar_grid_finalize;
+
+    grid_signals[SIGNAL_DAY_SELECTED] =
+        g_signal_new (CAL_CALENDAR_GRID_SIGNAL_DAY_SELECTED,
+                      G_TYPE_FROM_CLASS (klass),
+                      G_SIGNAL_RUN_LAST,
+                      0, NULL, NULL,
+                      g_cclosure_marshal_VOID__BOXED,
+                      G_TYPE_NONE, 1, G_TYPE_DATE_TIME);
+}
+
+static void
+cal_calendar_grid_finalize (GObject *object)
+{
+    CalCalendarGrid *grid = CAL_CALENDAR_GRID (object);
+
+    g_clear_object (&grid->store);
+    if (grid->selected != NULL)
+    {
+        g_date_time_unref (grid->selected);
+        grid->selected = NULL;
+    }
+    G_OBJECT_CLASS (cal_calendar_grid_parent_class)->finalize (object);
+}
+
+static void
+cal_calendar_grid_init (CalCalendarGrid *grid)
+{
+    gtk_orientable_set_orientation (GTK_ORIENTABLE (grid),
+                                    GTK_ORIENTATION_VERTICAL);
+    grid->week_start = 0;
+    grid->selected = NULL;
+}
+
+/* ── 纯函数 ────────────────────────────────────────────────────── */
+
+gint
+cal_calendar_grid_first_cell_offset (gint year, gint month, gint week_start)
+{
+    GDate *date = g_date_new_dmy (1, (GDateMonth) month, (GDateYear) year);
+    gint dow;       /* 0=周日..6=周六 */
+
+    g_assert (g_date_valid (date));
+    dow = (gint) g_date_get_weekday (date) % 7;     /* 周一=1..周日=7 → 0=周日..6=周六 */
+    g_date_free (date);
+
+    return (dow - week_start + 7) % 7;
+}
+
+void
+cal_calendar_grid_cell_date (gint year, gint month, gint week_start,
+                             gint index,
+                             gint *out_year, gint *out_month, gint *out_day)
+{
+    GDate *date;
+    gint offset = cal_calendar_grid_first_cell_offset (year, month, week_start);
+    gint rel = index - offset;      /* 相对 1 日的天数（可为负=上月） */
+
+    date = g_date_new_dmy (1, (GDateMonth) month, (GDateYear) year);
+    if (rel < 0)
+        g_date_subtract_days (date, (guint) (-rel));    /* 邻月日期（月初之前） */
+    else
+        g_date_add_days (date, (guint) rel);
+    if (out_year != NULL)
+        *out_year = (gint) g_date_get_year (date);
+    if (out_month != NULL)
+        *out_month = (gint) g_date_get_month (date);
+    if (out_day != NULL)
+        *out_day = (gint) g_date_get_day (date);
+    g_date_free (date);
+}
+
+/* ── 内部：类别推导与单元格 ─────────────────────────────────────── */
+
+/* 每格日期类别（rest 命中优先于周末判定；调休班按"班"处理） */
+static CalDayCategory
+cell_category (CalCalendarGrid *grid, gint y, gint m, gint d)
+{
+    CalFestivalData *data = cal_festival_data_get_default ();
+    GDateTime *day = g_date_time_new_local (y, m, d, 12, 0, 0);
+    GPtrArray *hits = cal_festival_data_get_hits (data, day, NULL);
+    CalDayCategory cat;
+    guint i;
+
+    if (hits->len == 0)
+        cat = CAL_DAYCAT_NORMAL;
+    else
+    {
+        cat = CAL_DAYCAT_NORMAL;
+        for (i = 0; i < hits->len; i++)
+        {
+            CalFestivalItem *item = g_ptr_array_index (hits, i);
+
+            if (item->rest == 1)
+            {
+                cat = CAL_DAYCAT_REST;
+                break;
+            }
+            if (item->rest == 0)
+                cat = CAL_DAYCAT_WORK;
+        }
+    }
+    g_ptr_array_unref (hits);
+    g_date_time_unref (day);
+
+    if (cat == CAL_DAYCAT_NORMAL)
+    {
+        GDateTime *dt = g_date_time_new_local (y, m, d, 12, 0, 0);
+        gint dow = g_date_time_get_day_of_week (dt) % 7;    /* 0=周日..6=周六 */
+
+        g_date_time_unref (dt);
+        if (dow == 0 || dow == 6)
+            cat = CAL_DAYCAT_WEEKEND;
+    }
+    (void) grid;
+    return cat;
+}
+
+/* 副行文本：traditional feature 的源链解析（custom → 类别按序 → 兜底） */
+static gchar *
+cell_sub_text (CalCalendarGrid *grid, gint y, gint m, gint d)
+{
+    const CalFeature * const *features;
+    gsize n, i;
+    GDateTime *day = g_date_time_new_local (y, m, d, 12, 0, 0);
+    gchar *text = NULL;
+
+    features = cal_features_get_all (&n);
+    for (i = 0; i < n; i++)
+    {
+        if (features[i]->get_day_text != NULL
+            && g_strcmp0 (features[i]->id, "traditional") == 0)
+        {
+            text = features[i]->get_day_text (grid->store, day);
+            break;
+        }
+    }
+    g_date_time_unref (day);
+    return text;
+}
+
+static void
+apply_cell_style (GtkWidget *day_label, GtkWidget *cell_box,
+                  gboolean adjacent, CalDayCategory cat,
+                  gboolean is_today, gboolean is_selected)
+{
+    GtkStyleContext *ctx;
+
+    /* CSS 类（样式表见 ensure_grid_css）：类别→类名映射即"类别→颜色"
+     * 映射表，后期扩展只加类不加逻辑 */
+    ctx = gtk_widget_get_style_context (cell_box);
+    if (adjacent)
+        gtk_style_context_add_class (ctx, "cal-dim");
+    if (is_today)
+        gtk_style_context_add_class (ctx, "cal-today");
+    if (is_selected)
+        gtk_style_context_add_class (ctx, "cal-selected");
+
+    ctx = gtk_widget_get_style_context (day_label);
+    switch (cat)
+    {
+        case CAL_DAYCAT_WEEKEND:
+        case CAL_DAYCAT_REST:
+            /* 周末红字；法定休（含周末）同为红。调休班（WORK）不做红——
+             * 避免周末红字"班"（design.md §3.14） */
+            gtk_style_context_add_class (ctx, "cal-weekend");
+            break;
+        default:
+            break;
+    }
+}
+
+static const gchar grid_css[] =
+    ".cal-dim { opacity: 0.45; }\n"
+    ".cal-day-num.cal-weekend { color: #cc4444; }\n"
+    ".cal-today { background: alpha(@theme_selected_bg_color, 0.25); border-radius: 4px; }\n"
+    ".cal-selected { background: alpha(@theme_selected_bg_color, 0.45); border-radius: 4px; }\n"
+    ".cal-sub { font-size: 80%; opacity: 0.8; }\n"
+    ".cal-header { font-weight: bold; opacity: 0.75; }\n";
+
+static void
+ensure_grid_css (void)
+{
+    static gboolean done = FALSE;
+    GtkCssProvider *provider;
+    GdkScreen *screen;
+
+    if (done)
+        return;
+    done = TRUE;
+
+    provider = gtk_css_provider_new ();
+    gtk_css_provider_load_from_data (provider, grid_css, -1, NULL);
+    screen = gdk_screen_get_default ();
+    gtk_style_context_add_provider_for_screen (
+        screen, GTK_STYLE_PROVIDER (provider),
+        GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    g_object_unref (provider);
+}
+
+/* ── 内部：网格重建 ─────────────────────────────────────────────── */
+
+static void
+update_month_label (CalCalendarGrid *grid)
+{
+    GDateTime *month = g_date_time_new_local (grid->shown_year,
+                                              grid->shown_month, 1, 12, 0, 0);
+    gchar *text = g_date_time_format (month, "%B %Y");  /* locale 月名 */
+
+    gtk_label_set_text (GTK_LABEL (grid->label_month), text);
+    g_free (text);
+    g_date_time_unref (month);
+}
+
+static void
+rebuild_grid (CalCalendarGrid *grid)
+{
+    GList *children, *iter;
+    gint col;
+
+    /* 清空既有表头与格 */
+    children = gtk_container_get_children (GTK_CONTAINER (grid->grid));
+    for (iter = children; iter != NULL; iter = iter->next)
+        gtk_container_remove (GTK_CONTAINER (grid->grid), GTK_WIDGET (iter->data));
+    g_list_free (children);
+
+    /* 星期表头：取 locale %a（design.md §3.13，不硬编码） */
+    for (col = 0; col < 7; col++)
+    {
+        /* 2026-01-18 是周日：按周起始取 7 个连续星期名 */
+        GDate *date = g_date_new_dmy (18, G_DATE_JANUARY, 2026);
+        gchar buf[64];
+        GtkWidget *label;
+        GtkStyleContext *ctx;
+
+        g_date_add_days (date, (col + grid->week_start) % 7);
+        g_date_strftime (buf, sizeof (buf), "%a", date);
+        g_date_free (date);
+
+        label = gtk_label_new (buf);
+        ctx = gtk_widget_get_style_context (label);
+        gtk_style_context_add_class (ctx, "cal-header");
+        gtk_grid_attach (GTK_GRID (grid->grid), label, col, 0, 1, 1);
+    }
+
+    /* 42 格 */
+    for (col = 0; col < 42; col++)
+    {
+        gint y, m, d;
+        GtkWidget *cell_box, *day_label, *sub_label;
+        gboolean adjacent, is_today = FALSE, is_selected = FALSE;
+        CalDayCategory cat;
+        gchar day_buf[8];
+        GtkStyleContext *ctx;
+
+        cal_calendar_grid_cell_date (grid->shown_year, grid->shown_month,
+                                     grid->week_start, col, &y, &m, &d);
+        adjacent = (m != grid->shown_month);
+        cat = cell_category (grid, y, m, d);
+
+        cell_box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
+        gtk_widget_set_hexpand (cell_box, TRUE);
+        gtk_widget_set_vexpand (cell_box, TRUE);
+
+        g_snprintf (day_buf, sizeof (day_buf), "%d", d);
+        day_label = gtk_label_new (day_buf);
+        ctx = gtk_widget_get_style_context (day_label);
+        gtk_style_context_add_class (ctx, "cal-day-num");
+
+        sub_label = gtk_label_new (NULL);
+        ctx = gtk_widget_get_style_context (sub_label);
+        gtk_style_context_add_class (ctx, "cal-sub");
+        {
+            gchar *sub = cell_sub_text (grid, y, m, d);
+
+            gtk_label_set_text (GTK_LABEL (sub_label),
+                                sub != NULL ? sub : "");
+            g_free (sub);
+        }
+        gtk_label_set_ellipsize (GTK_LABEL (sub_label), PANGO_ELLIPSIZE_END);
+
+        gtk_box_pack_start (GTK_BOX (cell_box), day_label, FALSE, FALSE, 0);
+        gtk_box_pack_start (GTK_BOX (cell_box), sub_label, FALSE, FALSE, 0);
+
+        if (grid->selected != NULL)
+        {
+            gint sy = g_date_time_get_year (grid->selected);
+            gint sm = g_date_time_get_month (grid->selected);
+            gint sd = g_date_time_get_day_of_month (grid->selected);
+
+            is_selected = (sy == y && sm == m && sd == d);
+        }
+        {
+            GDateTime *now = g_date_time_new_now_local ();
+
+            is_today = (g_date_time_get_year (now) == y
+                        && g_date_time_get_month (now) == m
+                        && g_date_time_get_day_of_month (now) == d);
+            g_date_time_unref (now);
+        }
+
+        apply_cell_style (day_label, cell_box, adjacent, cat,
+                          is_today, is_selected);
+
+        /* 每格 tooltip = 完整传统历法描述（§3.14） */
+        {
+            GDateTime *day = g_date_time_new_local (y, m, d, 12, 0, 0);
+            gchar *tip = cal_traditional_build_detail_text (grid->store, day);
+
+            gtk_widget_set_tooltip_text (cell_box, tip);
+            g_free (tip);
+            g_date_time_unref (day);
+        }
+
+        /* 点击格 → 选中（含邻月，选中后跳转该月） */
+        g_object_set_data (G_OBJECT (cell_box), "cal-y",
+                           GINT_TO_POINTER (y));
+        g_object_set_data (G_OBJECT (cell_box), "cal-m",
+                           GINT_TO_POINTER (m));
+        g_object_set_data (G_OBJECT (cell_box), "cal-d",
+                           GINT_TO_POINTER (d));
+        g_signal_connect (G_OBJECT (cell_box), "button-press-event",
+                          G_CALLBACK (cal_calendar_grid_on_cell_pressed),
+                          grid);
+
+        gtk_grid_attach (GTK_GRID (grid->grid), cell_box,
+                         col % 7, 1 + (col / 7), 1, 1);
+    }
+
+    gtk_widget_show_all (grid->grid);
+    update_month_label (grid);
+}
+
+/* ── 交互回调 ───────────────────────────────────────────────────── */
+
+/* 清空 GtkComboBoxText 全部条目 */
+static void
+combo_text_clear (GtkComboBoxText *combo)
+{
+    GtkTreeModel *model = gtk_combo_box_get_model (GTK_COMBO_BOX (combo));
+    gint n = gtk_tree_model_iter_n_children (model, NULL);
+    gint i;
+
+    for (i = n - 1; i >= 0; i--)
+        gtk_combo_box_text_remove (combo, i);
+}
+
+static gboolean
+cal_calendar_grid_on_cell_pressed (GtkWidget      *cell_box,
+                                   GdkEventButton *event,
+                                   CalCalendarGrid *grid)
+{
+    gint y, m, d;
+    GDateTime *day;
+
+    if (event->button != 1)
+        return FALSE;
+
+    y = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (cell_box), "cal-y"));
+    m = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (cell_box), "cal-m"));
+    d = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (cell_box), "cal-d"));
+
+    day = g_date_time_new_local (y, m, d, 12, 0, 0);
+    cal_calendar_grid_set_selected (grid, day);
+    g_date_time_unref (day);
+    return TRUE;
+}
+
+static gboolean
+cal_calendar_grid_on_scroll (GtkWidget      *widget,
+                             GdkEventScroll *event,
+                             CalCalendarGrid *grid)
+{
+    (void) widget;
+
+    if (event->direction == GDK_SCROLL_UP)
+        cal_calendar_grid_flip_month (grid, -1);
+    else if (event->direction == GDK_SCROLL_DOWN)
+        cal_calendar_grid_flip_month (grid, +1);
+    return TRUE;
+}
+
+static void
+cal_calendar_grid_on_nav_prev (GtkButton *button, CalCalendarGrid *grid)
+{
+    (void) button;
+    cal_calendar_grid_flip_month (grid, -1);
+}
+
+static void
+cal_calendar_grid_on_nav_next (GtkButton *button, CalCalendarGrid *grid)
+{
+    (void) button;
+    cal_calendar_grid_flip_month (grid, +1);
+}
+
+/* 年月选择器：确定 → 切换显示年月；取消/关闭 → 原样 */
+static void
+cal_calendar_grid_on_picker_ok (GtkButton *button, CalCalendarGrid *grid)
+{
+    gint year = gtk_combo_box_get_active (GTK_COMBO_BOX (grid->picker_year));
+    gint month = gtk_combo_box_get_active (GTK_COMBO_BOX (grid->picker_month));
+
+    (void) button;
+    if (year >= 0 && month >= 0)
+    {
+        grid->shown_year = 1900 + year;
+        grid->shown_month = month + 1;
+        rebuild_grid (grid);
+    }
+    gtk_popover_popdown (GTK_POPOVER (grid->popover));
+}
+
+static void
+cal_calendar_grid_on_picker_cancel (GtkButton *button, CalCalendarGrid *grid)
+{
+    (void) button;
+    gtk_popover_popdown (GTK_POPOVER (grid->popover));
+}
+
+static void
+cal_calendar_grid_on_month_clicked (GtkEventBox *box, GdkEventButton *event,
+                                    CalCalendarGrid *grid)
+{
+    gchar buf[8];
+    gint i;
+
+    (void) box;
+
+    if (event->button != 1)
+        return;
+
+    /* 打开前重置为当前显示年月 */
+    combo_text_clear (GTK_COMBO_BOX_TEXT (grid->picker_year));
+    combo_text_clear (GTK_COMBO_BOX_TEXT (grid->picker_month));
+    for (i = 0; i <= 2100 - 1900; i++)
+    {
+        g_snprintf (buf, sizeof (buf), "%d", 1900 + i);
+        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (grid->picker_year),
+                                        buf);
+    }
+    for (i = 0; i < 12; i++)
+    {
+        g_snprintf (buf, sizeof (buf), "%02d", i + 1);
+        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (grid->picker_month),
+                                        buf);
+    }
+    gtk_combo_box_set_active (GTK_COMBO_BOX (grid->picker_year),
+                              grid->shown_year - 1900);
+    gtk_combo_box_set_active (GTK_COMBO_BOX (grid->picker_month),
+                              grid->shown_month - 1);
+
+    gtk_popover_popup (GTK_POPOVER (grid->popover));
+}
+
+static void
+cal_calendar_grid_on_data_reloaded (CalFestivalData *data, CalCalendarGrid *grid)
+{
+    (void) data;
+    rebuild_grid (grid);
+}
+
+/* ── 构造 ───────────────────────────────────────────────────────── */
+
+GtkWidget *
+cal_calendar_grid_new (CalSettingsStore *store)
+{
+    CalCalendarGrid *grid = g_object_new (CAL_TYPE_CALENDAR_GRID, NULL);
+    GtkWidget *nav, *prev_btn, *next_btn, *month_event;
+    GDateTime *now;
+
+    ensure_grid_css ();
+
+    grid->store = (store != NULL) ? g_object_ref (store) : NULL;
+
+    /* 顶部导航：‹ 年月 › */
+    nav = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 4);
+    gtk_box_set_homogeneous (GTK_BOX (nav), FALSE);
+
+    prev_btn = gtk_button_new_with_label ("‹");
+    next_btn = gtk_button_new_with_label ("›");
+    month_event = gtk_event_box_new ();
+    grid->label_month = gtk_label_new (NULL);
+    gtk_widget_set_hexpand (grid->label_month, TRUE);
+    gtk_container_add (GTK_CONTAINER (month_event), grid->label_month);
+    gtk_widget_add_events (month_event, GDK_BUTTON_PRESS_MASK);
+
+    gtk_box_pack_start (GTK_BOX (nav), prev_btn, FALSE, FALSE, 0);
+    gtk_box_pack_start (GTK_BOX (nav), month_event, TRUE, TRUE, 0);
+    gtk_box_pack_start (GTK_BOX (nav), next_btn, FALSE, FALSE, 0);
+    gtk_box_pack_start (GTK_BOX (grid), nav, FALSE, FALSE, 2);
+
+    /* 年月选择器（popover：双下拉 + 确定/取消；Esc 原生关闭） */
+    {
+        GtkWidget *picker_box, *btn_ok, *btn_cancel;
+
+        grid->picker_year = gtk_combo_box_text_new ();
+        grid->picker_month = gtk_combo_box_text_new ();
+        btn_ok = gtk_button_new_with_label (_ ("OK"));
+        btn_cancel = gtk_button_new_with_label (_ ("Cancel"));
+
+        picker_box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
+        {
+            GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+
+            gtk_box_pack_start (GTK_BOX (row), grid->picker_year, TRUE, TRUE, 0);
+            gtk_box_pack_start (GTK_BOX (row), grid->picker_month, TRUE, TRUE, 0);
+            gtk_box_pack_start (GTK_BOX (picker_box), row, FALSE, FALSE, 0);
+        }
+        {
+            GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+
+            gtk_box_pack_start (GTK_BOX (row), btn_ok, TRUE, TRUE, 0);
+            gtk_box_pack_start (GTK_BOX (row), btn_cancel, TRUE, TRUE, 0);
+            gtk_box_pack_start (GTK_BOX (picker_box), row, FALSE, FALSE, 0);
+        }
+        gtk_widget_show_all (picker_box);
+
+        grid->popover = gtk_popover_new (month_event);
+        gtk_container_add (GTK_CONTAINER (grid->popover), picker_box);
+
+        g_signal_connect (G_OBJECT (btn_ok), "clicked",
+                          G_CALLBACK (cal_calendar_grid_on_picker_ok), grid);
+        g_signal_connect (G_OBJECT (btn_cancel), "clicked",
+                          G_CALLBACK (cal_calendar_grid_on_picker_cancel), grid);
+    }
+
+    /* 表头 + 42 格 */
+    grid->grid = gtk_grid_new ();
+    gtk_grid_set_column_homogeneous (GTK_GRID (grid->grid), TRUE);
+    gtk_grid_set_row_homogeneous (GTK_GRID (grid->grid), TRUE);
+    gtk_widget_add_events (grid->grid, GDK_SCROLL_MASK);
+    gtk_box_pack_start (GTK_BOX (grid), grid->grid, TRUE, TRUE, 2);
+
+    g_signal_connect (G_OBJECT (prev_btn), "clicked",
+                      G_CALLBACK (cal_calendar_grid_on_nav_prev), grid);
+    g_signal_connect (G_OBJECT (next_btn), "clicked",
+                      G_CALLBACK (cal_calendar_grid_on_nav_next), grid);
+    g_signal_connect (G_OBJECT (month_event), "button-press-event",
+                      G_CALLBACK (cal_calendar_grid_on_month_clicked), grid);
+    g_signal_connect (G_OBJECT (grid->grid), "scroll-event",
+                      G_CALLBACK (cal_calendar_grid_on_scroll), grid);
+
+    /* 数据热重载 → 网格重绘 */
+    g_signal_connect_object (cal_festival_data_get_default (),
+                             CAL_FESTIVAL_DATA_SIGNAL_RELOADED,
+                             G_CALLBACK (cal_calendar_grid_on_data_reloaded),
+                             grid, 0);
+
+    /* 初始：显示今天所在月并构建 */
+    now = g_date_time_new_now_local ();
+    grid->shown_year = g_date_time_get_year (now);
+    grid->shown_month = g_date_time_get_month (now);
+    g_date_time_unref (now);
+    rebuild_grid (grid);
+
+    return GTK_WIDGET (grid);
+}
+
+/* ── 公开 API ───────────────────────────────────────────────────── */
+
+void
+cal_calendar_grid_set_week_start (CalCalendarGrid *grid, gint week_start)
+{
+    g_return_if_fail (CAL_IS_CALENDAR_GRID (grid));
+    g_return_if_fail (week_start >= 0 && week_start <= 6);
+
+    if (grid->week_start == week_start)
+        return;
+    grid->week_start = week_start;
+    if (gtk_widget_get_realized (GTK_WIDGET (grid)))
+        rebuild_grid (grid);
+}
+
+GDateTime *
+cal_calendar_grid_get_selected (CalCalendarGrid *grid)
+{
+    g_return_val_if_fail (CAL_IS_CALENDAR_GRID (grid), NULL);
+    return grid->selected;
+}
+
+void
+cal_calendar_grid_set_selected (CalCalendarGrid *grid, GDateTime *day)
+{
+    g_return_if_fail (CAL_IS_CALENDAR_GRID (grid));
+    g_return_if_fail (day != NULL);
+
+    if (grid->selected != NULL && g_date_time_equal (grid->selected, day))
+        return;
+
+    if (grid->selected != NULL)
+        g_date_time_unref (grid->selected);
+    grid->selected = g_date_time_ref (day);
+
+    grid->shown_year = g_date_time_get_year (day);
+    grid->shown_month = g_date_time_get_month (day);
+    if (gtk_widget_get_realized (GTK_WIDGET (grid)))
+        rebuild_grid (grid);
+
+    g_signal_emit (grid, grid_signals[SIGNAL_DAY_SELECTED], 0, grid->selected);
+}
+
+void
+cal_calendar_grid_select_today (CalCalendarGrid *grid)
+{
+    GDateTime *now = g_date_time_new_now_local ();
+
+    cal_calendar_grid_set_selected (grid, now);
+    g_date_time_unref (now);
+}
+
+void
+cal_calendar_grid_flip_month (CalCalendarGrid *grid, gint delta)
+{
+    gint y, m;
+
+    g_return_if_fail (CAL_IS_CALENDAR_GRID (grid));
+
+    y = grid->shown_year;
+    m = grid->shown_month + delta;
+    if (m < 1)
+    {
+        m = 12;
+        y--;
+    }
+    else if (m > 12)
+    {
+        m = 1;
+        y++;
+    }
+    if (y < 1900 || y > 2100)
+        return;     /* 网格显示范围与农历表一致 */
+
+    grid->shown_year = y;
+    grid->shown_month = m;
+    if (gtk_widget_get_realized (GTK_WIDGET (grid)))
+        rebuild_grid (grid);
+}
+
+/* month-grid 模块（弹窗模块框架注册用，design.md §3.8） */
+
+static GtkWidget *
+month_grid_module_create (CalSettingsStore *store)
+{
+    return cal_calendar_grid_new (store);
+}
+
+static void
+month_grid_module_update (CalSettingsStore *store, GtkWidget *widget,
+                          GDateTime *selected)
+{
+    (void) store;
+    cal_calendar_grid_set_selected (CAL_CALENDAR_GRID (widget), selected);
+}
+
+static const CalPopupModule month_grid_module =
+{
+    "month-grid",
+    NULL,                       /* 月历无标题（design.md §3.6） */
+    "left", 0,
+    month_grid_module_create,
+    month_grid_module_update,
+};
+
+const CalPopupModule *
+cal_month_grid_module (void)
+{
+    return &month_grid_module;
+}

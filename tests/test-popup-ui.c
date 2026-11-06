@@ -1,0 +1,299 @@
+/*
+ * tests/test-popup-ui.c - 弹窗两栏框架与自绘网格结构测试（design.md §3.7/§3.8/§3.19）
+ *
+ * 两个阶段：
+ *   1. 纯逻辑（无显示依赖）：网格周起始偏移/42 格日期映射、布局串解析/编码；
+ *   2. widget（gtk_init_check 成功时执行，GDK_BACKEND=broadway 离屏可用）：
+ *      默认布局模块归属与顺序、用户布局覆盖、未知模块 id 忽略、
+ *      未列出模块按默认位置追加、网格 49 个子件（表头 7 + 42 格）、
+ *      选中日信号、副行文本呈现。
+ *
+ * --show：显示弹窗窗口进入主循环（供 broadway 截图人工/视觉自查）。
+ */
+
+#include <gtk/gtk.h>
+#include <locale.h>
+#include <string.h>
+
+#include "panel-plugin/calendar-grid.h"
+#include "panel-plugin/popup-modules.h"
+#include "features/traditional/festival-data.h"
+
+static gint failures = 0;
+
+#define CHECK(expr) G_STMT_START { \
+    if (!(expr)) { failures++; g_printerr ("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr); } \
+} G_STMT_END
+
+static GtkWidget *find_inner_grid (GtkWidget *grid);
+
+/* ── 阶段 1：纯逻辑 ─────────────────────────────────────────────── */
+
+static void
+test_grid_math (void)
+{
+    gint ws;
+
+    /* 2026-11-01 是周日：首格偏移 = (0 - week_start + 7) % 7 */
+    for (ws = 0; ws <= 6; ws++)
+        g_assert_cmpint (cal_calendar_grid_first_cell_offset (2026, 11, ws),
+                         ==, (7 - ws) % 7);
+
+    /* 2026-02-01 是周日；2026-07-01 是周三 */
+    g_assert_cmpint (cal_calendar_grid_first_cell_offset (2026, 2, 0), ==, 0);
+    g_assert_cmpint (cal_calendar_grid_first_cell_offset (2026, 7, 0), ==, 3);
+
+    /* 42 格映射：index 0 = 首格（可能上月末日），index = offset → 1 日 */
+    {
+        gint y, m, d;
+
+        cal_calendar_grid_cell_date (2026, 11, 0, 0, &y, &m, &d);
+        g_assert_cmpint (y, ==, 2026); g_assert_cmpint (m, ==, 11);
+        g_assert_cmpint (d, ==, 1);    /* 11/1 是周日，周日起始首格即 1 日 */
+
+        cal_calendar_grid_cell_date (2026, 11, 0, 7, &y, &m, &d);
+        g_assert_cmpint (m, ==, 11); g_assert_cmpint (d, ==, 8);
+
+        cal_calendar_grid_cell_date (2026, 11, 0, 41, &y, &m, &d);
+        g_assert_cmpint (m, ==, 12); g_assert_cmpint (d, ==, 12);
+
+        /* 周一起始（ws=1）：首格 = 10/26 */
+        cal_calendar_grid_cell_date (2026, 11, 1, 0, &y, &m, &d);
+        g_assert_cmpint (m, ==, 10); g_assert_cmpint (d, ==, 26);
+    }
+
+    /* 跨年：2026-12 → 2027-01 */
+    {
+        gint y, m, d;
+
+        cal_calendar_grid_cell_date (2026, 12, 0, 35, &y, &m, &d);
+        g_assert_cmpint (y, ==, 2027); g_assert_cmpint (m, ==, 1);
+    }
+}
+
+static void
+test_layout_parse (void)
+{
+    GPtrArray *items;
+    gchar *encoded;
+
+    /* NULL/空 = 默认布局（空数组） */
+    items = cal_popup_layout_parse (NULL);
+    g_assert_cmpuint (items->len, ==, 0);
+    g_ptr_array_unref (items);
+    items = cal_popup_layout_parse ("");
+    g_assert_cmpuint (items->len, ==, 0);
+    g_ptr_array_unref (items);
+
+    /* 正常解析 */
+    items = cal_popup_layout_parse (
+        "L:0:month-grid,R:0:gregorian-detail,R:1:traditional-detail,R:2:special-days");
+    g_assert_cmpuint (items->len, ==, 4);
+    g_assert_cmpstr (((CalPopupLayoutItem *) g_ptr_array_index (items, 0))->module_id, ==, "month-grid");
+    g_assert_cmpint (((CalPopupLayoutItem *) g_ptr_array_index (items, 0))->column, ==, 'L');
+    g_assert_cmpint (((CalPopupLayoutItem *) g_ptr_array_index (items, 3))->order, ==, 2);
+    encoded = cal_popup_layout_encode (items);
+    g_assert_cmpstr (encoded, ==,
+        "L:0:month-grid,R:0:gregorian-detail,R:1:traditional-detail,R:2:special-days");
+    g_free (encoded);
+    g_ptr_array_unref (items);
+
+    /* 非法片段被忽略（警告预期内） */
+    items = cal_popup_layout_parse ("X:0:foo,5:bar,L:9999:baz,L:1:month-grid");
+    g_assert_cmpuint (items->len, ==, 1);       /* 仅 L:1:month-grid 合法 */
+    g_assert_cmpstr (((CalPopupLayoutItem *) g_ptr_array_index (items, 0))->module_id, ==, "month-grid");
+    g_ptr_array_unref (items);
+}
+
+/* ── 阶段 2：widget（需要显示） ─────────────────────────────────── */
+
+static GtkWidget *
+find_grid_in (GtkBox *box)
+{
+    GList *children, *iter;
+    GtkWidget *found = NULL;
+
+    children = gtk_container_get_children (GTK_CONTAINER (box));
+    for (iter = children; iter != NULL && found == NULL; iter = iter->next)
+    {
+        GtkWidget *content = g_object_get_data (G_OBJECT (iter->data),
+                                                "cal-module-content");
+        const CalPopupModule *m = g_object_get_data (G_OBJECT (iter->data),
+                                                     "cal-module");
+
+        if (g_strcmp0 (m->module_id, "month-grid") == 0)
+            found = content;
+    }
+    g_list_free (children);
+    return found;
+}
+
+static gsize
+column_module_count (GtkBox *box)
+{
+    GList *children = gtk_container_get_children (GTK_CONTAINER (box));
+    gsize n = g_list_length (children);
+
+    g_list_free (children);
+    return n;
+}
+
+static void
+test_build_panel (void)
+{
+    GtkWidget *paned, *lbox, *rbox;
+    GtkWidget *grid;
+
+    /* 默认布局：左 1（month-grid），右 3（gregorian-detail →
+     * traditional-detail → special-days） */
+    paned = cal_popup_modules_build_panel (NULL, NULL, &lbox, &rbox);
+    g_assert_true (GTK_IS_PANED (paned));
+    g_assert_cmpuint (column_module_count (GTK_BOX (lbox)), ==, 1);
+    g_assert_cmpuint (column_module_count (GTK_BOX (rbox)), ==, 3);
+    {
+        GList *children = gtk_container_get_children (GTK_CONTAINER (rbox));
+        GList *iter;
+        const gchar *ids[3];
+        gint i = 0;
+
+        for (iter = children; iter != NULL; iter = iter->next)
+            ids[i++] = ((const CalPopupModule *)
+                        g_object_get_data (G_OBJECT (iter->data),
+                                           "cal-module"))->module_id;
+        g_assert_cmpstr (ids[0], ==, "gregorian-detail");
+        g_assert_cmpstr (ids[1], ==, "traditional-detail");
+        g_assert_cmpstr (ids[2], ==, "special-days");
+        g_list_free (children);
+    }
+
+    /* 网格结构：表头 7 + 42 格 = 49 子件 */
+    grid = find_grid_in (GTK_BOX (lbox));
+    g_assert_true (grid != NULL);
+    {
+        GtkWidget *inner = find_inner_grid (grid);
+        GList *cells = gtk_container_get_children (GTK_CONTAINER (inner));
+
+        g_assert_cmpuint (g_list_length (cells), ==, 49);
+        g_list_free (cells);
+    }
+
+    /* 用户布局：全部移到左栏（未知 id 忽略；未列出模块按默认位置追加） */
+    g_object_unref (paned);
+    paned = cal_popup_modules_build_panel (NULL,
+        "L:0:month-grid,L:1:gregorian-detail,L:9:nonexistent", &lbox, &rbox);
+    g_assert_cmpuint (column_module_count (GTK_BOX (lbox)), ==, 2);
+    g_assert_cmpuint (column_module_count (GTK_BOX (rbox)), ==, 2);
+    g_object_unref (paned);
+}
+
+static void
+count_day_selected (GtkWidget *g, GDateTime *d, gint *p)
+{
+    (void) g;
+    (void) d;
+    (*p)++;
+}
+
+static GtkWidget *
+find_inner_grid (GtkWidget *grid)
+{
+    GList *children = gtk_container_get_children (GTK_CONTAINER (grid));
+    GList *iter;
+    GtkWidget *inner = NULL;
+
+    for (iter = children; iter != NULL && inner == NULL; iter = iter->next)
+        if (GTK_IS_GRID (iter->data))
+            inner = GTK_WIDGET (iter->data);
+    g_list_free (children);
+    return inner;
+}
+
+static void
+test_grid_selection_signal (void)
+{
+    GtkWidget *grid = cal_calendar_grid_new (NULL);
+    gint emitted = 0;
+    GDateTime *day;
+
+    g_signal_connect (grid, CAL_CALENDAR_GRID_SIGNAL_DAY_SELECTED,
+                      G_CALLBACK (count_day_selected), &emitted);
+
+    day = g_date_time_new_local (2026, 11, 7, 12, 0, 0);
+    cal_calendar_grid_set_selected (CAL_CALENDAR_GRID (grid), day);
+    g_assert_cmpint (emitted, ==, 1);
+    cal_calendar_grid_set_selected (CAL_CALENDAR_GRID (grid), day);   /* 同日不重发 */
+    g_assert_cmpint (emitted, ==, 1);
+
+    /* 选中日信息可见（tooltip 非空 = 传统历法描述已接通） */
+    {
+        GList *children = gtk_container_get_children (
+            GTK_CONTAINER (find_inner_grid (grid)));
+        GList *iter;
+        gint with_tooltip = 0;
+
+        for (iter = children; iter != NULL; iter = iter->next)
+            if (gtk_widget_get_tooltip_text (GTK_WIDGET (iter->data)) != NULL)
+                with_tooltip++;
+        g_assert_cmpint (with_tooltip, ==, 42);
+        g_list_free (children);
+    }
+
+    g_date_time_unref (day);
+    gtk_widget_destroy (grid);
+}
+
+int
+main (int argc, char *argv[])
+{
+    gboolean show = FALSE;
+    int i;
+
+    setlocale (LC_ALL, "");
+    for (i = 1; i < argc; i++)
+        if (g_strcmp0 (argv[i], "--show") == 0)
+            show = TRUE;
+
+    test_grid_math ();
+    test_layout_parse ();
+
+    if (gtk_init_check (&argc, &argv))    /* --show 亦需先初始化显示 */
+    {
+        test_build_panel ();
+        test_grid_selection_signal ();
+
+        if (show)
+        {
+            GtkWidget *win = gtk_window_new (GTK_WINDOW_TOPLEVEL);
+            GtkWidget *paned = cal_popup_modules_build_panel (NULL, NULL,
+                                                              NULL, NULL);
+            GtkWidget *grid;
+
+            gtk_window_set_title (GTK_WINDOW (win), "popup-ui");
+            gtk_window_set_default_size (GTK_WINDOW (win), 640, 420);
+            gtk_container_add (GTK_CONTAINER (win), paned);
+            gtk_widget_show_all (win);
+
+            /* 预选今天让详情模块有内容 */
+            grid = find_grid_in (GTK_BOX (
+                g_object_get_data (G_OBJECT (paned), "cal-left-box")));
+            if (grid != NULL)
+                cal_calendar_grid_select_today (CAL_CALENDAR_GRID (grid));
+            cal_popup_modules_update_all (paned, NULL,
+                                          g_date_time_new_now_local ());
+            g_signal_connect (win, "destroy", gtk_main_quit, NULL);
+            gtk_main ();
+        }
+    }
+    else
+    {
+        g_print ("（无显示环境：widget 阶段跳过）\n");
+    }
+
+    if (failures > 0)
+    {
+        g_printerr ("FAILED: %d 处\n", failures);
+        return 1;
+    }
+    g_print ("OK: popup-ui 结构测试通过\n");
+    return 0;
+}

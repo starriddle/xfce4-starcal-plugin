@@ -71,6 +71,14 @@ trad_module_get_state (GtkWidget *widget)
 
 /* ── 文本构建 ─────────────────────────────────────────────────── */
 
+static gchar *build_detail_text (CalSettingsStore *store, GDateTime *selected);
+
+gchar *
+cal_traditional_build_detail_text (CalSettingsStore *store, GDateTime *day)
+{
+    return build_detail_text (store, day);
+}
+
 static gchar *
 build_detail_text (CalSettingsStore *store, GDateTime *selected)
 {

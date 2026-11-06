@@ -9,6 +9,7 @@
 #include <libxfce4panel/libxfce4panel.h>
 
 #include "core/clock.h"
+#include "panel-plugin/settings-store.h"
 
 G_BEGIN_DECLS
 
@@ -17,9 +18,10 @@ typedef struct _CalPanelButton CalPanelButton;
 /*
  * 创建面板按钮（toggle button + 时间标签）。
  * 默认状态：format = "%H:%M"，tooltip 开启且独立格式。
+ * @store 为每实例设置模型（转交日历弹窗，按钮持有引用）。
  */
 CalPanelButton *
-cal_panel_button_new (XfcePanelPlugin *plugin);
+cal_panel_button_new (XfcePanelPlugin *plugin, CalSettingsStore *store);
 
 /* 取按钮控件（加到 XfcePanelPlugin 容器用） */
 GtkWidget *

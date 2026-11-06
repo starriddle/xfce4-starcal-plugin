@@ -1,0 +1,61 @@
+/*
+ * panel-plugin/popup-modules.{c,h} - 弹窗两栏模块框架（design.md §3.8/§3.19）
+ *
+ * 职责：收集注册的模块（核心 month-grid/gregorian-detail + 各 feature
+ * 贡献模块）、解析 popup-layout 布局串、把各模块 create() 的 widget 按
+ * 左右两栏装箱（GtkPaned）、选中日/翻月变化 → 广播各模块 update()。
+ *
+ * 布局串编码：`L:<order>:<module_id>,R:<order>:<module_id>,...`。
+ * 前向兼容双向成立：布局串中不存在的 module_id 被忽略；未出现在布局串
+ * 中的已注册模块追加到其 default_column/default_order 位置。
+ */
+
+#ifndef __CAL_POPUP_MODULES_H__
+#define __CAL_POPUP_MODULES_H__
+
+#include <gtk/gtk.h>
+#include "features/feature-provider.h"
+
+G_BEGIN_DECLS
+
+/* 布局串中的一项 */
+typedef struct
+{
+    gchar *module_id;
+    gchar  column;      /* 'L' / 'R' */
+    gint   order;
+} CalPopupLayoutItem;
+
+/* 解析布局串（非法片段警告并跳过）；返回 GPtrArray(CalPopupLayoutItem*)，
+ * 调用方 g_ptr_array_unref */
+GPtrArray *
+cal_popup_layout_parse (const gchar *encoded);
+
+/* 编码布局项为布局串（调用方 g_free） */
+gchar *
+cal_popup_layout_encode (GPtrArray *items);     /* CalPopupLayoutItem* */
+
+/* 注册表（含核心模块 + 各 feature 贡献模块；首次调用构建） */
+const CalPopupModule * const *
+cal_popup_modules_get_registered (gsize *n);
+
+/*
+ * 构建两栏面板：返回 GtkPaned；左右 GtkBox 分别经 left_box/right_box
+ * 返回（可为 NULL）。layout_encoded 为 NULL/空 = 默认布局。
+ * paned-position 等持久化由调用方（批次 E 接 store）处理。
+ */
+GtkWidget *
+cal_popup_modules_build_panel (CalSettingsStore *store,
+                               const gchar      *layout_encoded,
+                               GtkWidget       **left_box,
+                               GtkWidget       **right_box);
+
+/* 广播选中日变化到面板内全部模块（panel 为 build_panel 返回值） */
+void
+cal_popup_modules_update_all (GtkWidget        *panel,
+                              CalSettingsStore *store,
+                              GDateTime        *selected);
+
+G_END_DECLS
+
+#endif /* !__CAL_POPUP_MODULES_H__ */

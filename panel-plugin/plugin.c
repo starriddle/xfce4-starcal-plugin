@@ -105,7 +105,7 @@ calendar_construct (XfcePanelPlugin *panel_plugin)
     plugin->plugin = panel_plugin;
     plugin->store = cal_settings_store_new (panel_plugin);
     plugin->dialog = NULL;
-    plugin->button = cal_panel_button_new (panel_plugin);
+    plugin->button = cal_panel_button_new (panel_plugin, plugin->store);
 
     gtk_container_add (GTK_CONTAINER (panel_plugin),
                        cal_panel_button_get_widget (plugin->button));

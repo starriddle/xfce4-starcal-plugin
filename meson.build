@@ -83,6 +83,8 @@ plugin_sources = files(
     'panel-plugin/plugin.c',
     'panel-plugin/panel-button.c',
     'panel-plugin/calendar-window.c',
+    'panel-plugin/calendar-grid.c',
+    'panel-plugin/popup-modules.c',
     'panel-plugin/settings-store.c',
     'panel-plugin/settings-dialog.c',
     'core/format.c',
@@ -145,6 +147,25 @@ test_icu_backend = executable(
     install: false,
 )
 test('icu-backend', test_icu_backend)
+
+# 弹窗框架与网格结构测试（widget 阶段需显示环境；--show 进入截图模式）
+test_popup_ui = executable(
+    'test-popup-ui',
+    [
+        'tests/test-popup-ui.c',
+        'panel-plugin/calendar-grid.c',
+        'panel-plugin/popup-modules.c',
+        'panel-plugin/calendar-window.c',
+        'features/features.c',
+        'features/traditional/chinese-lunar.c',
+        'features/traditional/festival-data.c',
+        'features/traditional/traditional.c',
+    ],
+    include_directories: inc,
+    dependencies: plugin_deps,
+    install: false,
+)
+test('popup-ui', test_popup_ui)
 
 # 翻译定义见 po/meson.build
 subdir('po')

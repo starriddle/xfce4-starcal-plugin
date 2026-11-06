@@ -7,6 +7,7 @@
 
 #include <gtk/gtk.h>
 #include <libxfce4panel/libxfce4panel.h>
+#include "panel-plugin/settings-store.h"
 
 G_BEGIN_DECLS
 
@@ -14,15 +15,21 @@ typedef struct _CalCalendarWindow CalCalendarWindow;
 
 /*
  * 创建日历窗口管理对象（窗口本体延迟到首次弹出时创建，之后复用）。
- * @anchor_button 为面板上的锚定按钮（toggle 状态与之同步）。
+ * @anchor_button 为面板上的锚定按钮（toggle 状态与之同步）；
+ * @store 为每实例设置模型（弹窗内模块读取）。
  */
 CalCalendarWindow *
 cal_calendar_window_new (XfcePanelPlugin *plugin,
-                         GtkWidget *anchor_button);
+                         GtkWidget *anchor_button,
+                         CalSettingsStore *store);
 
 /* 开关弹窗：可见则隐藏，否则定位并弹出（定位/关闭行为由 panel 侧处理） */
 void
 cal_calendar_window_toggle (CalCalendarWindow *window);
+
+/* 主时钟 tick 转发：弹窗可见期间刷新各模块（gregorian-detail 实时时间） */
+void
+cal_calendar_window_tick (CalCalendarWindow *window);
 
 /* 销毁窗口并释放对象 */
 void
