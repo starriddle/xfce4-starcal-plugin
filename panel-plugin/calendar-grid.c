@@ -516,6 +516,15 @@ cal_calendar_grid_on_month_clicked (GtkEventBox *box, GdkEventButton *event,
 }
 
 static void
+cal_calendar_grid_on_week_start_changed (GObject *store, GParamSpec *pspec,
+                                         CalCalendarGrid *grid)
+{
+    (void) pspec;
+    cal_calendar_grid_set_week_start (
+        grid, cal_settings_store_get_week_start (CAL_SETTINGS_STORE (store)));
+}
+
+static void
 cal_calendar_grid_on_data_reloaded (CalFestivalData *data, CalCalendarGrid *grid)
 {
     (void) data;
@@ -608,6 +617,15 @@ cal_calendar_grid_new (CalSettingsStore *store)
                              CAL_FESTIVAL_DATA_SIGNAL_RELOADED,
                              G_CALLBACK (cal_calendar_grid_on_data_reloaded),
                              grid, 0);
+
+    /* week-start 设置变化（打开中的弹窗即时重建网格，design.md §3.17） */
+    if (store != NULL)
+    {
+        grid->week_start = cal_settings_store_get_week_start (store);
+        g_signal_connect_object (G_OBJECT (store), "notify::week-start",
+                                 G_CALLBACK (cal_calendar_grid_on_week_start_changed),
+                                 grid, 0);
+    }
 
     /* 初始：显示今天所在月并构建 */
     now = g_date_time_new_now_local ();

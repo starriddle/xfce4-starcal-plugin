@@ -10,6 +10,11 @@
 #define XFCONF_PROP_FORMAT          "/format"
 #define XFCONF_PROP_TOOLTIP_ENABLED "/tooltip-enabled"
 #define XFCONF_PROP_TOOLTIP_FORMAT  "/tooltip-format"
+#define XFCONF_PROP_TRADITIONAL_CALENDAR "/traditional-calendar"
+#define XFCONF_PROP_WEEK_START      "/week-start"
+#define XFCONF_PROP_DAY_TEXT_PRIORITY "/day-text-priority"
+#define XFCONF_PROP_POPUP_LAYOUT    "/popup-layout"
+#define XFCONF_PROP_PANED_POSITION  "/paned-position"
 
 static const gchar *DEFAULT_FORMAT = "%H:%M";
 static const gchar *DEFAULT_TOOLTIP_FORMAT = "%Y-%m-%d %A %H:%M:%S";
@@ -22,6 +27,11 @@ struct _CalSettingsStore
     gchar *format;
     gboolean tooltip_enabled;
     gchar *tooltip_format;
+    gchar *traditional_calendar;
+    gint week_start;
+    gchar *day_text_priority;
+    gchar *popup_layout;
+    gint paned_position;
 };
 
 enum
@@ -30,6 +40,11 @@ enum
     PROP_FORMAT,
     PROP_TOOLTIP_ENABLED,
     PROP_TOOLTIP_FORMAT,
+    PROP_TRADITIONAL_CALENDAR,
+    PROP_WEEK_START,
+    PROP_DAY_TEXT_PRIORITY,
+    PROP_POPUP_LAYOUT,
+    PROP_PANED_POSITION,
     N_PROPS
 };
 
@@ -44,6 +59,9 @@ cal_settings_store_finalize (GObject *object)
 
     g_clear_pointer (&store->format, g_free);
     g_clear_pointer (&store->tooltip_format, g_free);
+    g_clear_pointer (&store->traditional_calendar, g_free);
+    g_clear_pointer (&store->day_text_priority, g_free);
+    g_clear_pointer (&store->popup_layout, g_free);
     g_clear_object (&store->channel);
 
     G_OBJECT_CLASS (cal_settings_store_parent_class)->finalize (object);
@@ -69,6 +87,26 @@ cal_settings_store_get_property (GObject *object,
 
         case PROP_TOOLTIP_FORMAT:
             g_value_set_string (value, store->tooltip_format);
+            break;
+
+        case PROP_TRADITIONAL_CALENDAR:
+            g_value_set_string (value, store->traditional_calendar);
+            break;
+
+        case PROP_WEEK_START:
+            g_value_set_int (value, store->week_start);
+            break;
+
+        case PROP_DAY_TEXT_PRIORITY:
+            g_value_set_string (value, store->day_text_priority);
+            break;
+
+        case PROP_POPUP_LAYOUT:
+            g_value_set_string (value, store->popup_layout);
+            break;
+
+        case PROP_PANED_POSITION:
+            g_value_set_int (value, store->paned_position);
             break;
 
         default:
@@ -101,6 +139,29 @@ cal_settings_store_set_property (GObject *object,
             store->tooltip_format = g_value_dup_string (value);
             break;
 
+        case PROP_TRADITIONAL_CALENDAR:
+            g_free (store->traditional_calendar);
+            store->traditional_calendar = g_value_dup_string (value);
+            break;
+
+        case PROP_WEEK_START:
+            store->week_start = g_value_get_int (value);
+            break;
+
+        case PROP_DAY_TEXT_PRIORITY:
+            g_free (store->day_text_priority);
+            store->day_text_priority = g_value_dup_string (value);
+            break;
+
+        case PROP_POPUP_LAYOUT:
+            g_free (store->popup_layout);
+            store->popup_layout = g_value_dup_string (value);
+            break;
+
+        case PROP_PANED_POSITION:
+            store->paned_position = g_value_get_int (value);
+            break;
+
         default:
             G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
             break;
@@ -125,6 +186,21 @@ cal_settings_store_class_init (CalSettingsStoreClass *klass)
     cal_settings_store_props[PROP_TOOLTIP_FORMAT] =
         g_param_spec_string ("tooltip-format", NULL, NULL, DEFAULT_TOOLTIP_FORMAT,
                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_TRADITIONAL_CALENDAR] =
+        g_param_spec_string ("traditional-calendar", NULL, NULL, "none",
+                             G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_WEEK_START] =
+        g_param_spec_int ("week-start", NULL, NULL, 0, 6, 0,
+                          G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_DAY_TEXT_PRIORITY] =
+        g_param_spec_string ("day-text-priority", NULL, NULL, "",
+                             G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_POPUP_LAYOUT] =
+        g_param_spec_string ("popup-layout", NULL, NULL, "",
+                             G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_PANED_POSITION] =
+        g_param_spec_int ("paned-position", NULL, NULL, -1, G_MAXINT, -1,
+                          G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
     g_object_class_install_properties (object_class, N_PROPS, cal_settings_store_props);
 }
@@ -137,6 +213,11 @@ cal_settings_store_init (CalSettingsStore *store)
     store->format = g_strdup (DEFAULT_FORMAT);
     store->tooltip_format = g_strdup (DEFAULT_TOOLTIP_FORMAT);
     store->tooltip_enabled = TRUE;
+    store->traditional_calendar = g_strdup ("none");
+    store->week_start = 0;
+    store->day_text_priority = g_strdup ("");
+    store->popup_layout = g_strdup ("");
+    store->paned_position = -1;
 }
 
 CalSettingsStore *
@@ -159,6 +240,16 @@ cal_settings_store_new (XfcePanelPlugin *plugin)
                             G_TYPE_BOOLEAN, G_OBJECT (store), "tooltip-enabled");
     xfconf_g_property_bind (store->channel, XFCONF_PROP_TOOLTIP_FORMAT,
                             G_TYPE_STRING, G_OBJECT (store), "tooltip-format");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_TRADITIONAL_CALENDAR,
+                            G_TYPE_STRING, G_OBJECT (store), "traditional-calendar");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_WEEK_START,
+                            G_TYPE_INT, G_OBJECT (store), "week-start");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_DAY_TEXT_PRIORITY,
+                            G_TYPE_STRING, G_OBJECT (store), "day-text-priority");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_POPUP_LAYOUT,
+                            G_TYPE_STRING, G_OBJECT (store), "popup-layout");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_PANED_POSITION,
+                            G_TYPE_INT, G_OBJECT (store), "paned-position");
 
     return store;
 }
@@ -182,4 +273,77 @@ cal_settings_store_get_tooltip_format (CalSettingsStore *store)
 {
     g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
     return store->tooltip_format;
+}
+
+const gchar *
+cal_settings_store_get_traditional_calendar (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
+    return store->traditional_calendar;
+}
+
+void
+cal_settings_store_set_traditional_calendar (CalSettingsStore *store,
+                                             const gchar      *value)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "traditional-calendar", value, NULL);
+}
+
+gint
+cal_settings_store_get_week_start (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), 0);
+    return store->week_start;
+}
+
+void
+cal_settings_store_set_week_start (CalSettingsStore *store, gint value)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "week-start", value, NULL);
+}
+
+const gchar *
+cal_settings_store_get_day_text_priority (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
+    return store->day_text_priority;
+}
+
+void
+cal_settings_store_set_day_text_priority (CalSettingsStore *store,
+                                          const gchar      *value)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "day-text-priority", value, NULL);
+}
+
+const gchar *
+cal_settings_store_get_popup_layout (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
+    return store->popup_layout;
+}
+
+void
+cal_settings_store_set_popup_layout (CalSettingsStore *store,
+                                     const gchar      *value)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "popup-layout", value, NULL);
+}
+
+gint
+cal_settings_store_get_paned_position (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), -1);
+    return store->paned_position;
+}
+
+void
+cal_settings_store_set_paned_position (CalSettingsStore *store, gint value)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "paned-position", value, NULL);
 }

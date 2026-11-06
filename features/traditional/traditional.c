@@ -1,100 +1,102 @@
 /*
  * features/traditional/traditional.c - 传统历法 feature 实现（design.md §3.6/§3.10）
  *
- * - traditional-detail：选中日的传统历法详情（当前 = 内置农历；批次 E 接入
- *   traditional-calendar 设置后按所选后端格式化）+ 命中节日时追加"· 节日名"。
+ * - traditional-detail：选中日的传统历法详情（按 store 的 traditional-calendar
+ *   选择后端格式化）+ 命中节日时追加"· 节日名"；未启用传统历法显示"—"。
  * - special-days（"节日信息"）：选中日全部命中逐行列出（类别标注），无命中
  *   显示"—"；custom 条目标注"自定义"。
  * - 网格副行文本：festival-data 源链解析（custom → 启用类别按优先级 →
- *   农历日名兜底）；批次 B 阶段优先级与兜底开关待批次 E 从 store 读取。
+ *   所选后端日名兜底）。
+ * - 设置区块：传统历法合并下拉（ICU 项按探测可用性显示）+ 副行优先级
+ *   双列表（上/下排序、左/右启停，design.md §3.8/§3.12）。
  * - 数据热重载：GFileMonitor → "reloaded" 信号 → 各模块即时刷新。
  */
 
 #include "traditional.h"
 #include "festival-data.h"
 #include "chinese-lunar.h"
+#include "icu-backend.h"
 #include <glib/gi18n.h>
 
-/* ── 模块状态 ─────────────────────────────────────────────────── */
+/* ── 后端解析与可用性策略 ──────────────────────────────────────── */
 
-typedef struct
+static const CalTradBackend *
+backend_by_id (const gchar *id)
 {
-    CalSettingsStore *store;    /* 批次 E 起读取 traditional-calendar/day-text-priority */
-    GtkWidget *label;           /* traditional-detail：单行详情 */
-    GtkWidget *lines;           /* special-days：逐行命中的 GtkBox */
-    GDateTime *last_selected;   /* 最近一次选中日（热重载刷新用，NULL=今天） */
-    gboolean   is_detail;       /* detail 模块或 special-days 模块 */
-} TradModuleState;
-
-static void
-trad_module_state_free (gpointer user_data)
-{
-    TradModuleState *state = user_data;
-
-    if (state->store != NULL)
-        g_object_unref (state->store);
-    if (state->last_selected != NULL)
-        g_date_time_unref (state->last_selected);
-    g_slice_free (TradModuleState, state);
+    if (id == NULL || *id == '\0' || g_strcmp0 (id, "none") == 0)
+        return NULL;
+    if (g_strcmp0 (id, "lunar-zh") == 0)
+        return (CalTradBackend *) cal_trad_backend_lunar_zh ();
+    if (g_strcmp0 (id, "icu:chinese") == 0)
+        return cal_trad_backend_icu_chinese ();
+    if (g_strcmp0 (id, "icu:buddhist") == 0)
+        return cal_trad_backend_icu_buddhist ();
+    g_warning ("traditional-calendar 未知历法 id \"%s\"，回退内置农历", id);
+    return (CalTradBackend *) cal_trad_backend_lunar_zh ();
 }
 
-void cal_traditional_module_update (CalSettingsStore *store,
-                                    GtkWidget        *widget,
-                                    GDateTime        *selected);
-static TradModuleState *trad_module_get_state (GtkWidget *widget);
-
-/* 数据热重载：以上次选中日（缺省今天）重渲染本模块 */
-static void
-on_data_reloaded (CalFestivalData *data, GtkWidget *widget)
+const CalTradBackend *
+cal_traditional_backend_from_setting (CalSettingsStore *store)
 {
-    TradModuleState *state = trad_module_get_state (widget);
-    GDateTime *selected;
+    g_return_val_if_fail (store == NULL || CAL_IS_SETTINGS_STORE (store), NULL);
 
-    (void) data;
-    if (state == NULL)
+    if (store == NULL)
+        return NULL;
+    return backend_by_id (cal_settings_store_get_traditional_calendar (store));
+}
+
+void
+cal_traditional_apply_availability_policy (CalSettingsStore *store)
+{
+    const gchar *value;
+
+    g_return_if_fail (store == NULL || CAL_IS_SETTINGS_STORE (store));
+    if (store == NULL)
         return;
 
-    selected = (state->last_selected != NULL)
-        ? g_date_time_ref (state->last_selected)
-        : g_date_time_new_now_local ();
-    cal_traditional_module_update (state->store, widget, selected);
-    g_date_time_unref (selected);
+    cal_trad_icu_init ();
+    value = cal_settings_store_get_traditional_calendar (store);
+    if (value != NULL && g_str_has_prefix (value, "icu:")
+        && !cal_trad_icu_available ())
+    {
+        g_warning ("traditional-calendar=\"%s\" 但 ICU 不可用，回写 none", value);
+        cal_settings_store_set_traditional_calendar (store, "none");
+    }
 }
 
-static TradModuleState *
-trad_module_get_state (GtkWidget *widget)
+/* ── 副行优先级：启用顺序解析 ──────────────────────────────────── */
+
+/* 当前生效的启用顺序（设置串；空 = 注册默认序）。返回 g_strfreev 可释放数组 */
+static gchar **
+enabled_order_from_store (CalSettingsStore *store)
 {
-    return g_object_get_data (G_OBJECT (widget), "cal-trad-state");
-}
+    const gchar *setting;
 
-/* 数据热重载连接：widget 销毁自动断开 */
+    if (store == NULL)
+        return NULL;
+    setting = cal_settings_store_get_day_text_priority (store);
+    if (setting == NULL || *setting == '\0')
+        return NULL;
+    return g_strsplit (setting, ",", -1);
+}
 
 /* ── 文本构建 ─────────────────────────────────────────────────── */
-
-static gchar *build_detail_text (CalSettingsStore *store, GDateTime *selected);
-
-gchar *
-cal_traditional_build_detail_text (CalSettingsStore *store, GDateTime *day)
-{
-    return build_detail_text (store, day);
-}
 
 static gchar *
 build_detail_text (CalSettingsStore *store, GDateTime *selected)
 {
-    CalTradBackend *lunar = (CalTradBackend *) cal_trad_backend_lunar_zh ();
+    const CalTradBackend *backend = cal_traditional_backend_from_setting (store);
     CalFestivalData *data = cal_festival_data_get_default ();
     CalTradDate ld = { 0, };
     gchar *detail = NULL;
     GPtrArray *hits;
-    gchar *text;
 
-    (void) store;   /* 批次 E：按 store 的 traditional-calendar 选择后端 */
-
-    if (lunar->convert (lunar, selected, &ld))
-        detail = lunar->format_detail (lunar, &ld);
+    if (backend == NULL)
+        detail = g_strdup ("—");            /* 未启用传统历法 */
+    else if (backend->convert (backend, selected, &ld))
+        detail = backend->format_detail (backend, &ld);
     else
-        detail = g_strdup (_("Out of supported range (1900-2100)"));
+        detail = g_strdup (_ ("Out of supported range (1900-2100)"));
 
     hits = cal_festival_data_get_hits (data, selected, NULL);
     if (hits->len > 0)
@@ -107,9 +109,16 @@ build_detail_text (CalSettingsStore *store, GDateTime *selected)
     }
     g_ptr_array_unref (hits);
 
-    text = g_steal_pointer (&detail);
-    return text;
+    return detail;
 }
+
+gchar *
+cal_traditional_build_detail_text (CalSettingsStore *store, GDateTime *day)
+{
+    return build_detail_text (store, day);
+}
+
+/* ── special-days 渲染 ────────────────────────────────────────── */
 
 static GtkWidget *
 special_days_line_new (const gchar *text)
@@ -184,6 +193,55 @@ fill_special_days (GtkWidget *lines, GDateTime *selected)
 }
 
 /* ── 模块 create / update ─────────────────────────────────────── */
+
+typedef struct
+{
+    CalSettingsStore *store;    /* traditional-calendar/day-text-priority 读取 */
+    GtkWidget *label;           /* traditional-detail：单行详情 */
+    GtkWidget *lines;           /* special-days：逐行命中的 GtkBox */
+    GDateTime *last_selected;   /* 最近一次选中日（热重载刷新用，NULL=今天） */
+    gboolean   is_detail;       /* detail 模块或 special-days 模块 */
+} TradModuleState;
+
+static void
+trad_module_state_free (gpointer user_data)
+{
+    TradModuleState *state = user_data;
+
+    if (state->store != NULL)
+        g_object_unref (state->store);
+    if (state->last_selected != NULL)
+        g_date_time_unref (state->last_selected);
+    g_slice_free (TradModuleState, state);
+}
+
+static TradModuleState *
+trad_module_get_state (GtkWidget *widget)
+{
+    return g_object_get_data (G_OBJECT (widget), "cal-trad-state");
+}
+
+void cal_traditional_module_update (CalSettingsStore *store,
+                                    GtkWidget        *widget,
+                                    GDateTime        *selected);
+
+/* 数据热重载：以上次选中日（缺省今天）重渲染本模块 */
+static void
+on_data_reloaded (CalFestivalData *data, GtkWidget *widget)
+{
+    TradModuleState *state = trad_module_get_state (widget);
+    GDateTime *selected;
+
+    (void) data;
+    if (state == NULL)
+        return;
+
+    selected = (state->last_selected != NULL)
+        ? g_date_time_ref (state->last_selected)
+        : g_date_time_new_now_local ();
+    cal_traditional_module_update (state->store, widget, selected);
+    g_date_time_unref (selected);
+}
 
 static GtkWidget *
 trad_module_create (CalSettingsStore *store, gboolean is_detail)
@@ -265,6 +323,314 @@ cal_traditional_module_update (CalSettingsStore *store,
     }
 }
 
+/* ── 设置区块 UI（design.md §3.8/§3.12） ────────────────────────── */
+
+typedef struct
+{
+    CalSettingsStore *store;
+    GtkWidget *calendar_combo;
+    GtkWidget *enabled_list;    /* 启用类别（GtkListBox） */
+    GtkWidget *disabled_list;   /* 停用类别 */
+    gboolean   syncing;         /* 重填列表期间抑制信号 */
+} TradSettingsState;
+
+static void
+trad_settings_state_free (gpointer data)
+{
+    TradSettingsState *state = data;
+
+    g_clear_object (&state->store);
+    g_slice_free (TradSettingsState, state);
+}
+
+/* 把当前启用顺序写回 store（逗号连接类别 id） */
+static void
+priority_list_commit (TradSettingsState *state)
+{
+    GString *out = g_string_new (NULL);
+    GList *children, *iter;
+
+    children = gtk_container_get_children (GTK_CONTAINER (state->enabled_list));
+    for (iter = children; iter != NULL; iter = iter->next)
+    {
+        const gchar *id = g_object_get_data (G_OBJECT (iter->data),
+                                             "cal-category-id");
+
+        if (id != NULL)
+        {
+            if (out->len > 0)
+                g_string_append_c (out, ',');
+            g_string_append (out, id);
+        }
+    }
+    g_list_free (children);
+    if (state->store != NULL)
+        cal_settings_store_set_day_text_priority (state->store, out->str);
+    g_string_free (out, TRUE);
+}
+
+static GtkWidget *
+category_row_new (const gchar *type_id, const gchar *display_name)
+{
+    GtkWidget *row = gtk_list_box_row_new ();
+    GtkWidget *label = gtk_label_new (display_name);
+
+    g_object_set_data_full (G_OBJECT (row), "cal-category-id",
+                            g_strdup (type_id), g_free);
+    gtk_widget_set_halign (label, GTK_ALIGN_START);
+    gtk_container_add (GTK_CONTAINER (row), label);
+    gtk_widget_set_margin_start (label, 6);
+    gtk_widget_set_margin_top (label, 2);
+    gtk_widget_set_margin_bottom (label, 2);
+    return row;
+}
+
+static void
+priority_list_refresh (TradSettingsState *state)
+{
+    CalFestivalData *data = cal_festival_data_get_default ();
+    GPtrArray *cats = cal_festival_data_get_categories (data);
+    gchar **order = enabled_order_from_store (state->store);
+    GList *children, *iter;
+    guint i;
+    gint j;
+
+    state->syncing = TRUE;
+
+    children = gtk_container_get_children (GTK_CONTAINER (state->enabled_list));
+    for (iter = children; iter != NULL; iter = iter->next)
+        gtk_container_remove (GTK_CONTAINER (state->enabled_list),
+                              GTK_WIDGET (iter->data));
+    g_list_free (children);
+    children = gtk_container_get_children (GTK_CONTAINER (state->disabled_list));
+    for (iter = children; iter != NULL; iter = iter->next)
+        gtk_container_remove (GTK_CONTAINER (state->disabled_list),
+                              GTK_WIDGET (iter->data));
+    g_list_free (children);
+
+    for (i = 0; i < cats->len; i++)
+    {
+        CalFestivalCategory *cat = g_ptr_array_index (cats, i);
+        gboolean enabled = (order == NULL);   /* 空 = 全部启用 */
+        GtkWidget *row;
+
+        for (j = 0; order != NULL && order[j] != NULL; j++)
+        {
+            if (g_strcmp0 (order[j], cat->type_id) == 0)
+            {
+                enabled = TRUE;
+                break;
+            }
+        }
+        row = category_row_new (cat->type_id, cat->display_name);
+        gtk_list_box_insert (GTK_LIST_BOX (enabled ? state->enabled_list
+                                                   : state->disabled_list),
+                             row, -1);
+    }
+    g_strfreev (order);
+    g_ptr_array_unref (cats);
+    gtk_widget_show_all (state->enabled_list);
+    gtk_widget_show_all (state->disabled_list);
+    state->syncing = FALSE;
+}
+
+static void
+priority_move_selected (TradSettingsState *state, gint delta)
+{
+    GtkListBox *list = GTK_LIST_BOX (state->enabled_list);
+    GtkListBoxRow *row = gtk_list_box_get_selected_row (list);
+    gint pos;
+
+    if (row == NULL)
+        return;
+    pos = gtk_list_box_row_get_index (row);
+    if (pos + delta < 0)
+        return;
+    gtk_list_box_unselect_row (list, row);
+    g_object_ref (row);
+    gtk_container_remove (GTK_CONTAINER (list), GTK_WIDGET (row));
+    gtk_list_box_insert (list, GTK_WIDGET (row), pos + delta);
+    g_object_unref (row);
+    gtk_list_box_select_row (list, row);
+    priority_list_commit (state);
+}
+
+static void
+priority_toggle_selected (TradSettingsState *state, gboolean to_disabled)
+{
+    GtkListBox *from = GTK_LIST_BOX (to_disabled ? state->enabled_list
+                                                 : state->disabled_list);
+    GtkListBox *to = GTK_LIST_BOX (to_disabled ? state->disabled_list
+                                               : state->enabled_list);
+    GtkListBoxRow *row = gtk_list_box_get_selected_row (from);
+    const gchar *id;
+
+    if (row == NULL)
+        return;
+    id = g_object_get_data (G_OBJECT (row), "cal-category-id");
+    if (id == NULL)
+        return;
+    g_object_ref (row);
+    gtk_container_remove (GTK_CONTAINER (from), GTK_WIDGET (row));
+    gtk_list_box_insert (to, GTK_WIDGET (row), -1);
+    g_object_unref (row);
+    gtk_list_box_select_row (to, row);
+    priority_list_commit (state);
+}
+
+static void
+on_priority_up (GtkButton *button, TradSettingsState *state)
+{
+    (void) button;
+    priority_move_selected (state, -1);
+}
+
+static void
+on_priority_down (GtkButton *button, TradSettingsState *state)
+{
+    (void) button;
+    priority_move_selected (state, +1);
+}
+
+static void
+on_priority_disable (GtkButton *button, TradSettingsState *state)
+{
+    (void) button;
+    priority_toggle_selected (state, TRUE);
+}
+
+static void
+on_priority_enable (GtkButton *button, TradSettingsState *state)
+{
+    (void) button;
+    priority_toggle_selected (state, FALSE);
+}
+
+static void
+on_calendar_combo_changed (GtkComboBox *combo, TradSettingsState *state)
+{
+    gint active = gtk_combo_box_get_active (combo);
+    const gchar *values[] = { "none", "lunar-zh", "icu:chinese", "icu:buddhist" };
+
+    if (state->store == NULL || state->syncing || active < 0 || active > 3)
+        return;
+    cal_settings_store_set_traditional_calendar (state->store, values[active]);
+}
+
+/* 下拉项与设置值同步（ICU 不可用项不加入，design.md §3.12） */
+static void
+calendar_combo_refresh (TradSettingsState *state)
+{
+    const gchar *current;
+    struct { const gchar *id; const gchar *msgid; } entries[] = {
+        { "none",         N_ ("None") },
+        { "lunar-zh",     N_ ("Lunar (built-in)") },
+        { "icu:chinese",  N_ ("Lunar (ICU)") },
+        { "icu:buddhist", N_ ("Buddhist (ICU)") },
+    };
+    gboolean icu_ok = cal_trad_icu_available ();
+    gint i, active = 0, visible = 0;
+
+    state->syncing = TRUE;
+    for (i = gtk_tree_model_iter_n_children (
+             gtk_combo_box_get_model (GTK_COMBO_BOX (state->calendar_combo)),
+             NULL) - 1;
+         i >= 0; i--)
+        gtk_combo_box_text_remove (GTK_COMBO_BOX_TEXT (state->calendar_combo), i);
+
+    current = cal_settings_store_get_traditional_calendar (state->store);
+    for (i = 0; i < 4; i++)
+    {
+        if (g_str_has_prefix (entries[i].id, "icu:") && !icu_ok)
+            continue;                       /* 不可用：下拉不显示 ICU 项 */
+        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (state->calendar_combo),
+                                        _ (entries[i].msgid));
+        if (g_strcmp0 (entries[i].id, current) == 0)
+            active = visible;
+        visible++;
+    }
+    gtk_combo_box_set_active (GTK_COMBO_BOX (state->calendar_combo), active);
+    state->syncing = FALSE;
+}
+
+static GtkWidget *
+traditional_create_settings_block (CalSettingsStore *store)
+{
+    TradSettingsState *state = g_slice_new0 (TradSettingsState);
+    GtkWidget *block = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
+    GtkWidget *calendar_row;
+    GtkWidget *label;
+
+    state->store = (store != NULL) ? g_object_ref (store) : NULL;
+    cal_trad_icu_init ();
+
+    /* 传统历法合并下拉 */
+    calendar_row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+    label = gtk_label_new (_ ("Traditional calendar:"));
+    gtk_box_pack_start (GTK_BOX (calendar_row), label, FALSE, FALSE, 0);
+    state->calendar_combo = gtk_combo_box_text_new ();
+    gtk_box_pack_start (GTK_BOX (calendar_row), state->calendar_combo,
+                        TRUE, TRUE, 0);
+    gtk_box_pack_start (GTK_BOX (block), calendar_row, FALSE, FALSE, 0);
+    calendar_combo_refresh (state);
+    g_signal_connect (G_OBJECT (state->calendar_combo), "changed",
+                      G_CALLBACK (on_calendar_combo_changed), state);
+
+    /* 副行优先级：双列表 + 四按钮（上下排序 / 左右启停，用户确认） */
+    {
+        GtkWidget *lists = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+        GtkWidget *btns = gtk_box_new (GTK_ORIENTATION_VERTICAL, 4);
+        GtkWidget *scroll_enabled, *scroll_disabled;
+        GtkWidget *enabled_frame, *disabled_frame;
+        struct { const gchar *label; GCallback cb; } button_defs[] = {
+            { "↑", G_CALLBACK (on_priority_up) },
+            { "↓", G_CALLBACK (on_priority_down) },
+            { "←", G_CALLBACK (on_priority_enable) },
+            { "→", G_CALLBACK (on_priority_disable) },
+        };
+        guint k;
+
+        state->enabled_list = gtk_list_box_new ();
+        state->disabled_list = gtk_list_box_new ();
+
+        scroll_enabled = gtk_scrolled_window_new (NULL, NULL);
+        gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scroll_enabled),
+                                        GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+        gtk_widget_set_size_request (scroll_enabled, 150, 120);
+        gtk_container_add (GTK_CONTAINER (scroll_enabled), state->enabled_list);
+
+        scroll_disabled = gtk_scrolled_window_new (NULL, NULL);
+        gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scroll_disabled),
+                                        GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+        gtk_widget_set_size_request (scroll_disabled, 150, 120);
+        gtk_container_add (GTK_CONTAINER (scroll_disabled), state->disabled_list);
+
+        for (k = 0; k < G_N_ELEMENTS (button_defs); k++)
+        {
+            GtkWidget *b = gtk_button_new_with_label (button_defs[k].label);
+
+            g_signal_connect (G_OBJECT (b), "clicked",
+                              button_defs[k].cb, state);
+            gtk_box_pack_start (GTK_BOX (btns), b, FALSE, FALSE, 0);
+        }
+
+        enabled_frame = gtk_frame_new (_ ("Enabled"));
+        gtk_container_add (GTK_CONTAINER (enabled_frame), scroll_enabled);
+        disabled_frame = gtk_frame_new (_ ("Disabled"));
+        gtk_container_add (GTK_CONTAINER (disabled_frame), scroll_disabled);
+
+        gtk_box_pack_start (GTK_BOX (lists), enabled_frame, TRUE, TRUE, 0);
+        gtk_box_pack_start (GTK_BOX (lists), btns, FALSE, FALSE, 0);
+        gtk_box_pack_start (GTK_BOX (lists), disabled_frame, TRUE, TRUE, 0);
+        gtk_box_pack_start (GTK_BOX (block), lists, TRUE, TRUE, 0);
+    }
+    priority_list_refresh (state);
+
+    g_object_set_data_full (G_OBJECT (block), "cal-trad-settings", state,
+                            trad_settings_state_free);
+    return block;
+}
+
 /* ── 模块表与 feature ─────────────────────────────────────────── */
 
 static const CalPopupModule traditional_modules[] =
@@ -297,19 +663,14 @@ static gchar *
 traditional_get_day_text (CalSettingsStore *store, GDateTime *day)
 {
     CalFestivalData *data = cal_festival_data_get_default ();
+    gchar **enabled_order = enabled_order_from_store (store);
+    gchar *text;
 
-    /* 批次 E：enabled_order/day-text-priority 与农历兜底开关接 store；
-     * 批次 B 阶段 = 全部类别按默认序 + 无兜底（默认 traditional-calendar=none） */
-    (void) store;
-    return cal_festival_data_resolve_day_text (data, day, NULL, NULL);
-}
-
-static GtkWidget *
-traditional_create_settings_block (CalSettingsStore *store)
-{
-    /* 批次 E（3.9/3.11）：传统历法区块（合并下拉）+ 副行优先级双列表 */
-    (void) store;
-    return NULL;
+    text = cal_festival_data_resolve_day_text (data, day,
+                                               (const gchar * const *) enabled_order,
+                                               cal_traditional_backend_from_setting (store));
+    g_strfreev (enabled_order);
+    return text;
 }
 
 static const CalFeature traditional_feature =
@@ -325,4 +686,23 @@ const CalFeature *
 cal_feature_traditional (void)
 {
     return &traditional_feature;
+}
+
+gboolean
+cal_traditional_settings_get_lists (GtkWidget   *settings_block,
+                                    GtkWidget  **enabled_list,
+                                    GtkWidget  **disabled_list)
+{
+    TradSettingsState *state;
+
+    if (settings_block == NULL)
+        return FALSE;
+    state = g_object_get_data (G_OBJECT (settings_block), "cal-trad-settings");
+    if (state == NULL)
+        return FALSE;
+    if (enabled_list != NULL)
+        *enabled_list = state->enabled_list;
+    if (disabled_list != NULL)
+        *disabled_list = state->disabled_list;
+    return TRUE;
 }

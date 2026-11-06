@@ -56,6 +56,56 @@ cal_calendar_window_on_hide (GtkWidget *widget,
     gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (window->button), FALSE);
 }
 
+/* 分隔条拖动 → 持久化（design.md §3.19） */
+static void
+cal_calendar_window_on_paned_position (GObject *paned, GParamSpec *pspec,
+                                       CalCalendarWindow *window)
+{
+    (void) pspec;
+    if (window->store != NULL)
+        cal_settings_store_set_paned_position (window->store,
+            gtk_paned_get_position (GTK_PANED (paned)));
+}
+
+/* popup-layout 设置变化 → 整面板重建（廉价，模块少） */
+static void
+cal_calendar_window_on_layout_changed (GObject *store, GParamSpec *pspec,
+                                       CalCalendarWindow *window)
+{
+    GtkWidget *lbox;
+    GtkWidget *paned;
+    gint pos = -1;
+
+    (void) pspec;
+    if (window->window == NULL || window->panel == NULL)
+        return;
+
+    lbox = g_object_get_data (G_OBJECT (window->panel), "cal-left-box");
+    if (lbox != NULL)
+    {
+        paned = gtk_widget_get_parent (lbox);
+        pos = gtk_paned_get_position (GTK_PANED (paned));
+    }
+    gtk_container_remove (GTK_CONTAINER (window->window), window->panel);
+    window->panel = cal_popup_modules_build_panel (
+        window->store,
+        cal_settings_store_get_popup_layout (CAL_SETTINGS_STORE (store)),
+        NULL, NULL);
+    gtk_container_add (GTK_CONTAINER (window->window), window->panel);
+    if (pos > 0)
+        cal_settings_store_set_paned_position (window->store, pos);
+    if (window->selected != NULL)
+        cal_calendar_window_refresh (window);
+}
+
+static void
+cal_calendar_window_connect_store (CalCalendarWindow *window)
+{
+    g_signal_connect_object (G_OBJECT (window->store), "notify::popup-layout",
+                             G_CALLBACK (cal_calendar_window_on_layout_changed),
+                             window, 0);
+}
+
 /* 网格选中日变化 → 广播各模块 */
 static void
 cal_calendar_window_on_day_selected (GtkWidget *grid, GDateTime *day,
@@ -82,6 +132,7 @@ cal_calendar_window_new (XfcePanelPlugin *plugin,
     window->plugin = plugin;
     window->button = anchor_button;
     window->store = (store != NULL) ? g_object_ref (store) : NULL;
+    cal_calendar_window_connect_store (window);
 
     return window;
 }
@@ -105,10 +156,30 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
         window->window = gtk_window_new (GTK_WINDOW_TOPLEVEL);
         gtk_widget_set_name (window->window, "calendar-popup");
 
-        /* 两栏模块面板（布局串接 store 为批次 E；NULL = 默认布局） */
-        window->panel = cal_popup_modules_build_panel (window->store, NULL,
-                                                       NULL, NULL);
+        /* 两栏模块面板（布局来自 store 的 popup-layout；空 = 默认布局） */
+        window->panel = cal_popup_modules_build_panel (
+            window->store,
+            cal_settings_store_get_popup_layout (window->store),
+            NULL, NULL);
         gtk_container_add (GTK_CONTAINER (window->window), window->panel);
+
+        /* paned-position 持久化（-1 = 自动；双向同步） */
+        {
+            GtkWidget *lbox = g_object_get_data (G_OBJECT (window->panel),
+                                                 "cal-left-box");
+
+            if (lbox != NULL)
+            {
+                GtkWidget *paned = gtk_widget_get_parent (lbox);
+                gint pos = cal_settings_store_get_paned_position (window->store);
+
+                if (pos >= 0)
+                    gtk_paned_set_position (GTK_PANED (paned), pos);
+                g_signal_connect (G_OBJECT (paned), "notify::position",
+                                  G_CALLBACK (cal_calendar_window_on_paned_position),
+                                  window);
+            }
+        }
 
         /* 网格选中日信号：面板内 month-grid → 找到 grid 挂接。
          * 框架把 content 挂在行上，这里经左栏定位 month-grid widget */

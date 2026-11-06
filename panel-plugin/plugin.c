@@ -17,6 +17,7 @@
 #include "panel-button.h"
 #include "settings-dialog.h"
 #include "settings-store.h"
+#include "features/traditional/traditional.h"
 
 typedef struct
 {
@@ -104,6 +105,11 @@ calendar_construct (XfcePanelPlugin *panel_plugin)
     plugin = g_slice_new0 (CalendarPlugin);
     plugin->plugin = panel_plugin;
     plugin->store = cal_settings_store_new (panel_plugin);
+
+    /* ICU 可用性策略（design.md §3.12）：已存 ICU 历法选择而 ICU 不可用
+     * → 自动回写 none（构造期探测一次，结果全程缓存） */
+    cal_traditional_apply_availability_policy (plugin->store);
+
     plugin->dialog = NULL;
     plugin->button = cal_panel_button_new (panel_plugin, plugin->store);
 

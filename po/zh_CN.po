@@ -50,3 +50,43 @@ msgstr "日历设置"
 
 msgid "_Close"
 msgstr "关闭(_C)"
+
+msgid "Traditional Calendar"
+msgstr "传统历法"
+
+msgid "Festival Info"
+msgstr "节日信息"
+
+msgid "Lunar (built-in)"
+msgstr "农历（内置）"
+
+msgid "Lunar (ICU)"
+msgstr "农历（ICU）"
+
+msgid "Buddhist (ICU)"
+msgstr "佛历（ICU）"
+
+msgid "None"
+msgstr "无"
+
+msgid "Out of supported range (1900-2100)"
+msgstr "超出支持范围（1900–2100）"
+
+msgid "Traditional calendar:"
+msgstr "传统历法："
+
+msgid "Enabled"
+msgstr "启用"
+
+msgid "Disabled"
+msgstr "停用"
+
+msgid "Week starts on:"
+msgstr "周起始："
+
+msgid "Left column"
+msgstr "左栏"
+
+msgid "Right column"
+msgstr "右栏"
+

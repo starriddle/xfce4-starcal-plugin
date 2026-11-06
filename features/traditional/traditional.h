@@ -10,6 +10,7 @@
 #define __CAL_TRADITIONAL_H__
 
 #include "features/feature-provider.h"
+#include "features/traditional/trad-backend.h"
 
 G_BEGIN_DECLS
 
@@ -21,6 +22,22 @@ cal_feature_traditional (void);
  * tooltip 与 traditional-detail 模块共用；返回值由调用方 g_free */
 gchar *
 cal_traditional_build_detail_text (CalSettingsStore *store, GDateTime *day);
+
+/* ICU 可用性策略（design.md §3.12）：store 的 traditional-calendar 指向
+ * icu:* 而运行时不可用 → 自动回写 "none"。插件 construct 后调用一次。 */
+void
+cal_traditional_apply_availability_policy (CalSettingsStore *store);
+
+/* 按设置值解析后端："none"/空 → NULL；未知 id → 回退内置农历并警告
+ * （design.md §3.17）；icu:* 不可用 → NULL */
+const CalTradBackend *
+cal_traditional_backend_from_setting (CalSettingsStore *store);
+
+/* 测试钩子：取设置区块内的启用/停用列表 widget（非传统历法块返回 FALSE） */
+gboolean
+cal_traditional_settings_get_lists (GtkWidget   *settings_block,
+                                    GtkWidget  **enabled_list,
+                                    GtkWidget  **disabled_list);
 
 G_END_DECLS
 

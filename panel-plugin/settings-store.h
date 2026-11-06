@@ -32,6 +32,47 @@ cal_settings_store_get_tooltip_enabled (CalSettingsStore *store);
 const gchar *
 cal_settings_store_get_tooltip_format (CalSettingsStore *store);
 
+/* ── 阶段 3 追加（design.md §3.12） ─────────────────────────────── */
+
+/* 传统历法：开关与选择合一；"none"=关闭（第一项"无"）；
+ * 其他取值 "lunar-zh" / "icu:chinese" / "icu:buddhist" */
+const gchar *
+cal_settings_store_get_traditional_calendar (CalSettingsStore *store);
+
+void
+cal_settings_store_set_traditional_calendar (CalSettingsStore *store,
+                                             const gchar      *value);
+
+/* 周起始：0=周日..6=周六（默认 0，国际通用） */
+gint
+cal_settings_store_get_week_start (CalSettingsStore *store);
+
+void
+cal_settings_store_set_week_start (CalSettingsStore *store, gint value);
+
+/* 副行优先级：逗号分隔类别 id 有序列表；空 = 全部启用按注册默认序 */
+const gchar *
+cal_settings_store_get_day_text_priority (CalSettingsStore *store);
+
+void
+cal_settings_store_set_day_text_priority (CalSettingsStore *store,
+                                          const gchar      *value);
+
+/* 弹窗两栏布局编码（design.md §3.19）；空 = 内置默认布局 */
+const gchar *
+cal_settings_store_get_popup_layout (CalSettingsStore *store);
+
+void
+cal_settings_store_set_popup_layout (CalSettingsStore *store,
+                                     const gchar      *value);
+
+/* 弹窗分隔条位置（-1 = 自动） */
+gint
+cal_settings_store_get_paned_position (CalSettingsStore *store);
+
+void
+cal_settings_store_set_paned_position (CalSettingsStore *store, gint value);
+
 G_END_DECLS
 
 #endif /* !__CAL_SETTINGS_STORE_H__ */

@@ -18,6 +18,8 @@
 #include "panel-plugin/calendar-grid.h"
 #include "panel-plugin/popup-modules.h"
 #include "features/traditional/festival-data.h"
+#include "features/traditional/traditional.h"
+#include "features/traditional/icu-backend.h"
 
 static gint failures = 0;
 
@@ -208,6 +210,85 @@ find_inner_grid (GtkWidget *grid)
     return inner;
 }
 
+/* 递归统计子树中的 GtkComboBox 及其条目数 */
+static void
+count_widgets (GtkWidget *widget, gint *combos, gint *combo_items)
+{
+    GList *children, *iter;
+
+    if (GTK_IS_COMBO_BOX (widget))
+    {
+        GtkTreeModel *model = gtk_combo_box_get_model (GTK_COMBO_BOX (widget));
+
+        (*combos)++;
+        if (combo_items != NULL)
+            *combo_items = gtk_tree_model_iter_n_children (model, NULL);
+        return;
+    }
+    if (!GTK_IS_CONTAINER (widget))
+        return;
+    children = gtk_container_get_children (GTK_CONTAINER (widget));
+    for (iter = children; iter != NULL; iter = iter->next)
+        count_widgets (GTK_WIDGET (iter->data), combos, combo_items);
+    g_list_free (children);
+}
+
+static void
+test_traditional_settings_block (void)
+{
+    const CalFeature * const *features;
+    gsize n, i;
+    GtkWidget *block = NULL;
+    gint combos = 0;
+    gint enabled_rows = 0;
+
+    cal_trad_icu_init ();
+
+    features = cal_features_get_all (&n);
+    for (i = 0; i < n; i++)
+    {
+        if (g_strcmp0 (features[i]->id, "traditional") == 0
+            && features[i]->create_settings_block != NULL)
+            block = features[i]->create_settings_block (NULL);
+    }
+    g_assert_true (block != NULL);
+
+    {
+        GPtrArray *cats = cal_festival_data_get_categories (
+            cal_festival_data_get_default ());
+        guint ci;
+
+        g_printerr ("[dbg] categories=%u:", cats->len);
+        for (ci = 0; ci < cats->len; ci++)
+            g_printerr (" %s", ((CalFestivalCategory *)
+                        g_ptr_array_index (cats, ci))->type_id);
+        g_printerr ("\n");
+        g_ptr_array_unref (cats);
+    }
+
+    /* 结构：1 个合并下拉（ICU 可用 → 4 项）+ 启用/停用双列表；
+     * 经 state 直取列表计数（自定义设置块把状态挂在 "cal-trad-settings"） */
+    count_widgets (block, &combos, NULL);
+    g_assert_cmpint (combos, ==, 1);
+
+    {
+        GtkWidget *list_e = NULL, *list_d = NULL;
+        GList *rows_e, *rows_d;
+
+        g_assert_true (cal_traditional_settings_get_lists (block, &list_e, &list_d));
+        rows_e = gtk_container_get_children (GTK_CONTAINER (list_e));
+        rows_d = gtk_container_get_children (GTK_CONTAINER (list_d));
+        enabled_rows = g_list_length (rows_e) + g_list_length (rows_d);
+        /* store 为 NULL → 无优先级设置 → 全部类别在启用列表 */
+        g_assert_cmpuint (g_list_length (rows_e), ==, enabled_rows);
+        g_assert_cmpuint (enabled_rows, >=, 3);
+        g_list_free (rows_e);
+        g_list_free (rows_d);
+    }
+
+    gtk_widget_destroy (block);
+}
+
 static void
 test_grid_selection_signal (void)
 {
@@ -260,6 +341,7 @@ main (int argc, char *argv[])
     {
         test_build_panel ();
         test_grid_selection_signal ();
+        test_traditional_settings_block ();
 
         if (show)
         {

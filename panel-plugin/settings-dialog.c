@@ -12,11 +12,24 @@
 
 #include "settings-dialog.h"
 
+#include "features/feature-provider.h"
+#include "panel-plugin/popup-modules.h"
+
 #include <libxfce4ui/libxfce4ui.h>
 
 #include "core/format.h"
 
 #define CUSTOM_COMBO_ID "custom"
+
+typedef struct
+{
+    CalSettingsStore *store;
+    GtkWidget *left_list;
+    GtkWidget *right_list;
+    gboolean   syncing;
+} CalLayoutState;
+
+/* CalLayoutState 借宿于区块 widget（g_object 数据），对话框销毁随区块释放 */
 
 struct _CalSettingsDialog
 {
@@ -28,6 +41,7 @@ struct _CalSettingsDialog
     GtkWidget *format_combo;
     GtkWidget *format_entry;
     GtkWidget *tooltip_check;
+    GtkWidget *week_start_combo;
     GtkWidget *tooltip_combo;
     GtkWidget *tooltip_entry;
 
@@ -104,6 +118,16 @@ cal_settings_dialog_sync (CalSettingsDialog *dialog)
                                     cal_settings_store_get_tooltip_format (dialog->store));
 }
 
+/* 周起始下拉重新同步（store 侧变化；布局列表 v1 不做外部反向同步） */
+static void
+cal_settings_dialog_sync_week_start (CalSettingsDialog *dialog)
+{
+    if (dialog->week_start_combo == NULL)
+        return;
+    gtk_combo_box_set_active (GTK_COMBO_BOX (dialog->week_start_combo),
+                              cal_settings_store_get_week_start (dialog->store));
+}
+
 static void
 cal_settings_dialog_combo_changed (GtkComboBox *combo,
                                    CalSettingsDialog *dialog)
@@ -164,7 +188,10 @@ cal_settings_dialog_on_notify (GObject *object,
     (void) pspec;
 
     if (dialog->dialog != NULL)
+    {
         cal_settings_dialog_sync (dialog);
+        cal_settings_dialog_sync_week_start (dialog);
+    }
 }
 
 static void
@@ -246,6 +273,339 @@ cal_settings_dialog_build_row (CalSettingsDialog *dialog,
     }
 }
 
+
+/* ── 阶段 3 区块：周起始 + 日历布局（design.md §3.8/§3.12/§3.19） ── */
+
+static const gchar *
+cal_settings_dialog_weekday_name (gint index)   /* index 0..6 = 周日..周六 */
+{
+    static gchar names[7][64];
+    static gboolean filled = FALSE;
+    gint i;
+
+    if (!filled)
+    {
+        for (i = 0; i <= 6; i++)
+        {
+            GDate *date = g_date_new_dmy (18, G_DATE_JANUARY, 2026);   /* 周日 */
+
+            g_date_add_days (date, i);
+            g_date_strftime (names[i], sizeof (names[i]), "%A", date);
+            g_date_free (date);
+        }
+        filled = TRUE;
+    }
+    return names[index];
+}
+
+static void
+cal_settings_dialog_week_start_changed (GtkComboBox *combo,
+                                        CalSettingsDialog *dialog)
+{
+    gint active = gtk_combo_box_get_active (combo);
+
+    if (active >= 0 && active <= 6)
+        cal_settings_store_set_week_start (dialog->store, active);
+}
+
+static GtkWidget *
+cal_settings_dialog_build_week_start (CalSettingsDialog *dialog)
+{
+    GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *label = gtk_label_new (_ ("Week starts on:"));
+    GtkWidget *combo = gtk_combo_box_text_new ();
+    gint i;
+
+    for (i = 0; i <= 6; i++)
+        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo),
+                                        cal_settings_dialog_weekday_name (i));
+    gtk_combo_box_set_active (GTK_COMBO_BOX (combo),
+                              cal_settings_store_get_week_start (dialog->store));
+    dialog->week_start_combo = combo;
+    g_signal_connect (G_OBJECT (combo), "changed",
+                      G_CALLBACK (cal_settings_dialog_week_start_changed), dialog);
+
+    gtk_box_pack_start (GTK_BOX (row), label, FALSE, FALSE, 0);
+    gtk_box_pack_start (GTK_BOX (row), combo, FALSE, FALSE, 0);
+    return row;
+}
+
+/* ── 日历布局区块 ──────────────────────────────────────────────── */
+
+static void
+cal_layout_state_free (gpointer data)
+{
+    g_slice_free (CalLayoutState, data);
+}
+
+/* 当前布局放置：解析 store 布局串 + 注册表默认位置（与 build_panel 同规则） */
+static void
+cal_settings_dialog_layout_ids (CalSettingsStore *store,
+                                GPtrArray *left_ids,    /* gchar* */
+                                GPtrArray *right_ids)
+{
+    const CalPopupModule * const *modules;
+    gsize n, i;
+    GPtrArray *layout;
+    guint j;
+
+    modules = cal_popup_modules_get_registered (&n);
+    layout = cal_popup_layout_parse (cal_settings_store_get_popup_layout (store));
+
+    for (i = 0; i < n; i++)
+    {
+        const CalPopupModule *m = modules[i];
+        gchar column = (g_strcmp0 (m->default_column, "right") == 0) ? 'R' : 'L';
+
+        for (j = 0; j < layout->len; j++)
+        {
+            CalPopupLayoutItem *li = g_ptr_array_index (layout, j);
+
+            if (g_strcmp0 (li->module_id, m->module_id) == 0)
+            {
+                column = li->column;
+                break;
+            }
+        }
+        g_ptr_array_add (column == 'L' ? left_ids : right_ids,
+                         g_strdup (m->module_id));
+    }
+    g_ptr_array_unref (layout);
+}
+
+static const gchar *
+cal_settings_dialog_module_display (const gchar *module_id)
+{
+    const CalPopupModule * const *modules;
+    gsize n, i;
+
+    modules = cal_popup_modules_get_registered (&n);
+    for (i = 0; i < n; i++)
+    {
+        if (g_strcmp0 (modules[i]->module_id, module_id) == 0)
+            return (modules[i]->title != NULL) ? _ (modules[i]->title)
+                                               : module_id;
+    }
+    return module_id;
+}
+
+static GtkWidget *
+cal_settings_dialog_layout_row_new (const gchar *module_id)
+{
+    GtkWidget *row = gtk_list_box_row_new ();
+    GtkWidget *label = gtk_label_new (
+        cal_settings_dialog_module_display (module_id));
+
+    g_object_set_data_full (G_OBJECT (row), "cal-module-id",
+                            g_strdup (module_id), g_free);
+    gtk_widget_set_halign (label, GTK_ALIGN_START);
+    gtk_widget_set_margin_start (label, 6);
+    gtk_container_add (GTK_CONTAINER (row), label);
+    return row;
+}
+
+static void
+cal_settings_dialog_layout_refresh (CalLayoutState *state)
+{
+    GPtrArray *left = g_ptr_array_new_with_free_func (g_free);
+    GPtrArray *right = g_ptr_array_new_with_free_func (g_free);
+    GList *children, *iter;
+    guint i;
+
+    state->syncing = TRUE;
+    cal_settings_dialog_layout_ids (state->store, left, right);
+
+    children = gtk_container_get_children (GTK_CONTAINER (state->left_list));
+    for (iter = children; iter != NULL; iter = iter->next)
+        gtk_container_remove (GTK_CONTAINER (state->left_list),
+                              GTK_WIDGET (iter->data));
+    g_list_free (children);
+    children = gtk_container_get_children (GTK_CONTAINER (state->right_list));
+    for (iter = children; iter != NULL; iter = iter->next)
+        gtk_container_remove (GTK_CONTAINER (state->right_list),
+                              GTK_WIDGET (iter->data));
+    g_list_free (children);
+
+    for (i = 0; i < left->len; i++)
+        gtk_list_box_insert (GTK_LIST_BOX (state->left_list),
+                             cal_settings_dialog_layout_row_new (
+                                 g_ptr_array_index (left, i)), -1);
+    for (i = 0; i < right->len; i++)
+        gtk_list_box_insert (GTK_LIST_BOX (state->right_list),
+                             cal_settings_dialog_layout_row_new (
+                                 g_ptr_array_index (right, i)), -1);
+
+    g_ptr_array_unref (left);
+    g_ptr_array_unref (right);
+    gtk_widget_show_all (state->left_list);
+    gtk_widget_show_all (state->right_list);
+    state->syncing = FALSE;
+}
+
+/* 提交：按两栏列表行序编码为布局串（栏内序 = 行序） */
+static void
+cal_settings_dialog_layout_commit (CalLayoutState *state)
+{
+    GString *out = g_string_new (NULL);
+    GList *children, *iter;
+    gint pos = 0;
+
+    children = gtk_container_get_children (GTK_CONTAINER (state->left_list));
+    for (iter = children; iter != NULL; iter = iter->next, pos++)
+    {
+        const gchar *id = g_object_get_data (G_OBJECT (iter->data),
+                                             "cal-module-id");
+
+        if (out->len > 0)
+            g_string_append_c (out, ',');
+        g_string_append_printf (out, "L:%d:%s", pos, id);
+    }
+    g_list_free (children);
+    pos = 0;
+    children = gtk_container_get_children (GTK_CONTAINER (state->right_list));
+    for (iter = children; iter != NULL; iter = iter->next, pos++)
+    {
+        const gchar *id = g_object_get_data (G_OBJECT (iter->data),
+                                             "cal-module-id");
+
+        if (out->len > 0)
+            g_string_append_c (out, ',');
+        g_string_append_printf (out, "R:%d:%s", pos, id);
+    }
+    g_list_free (children);
+    cal_settings_store_set_popup_layout (state->store, out->str);
+    g_string_free (out, TRUE);
+}
+
+static GtkListBox *
+cal_settings_dialog_list_of (CalLayoutState *state, GtkWidget *widget)
+{
+    return (widget == state->left_list) ? GTK_LIST_BOX (state->left_list)
+                                        : GTK_LIST_BOX (state->right_list);
+}
+
+static void
+cal_settings_dialog_layout_move (CalLayoutState *state, GtkWidget *list_w,
+                                 gint delta, gboolean to_other)
+{
+    GtkListBox *list = cal_settings_dialog_list_of (state, list_w);
+    GtkListBoxRow *row = gtk_list_box_get_selected_row (list);
+    GtkListBox *target;
+    gint pos;
+
+    if (row == NULL)
+        return;
+    pos = gtk_list_box_row_get_index (row);
+    g_object_ref (row);
+
+    if (to_other)
+    {
+        target = (list_w == state->left_list)
+            ? GTK_LIST_BOX (state->right_list) : GTK_LIST_BOX (state->left_list);
+        gtk_container_remove (GTK_CONTAINER (list), GTK_WIDGET (row));
+        gtk_list_box_insert (target, GTK_WIDGET (row), -1);
+        gtk_list_box_select_row (target, row);
+    }
+    else
+    {
+        if (pos + delta < 0)
+        {
+            g_object_unref (row);
+            return;
+        }
+        gtk_list_box_unselect_row (list, row);
+        gtk_container_remove (GTK_CONTAINER (list), GTK_WIDGET (row));
+        gtk_list_box_insert (list, GTK_WIDGET (row), pos + delta);
+        gtk_list_box_select_row (list, row);
+    }
+    g_object_unref (row);
+    cal_settings_dialog_layout_commit (state);
+}
+
+static void
+on_layout_left (GtkButton *b, CalLayoutState *state)
+{
+    (void) b;
+    cal_settings_dialog_layout_move (state, state->right_list, 0, TRUE);
+}
+
+static void
+on_layout_right (GtkButton *b, CalLayoutState *state)
+{
+    (void) b;
+    cal_settings_dialog_layout_move (state, state->left_list, 0, TRUE);
+}
+
+static void
+on_layout_up (GtkButton *b, CalLayoutState *state)
+{
+    (void) b;
+    cal_settings_dialog_layout_move (state, state->left_list, -1, FALSE);
+    cal_settings_dialog_layout_move (state, state->right_list, -1, FALSE);
+}
+
+static void
+on_layout_down (GtkButton *b, CalLayoutState *state)
+{
+    (void) b;
+    cal_settings_dialog_layout_move (state, state->left_list, +1, FALSE);
+    cal_settings_dialog_layout_move (state, state->right_list, +1, FALSE);
+}
+
+static GtkWidget *
+cal_settings_dialog_build_layout (CalSettingsDialog *dialog)
+{
+    CalLayoutState *state = g_slice_new0 (CalLayoutState);
+    GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
+    GtkWidget *lists = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *btns = gtk_box_new (GTK_ORIENTATION_VERTICAL, 4);
+    GtkWidget *scroll_l, *scroll_r, *frame_l, *frame_r;
+    struct { const gchar *label; GCallback cb; } defs[] = {
+        { "←", G_CALLBACK (on_layout_left) },
+        { "→", G_CALLBACK (on_layout_right) },
+        { "↑", G_CALLBACK (on_layout_up) },
+        { "↓", G_CALLBACK (on_layout_down) },
+    };
+    guint k;
+
+    state->store = dialog->store;
+    state->left_list = gtk_list_box_new ();
+    state->right_list = gtk_list_box_new ();
+
+    scroll_l = gtk_scrolled_window_new (NULL, NULL);
+    gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scroll_l),
+                                    GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_widget_set_size_request (scroll_l, 150, 110);
+    gtk_container_add (GTK_CONTAINER (scroll_l), state->left_list);
+    scroll_r = gtk_scrolled_window_new (NULL, NULL);
+    gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scroll_r),
+                                    GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_widget_set_size_request (scroll_r, 150, 110);
+    gtk_container_add (GTK_CONTAINER (scroll_r), state->right_list);
+
+    for (k = 0; k < G_N_ELEMENTS (defs); k++)
+    {
+        GtkWidget *b = gtk_button_new_with_label (defs[k].label);
+
+        g_signal_connect (G_OBJECT (b), "clicked", defs[k].cb, state);
+        gtk_box_pack_start (GTK_BOX (btns), b, FALSE, FALSE, 0);
+    }
+
+    frame_l = gtk_frame_new (_ ("Left column"));
+    gtk_container_add (GTK_CONTAINER (frame_l), scroll_l);
+    frame_r = gtk_frame_new (_ ("Right column"));
+    gtk_container_add (GTK_CONTAINER (frame_r), scroll_r);
+    gtk_box_pack_start (GTK_BOX (lists), frame_l, TRUE, TRUE, 0);
+    gtk_box_pack_start (GTK_BOX (lists), btns, FALSE, FALSE, 0);
+    gtk_box_pack_start (GTK_BOX (lists), frame_r, TRUE, TRUE, 0);
+    gtk_box_pack_start (GTK_BOX (box), lists, TRUE, TRUE, 0);
+
+    cal_settings_dialog_layout_refresh (state);
+    g_object_set_data_full (G_OBJECT (box), "cal-layout-state", state,
+                            cal_layout_state_free);
+    return box;
+}
+
 CalSettingsDialog *
 cal_settings_dialog_new (XfcePanelPlugin *plugin,
                          CalSettingsStore *store,
@@ -289,6 +649,39 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     content = gtk_dialog_get_content_area (GTK_DIALOG (dialog->dialog));
     gtk_box_pack_start (GTK_BOX (content), grid, TRUE, TRUE, 0);
     gtk_widget_show_all (grid);
+
+    /* ── 阶段 3 区块 ── */
+    {
+        const CalFeature * const *features;
+        gsize n, i;
+
+        features = cal_features_get_all (&n);
+        for (i = 0; i < n; i++)
+        {
+            GtkWidget *block;
+            GtkWidget *sep = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
+
+            gtk_box_pack_start (GTK_BOX (content), sep, FALSE, FALSE, 4);
+            if (features[i]->create_settings_block != NULL
+                && (block = features[i]->create_settings_block (store)) != NULL)
+            {
+                gtk_box_pack_start (GTK_BOX (content), block, TRUE, TRUE, 0);
+                gtk_widget_show_all (block);
+            }
+        }
+    }
+    {
+        GtkWidget *sep = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
+        GtkWidget *ws_row = cal_settings_dialog_build_week_start (dialog);
+        GtkWidget *layout_block = cal_settings_dialog_build_layout (dialog);
+
+        gtk_box_pack_start (GTK_BOX (content), sep, FALSE, FALSE, 4);
+        gtk_box_pack_start (GTK_BOX (content), ws_row, FALSE, FALSE, 0);
+        gtk_box_pack_start (GTK_BOX (content), layout_block, TRUE, TRUE, 0);
+        gtk_widget_show_all (sep);
+        gtk_widget_show_all (ws_row);
+        gtk_widget_show_all (layout_block);
+    }
 
     g_signal_connect (G_OBJECT (dialog->dialog), "response",
                       G_CALLBACK (cal_settings_dialog_on_response), dialog);

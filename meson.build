@@ -17,6 +17,7 @@ xfconf_dep = dependency('libxfconf-0', version: '>= 4.20.0')
 # 开发期依赖：GLib（工具/测试可直接链接）与 ICU（农历年表生成器、一致性测试、
 # 批次 C 起 icu-backend 仅头文件编译——运行时 dlopen，插件不链接 ICU）
 glib_dep = dependency('glib-2.0')
+gmodule_dep = dependency('gmodule-2.0')    # icu-backend 运行时 dlopen
 icu_dep = dependency('icu-i18n')
 icu_headers_dep = icu_dep.partial_dependency(compile_args: true, includes: true)
 
@@ -126,9 +127,10 @@ test_festival_data = executable(
         'tests/test-festival-data.c',
         'features/traditional/festival-data.c',
         'features/traditional/chinese-lunar.c',
+        'features/traditional/icu-backend.c',
     ],
     include_directories: inc,
-    dependencies: [glib_dep, icu_dep, dependency('gio-2.0')],
+    dependencies: [glib_dep, gmodule_dep, icu_dep, dependency('gio-2.0')],
     install: false,
 )
 test('festival-data', test_festival_data)
@@ -156,13 +158,15 @@ test_popup_ui = executable(
         'panel-plugin/calendar-grid.c',
         'panel-plugin/popup-modules.c',
         'panel-plugin/calendar-window.c',
+        'panel-plugin/settings-store.c',
         'features/features.c',
         'features/traditional/chinese-lunar.c',
         'features/traditional/festival-data.c',
         'features/traditional/traditional.c',
+        'features/traditional/icu-backend.c',
     ],
     include_directories: inc,
-    dependencies: plugin_deps,
+    dependencies: plugin_deps + [glib_dep, gmodule_dep],
     install: false,
 )
 test('popup-ui', test_popup_ui)
