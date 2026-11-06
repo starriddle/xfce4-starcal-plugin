@@ -106,6 +106,9 @@ free_file_content_gfunc (gpointer p, gpointer user_data)
     free_file_content (p);
 }
 
+/* 内置农历的 CalFestivalCalConvert 胶水（定义在查询节，此处前向声明） */
+static gboolean builtin_lunar_convert (GDateTime *day, CalTradDate *out);
+
 struct _CalFestivalData
 {
     GObject parent_instance;
@@ -157,9 +160,12 @@ cal_festival_data_init (CalFestivalData *data)
 {
     data->categories = g_ptr_array_new ();
     data->items = g_ptr_array_new_with_free_func ((GDestroyNotify) free_festival_item);
+    /* 可用历法表：{id, convert} 成对存放（convert NULL = gregorian 内置） */
     data->available = g_ptr_array_new ();
     g_ptr_array_add (data->available, (gpointer) "gregorian");
+    g_ptr_array_add (data->available, NULL);
     g_ptr_array_add (data->available, (gpointer) "lunar");
+    g_ptr_array_add (data->available, (gpointer) builtin_lunar_convert);
 }
 
 static void
@@ -1272,41 +1278,53 @@ cal_festival_data_has_custom (CalFestivalData *data)
 }
 
 void
-cal_festival_data_add_available_calendar (CalFestivalData *data,
-                                          const gchar     *calendar_id)
-{
-    g_return_if_fail (CAL_IS_FESTIVAL_DATA (data));
-    g_return_if_fail (calendar_id != NULL);
-
-    if (g_ptr_array_find (data->available, calendar_id, NULL))
-        return;
-    g_ptr_array_add (data->available, (gpointer) calendar_id);
-}
-
-static gboolean
-calendar_is_available (CalFestivalData *data, const CalFestivalItem *item)
+cal_festival_data_add_calendar (CalFestivalData       *data,
+                                const gchar           *calendar_id,
+                                CalFestivalCalConvert  convert)
 {
     guint i;
 
-    switch (item->calendar)
-    {
-        case CAL_FESTIVAL_CAL_GREGORIAN:
-        case CAL_FESTIVAL_CAL_LUNAR:
-            return TRUE;
-        case CAL_FESTIVAL_CAL_ICU:
-            /* ICU 条目：检查 "icu:<历法名>" 是否已注册（批次 C 探测后注册） */
-            for (i = 0; i < data->available->len; i++)
-            {
-                const gchar *id = g_ptr_array_index (data->available, i);
+    g_return_if_fail (CAL_IS_FESTIVAL_DATA (data));
+    g_return_if_fail (calendar_id != NULL);
 
-                if (g_str_has_prefix (id, "icu:")
-                    && g_strcmp0 (id + 4, item->icu_calendar) == 0)
-                    return TRUE;
-            }
-            return FALSE;
-        default:
-            return FALSE;
+    /* 同 id 重复注册：更新换算函数（幂等）。convert = NULL 表示注册但
+     * 当前不可用（如 ICU 探测降级）——条目静默跳过 */
+    for (i = 0; i < data->available->len; i += 2)
+    {
+        const gchar *id = g_ptr_array_index (data->available, i);
+
+        if (g_strcmp0 (id, calendar_id) == 0)
+        {
+            g_ptr_array_index (data->available, i + 1) = (gpointer) convert;
+            return;
+        }
     }
+    g_ptr_array_add (data->available, (gpointer) calendar_id);
+    g_ptr_array_add (data->available, (gpointer) convert);
+}
+
+static CalFestivalCalConvert
+calendar_lookup_converter (CalFestivalData *data, const gchar *calendar_id)
+{
+    guint i;
+
+    for (i = 0; i + 1 < data->available->len; i += 2)
+    {
+        const gchar *id = g_ptr_array_index (data->available, i);
+
+        if (g_strcmp0 (id, calendar_id) == 0)
+            return g_ptr_array_index (data->available, i + 1);
+    }
+    return NULL;
+}
+
+/* gregorian/lunar 内置注册（convert 字段即内置换算） */
+static gboolean
+builtin_lunar_convert (GDateTime *day, CalTradDate *out)
+{
+    CalTradBackend *lunar = (CalTradBackend *) cal_trad_backend_lunar_zh ();
+
+    return lunar->convert (lunar, day, out);
 }
 
 /* 日期模式：基准日（可含区间）按 count 偏移后与被测日比较 */
@@ -1344,12 +1362,12 @@ match_gregorian (const CalFestivalItem *item, GDateTime *day)
     return day_jd == base_jd;
 }
 
-/* 农历模式：被测日按 count 公历偏移后做农历换算再比较（除夕 = 正月初一
- * count=-1，对闰腊月/大小月天然正确） */
+/* 历法换算模式（lunar 与已注册的 icu:* 等通用）：被测日按 count 公历偏移
+ * 后换算再比较（除夕 = 正月初一 count=-1，对闰腊月/大小月天然正确） */
 static gboolean
-match_lunar (const CalFestivalItem *item, GDateTime *day)
+match_by_converter (const CalFestivalItem *item, GDateTime *day,
+                    CalFestivalCalConvert convert)
 {
-    CalTradBackend *lunar = (CalTradBackend *) cal_trad_backend_lunar_zh ();
     GDateTime *shifted;
     CalTradDate ld = { 0, };
     gboolean ok;
@@ -1364,10 +1382,10 @@ match_lunar (const CalFestivalItem *item, GDateTime *day)
 
     /* 生效日 = 基准日 + count → 被测日命中 ⟺ 换算(被测日 − count) 等于基准 */
     shifted = g_date_time_add_days (day, -item->count);
-    ok = lunar->convert (lunar, shifted, &ld);
+    ok = convert (shifted, &ld);
     g_date_time_unref (shifted);
     if (!ok)
-        return FALSE;                       /* 超出农历表范围：静默不命中 */
+        return FALSE;                       /* 换算失败/超范围：静默不命中 */
 
     if (ld.leap_month != item->leap)
         return FALSE;
@@ -1378,7 +1396,7 @@ match_lunar (const CalFestivalItem *item, GDateTime *day)
         gint end = item->end_month * 100 + item->end_day;
         gint cur = ld.month * 100 + ld.day;
 
-        return cur >= base && cur <= end;   /* 同农历年内的月日序列比较 */
+        return cur >= base && cur <= end;   /* 同历年内的月日序列比较 */
     }
     return ld.month == item->month && ld.day == item->day;
 }
@@ -1431,8 +1449,7 @@ item_matches_day (CalFestivalData      *data,
                   const CalFestivalItem *item,
                   GDateTime            *day)
 {
-    if (!calendar_is_available (data, item))
-        return FALSE;                       /* 未注册历法条目静默跳过 */
+    CalFestivalCalConvert convert = NULL;
 
     switch (item->calendar)
     {
@@ -1440,12 +1457,23 @@ item_matches_day (CalFestivalData      *data,
             return item->has_weekday ? match_weekday (item, day)
                                      : match_gregorian (item, day);
         case CAL_FESTIVAL_CAL_LUNAR:
-            return match_lunar (item, day);
+            convert = calendar_lookup_converter (data, "lunar");
+            break;
+        case CAL_FESTIVAL_CAL_ICU:
+            {
+                gchar *id = g_strconcat ("icu:", item->icu_calendar, NULL);
+
+                convert = calendar_lookup_converter (data, id);
+                g_free (id);
+            }
+            break;
         default:
-            /* ICU 条目：由对应后端换算后按农历同构比较（批次 C 接入）；
-             * 未接入前已注册历法也不会走到这里 */
             return FALSE;
     }
+
+    if (convert == NULL)
+        return FALSE;                       /* 未注册历法条目静默跳过 */
+    return match_by_converter (item, day, convert);
 }
 
 static gboolean

@@ -106,11 +106,17 @@ cal_festival_data_resolve_day_text (CalFestivalData      *data,
 gboolean
 cal_festival_data_has_custom (CalFestivalData *data);
 
-/* 运行时可用历法注册（默认已有 gregorian/lunar；批次 C 注册 "icu:chinese" 等，
- * 未注册历法的条目静默跳过）。id 副本由调用方管理，函数内部不复制。 */
+/* 可换算历法注册（运行时能力发现）：gregorian/lunar 内置；icu:* 等由
+ * 探测方（批次 C icu-backend）注册。convert 为该历法的 公历日→CalTradDate
+ * 换算函数（NULL 仅对 gregorian/lunar 允许——它们由加载器内置处理）。
+ * 未注册历法的条目静默跳过（design.md §3.17 降级）。id 与 convert 由
+ * 调用方管理生命周期（插件期常驻）。 */
+typedef gboolean (*CalFestivalCalConvert) (GDateTime *day, CalTradDate *out);
+
 void
-cal_festival_data_add_available_calendar (CalFestivalData *data,
-                                          const gchar     *calendar_id);
+cal_festival_data_add_calendar (CalFestivalData       *data,
+                                const gchar           *calendar_id,
+                                CalFestivalCalConvert  convert);
 
 /* 强制重载（GFileMonitor 变更后自动触发；亦可手动调用） */
 void

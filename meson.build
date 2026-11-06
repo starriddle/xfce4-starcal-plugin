@@ -14,7 +14,14 @@ panel_dep = dependency('libxfce4panel-2.0', version: '>= 4.20.0')
 ui_dep = dependency('libxfce4ui-2', version: '>= 4.20.0')
 xfconf_dep = dependency('libxfconf-0', version: '>= 4.20.0')
 
+# 开发期依赖：GLib（工具/测试可直接链接）与 ICU（农历年表生成器、一致性测试、
+# 批次 C 起 icu-backend 仅头文件编译——运行时 dlopen，插件不链接 ICU）
+glib_dep = dependency('glib-2.0')
+icu_dep = dependency('icu-i18n')
+icu_headers_dep = icu_dep.partial_dependency(compile_args: true, includes: true)
+
 plugin_deps = [gtk_dep, panel_dep, ui_dep, xfconf_dep]
+plugin_deps += icu_headers_dep    # 批次 C：仅头文件（partial_dependency，不链接）
 
 prefix = get_option('prefix')
 plugin_libdir = join_paths(prefix, get_option('libdir'), 'xfce4', 'panel', 'plugins')
@@ -32,10 +39,9 @@ configure_file(
     configuration: conf,
 )
 
-# 开发期依赖：GLib（工具/测试可直接链接）与 ICU（农历年表生成器、一致性测试；
-# 插件本体不用 ICU——批次 C 才引入仅头文件的 partial_dependency）
-glib_dep = dependency('glib-2.0')
-icu_dep = dependency('icu-i18n')
+# 开发期依赖：GLib（工具/测试可直接链接）与 ICU（农历年表生成器、一致性测试、
+# 批次 C 起 icu-backend 仅头文件编译——运行时 dlopen，插件不链接 ICU）
+# （定义已上移至 plugin_deps 之前）
 
 inc = include_directories('.')
 
@@ -85,6 +91,7 @@ plugin_sources = files(
     'features/traditional/chinese-lunar.c',
     'features/traditional/festival-data.c',
     'features/traditional/traditional.c',
+    'features/traditional/icu-backend.c',
 )
 
 shared_module(
@@ -123,6 +130,21 @@ test_festival_data = executable(
     install: false,
 )
 test('festival-data', test_festival_data)
+
+# ICU 运行时后端测试（批次 C）：可用路径 + 降级注入（全链接 icu-i18n 与 gmodule）
+test_icu_backend = executable(
+    'test-icu-backend',
+    [
+        'tests/test-icu-backend.c',
+        'features/traditional/icu-backend.c',
+        'features/traditional/festival-data.c',
+        'features/traditional/chinese-lunar.c',
+    ],
+    include_directories: inc,
+    dependencies: [glib_dep, icu_dep, dependency('gio-2.0'), dependency('gmodule-2.0')],
+    install: false,
+)
+test('icu-backend', test_icu_backend)
 
 # 翻译定义见 po/meson.build
 subdir('po')
