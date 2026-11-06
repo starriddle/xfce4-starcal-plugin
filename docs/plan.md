@@ -77,7 +77,7 @@ docs/
 | **E 设置整合 + i18n** | store 五项（3.9）+ 设置对话框四区块 + po 更新（3.11） | **用户手测**：即时生效/持久化/多实例/中文 |
 | **F 整体验证收尾** | 一致性测试复查 + 验收标准逐条 + 阶段 1–2 回归 + 文档状态（3.12） | 总验收 → 提交推送 |
 
-依赖：A 为地基；B/C 依赖 A；D 依赖 A+B；E 依赖 B+D；F 收尾。当前进度：**A、B、C 已完成（2026-11-07）**。
+依赖：A 为地基；B/C 依赖 A；D 依赖 A+B；E 依赖 B+D；F 收尾。当前进度：**A、B、C、D 已完成（2026-11-07）**。
 
 - [x] 3.1 `features/feature-provider.h` 统一接口 + 注册表（设计见 design.md §3.6）
 - [x] 3.2 农历年表生成器 `tools/gen-lunar-table.c`（离线 ICU chinese 历法生成 1900–2100 压缩表）+ 生成物 `lunar-table.h` 入仓
@@ -85,8 +85,8 @@ docs/
 - [x] 3.4 `features/traditional/icu-backend.c`（首批 chinese/佛历；**运行时 g_module 动态加载 libicui18n + 可用性探测**，不可用则下拉隐藏 ICU 项、已存选择回写 none——回写部分归批次 E 接 store；islamic/hebrew/persian 后续加注册行）
 - [x] 3.5 **节日数据外置**（design.md §3.15）：KeyFile 格式数据文件（首批：chinese-traditional-festival / chinese-modern-observance / chinese-statutory-holidays-2026 / chinese-statutory-holidays-2027——**2026/2027 数据已由用户提供并落盘 `data/festivals/`**）+ `features/traditional/festival-data.c` 加载器（XDG 两级目录、隐藏条目解析、custom.conf 特殊源、用户自建类型注册、**首次运行生成 custom.conf.template / new-special-days.conf.template 模板（加载器只读 *.conf）**、空类型不入列表、GFileMonitor 热重载、容错跳过）。**注：GLib 2.84+ 仅支持 '#' 独占一行注释，数据文件已全部改写（值不变）**
 - [x] 3.6 `features/traditional/traditional.c` feature 实现（**分类化日文本源链 + 优先级解析器**：按 day-text-priority 排序逐源询问；贡献 traditional-detail/special-days 两个弹窗模块；设置区块）——设置区块部分归批次 E
-- [ ] 3.7 `panel-plugin/calendar-grid.{c,h}` 自绘网格（表头/42 格/导航/**年月选择器（双下拉+确定取消）**/选中/高亮/tooltip，design.md §3.14）
-- [ ] 3.8 **弹窗两栏模块框架**（design.md §3.19）：CalPopupModule 表、核心模块（month-grid/gregorian-detail）、布局解析与 GtkPaned 装箱、paned-position 持久化、模块 update 广播
+- [x] 3.7 `panel-plugin/calendar-grid.{c,h}` 自绘网格（表头/42 格/导航/**年月选择器（双下拉+确定取消）**/选中/高亮/tooltip，design.md §3.14）
+- [x] 3.8 **弹窗两栏模块框架**（design.md §3.19）：CalPopupModule 表、核心模块（month-grid/gregorian-detail）、布局解析与 GtkPaned 装箱、模块 update 广播——paned-position 持久化归批次 E 接 store
 - [ ] 3.9 store：traditional-calendar（默认 none，开关与选择合一）、week-start（**0–6 任意一天，7 项下拉**）、**day-text-priority**、**popup-layout / paned-position**；设置对话框加"传统历法"区块（合并下拉，ICU 项按探测可用性显示，类型列表含用户自建类型）、"周起始"、**副行优先级列表（双列表+四按钮：上下排序/左右启停）**、**"日历布局"区块（左右列表 + 移动/排序按钮）**
 - [ ] 3.10 meson：插件仅含 ICU 头文件（partial_dependency 不链接，运行时 dlopen，批次 C）；`tools/gen-lunar-table.c` 全链接 icu-i18n（**已完成**）；`tests/test-lunar-icu.c` 一致性测试（meson test，全链接，**已完成：5171 采样日全绿**）
 - [ ] 3.11 i18n 新增串（节日/历法名/区块标题）+ po 更新
