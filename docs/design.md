@@ -180,7 +180,7 @@ typedef struct
   类别 id 约定 <region>-<type> 形式，示例（仅示例，具体类别与名称实现时随数据模块注册确定）：
     chinese-traditional-festival（中国传统节日）
     chinese-modern-observance（中国现代节日）
-    chinese-holiday（中国法定假日）
+    chinese-statutory-holidays（中国法定假日）
     chinese-solar-term（中国节气，阶段 5）
   + lunar-day（农历日名，固定兜底，不进排序）
         ↓
@@ -263,7 +263,7 @@ count = -1                       ; 相对基准日的天数偏移（缺省 0=当
 
 ; ── 文件二：年度安排（年度文件命名 = <类型id>-<年份>.conf，同类型多文件自动合并；year 为条目缺省继承）
 [general]
-id = chinese-holiday             ; 类型 id 不带年份（避免类型列表逐年膨胀）；年份体现在文件名与条目 year
+id = chinese-statutory-holidays             ; 类型 id 不带年份（避免类型列表逐年膨胀）；年份体现在文件名与条目 year
 name = 中国法定假日
 year = 2026
 
@@ -298,14 +298,14 @@ enable = false                   ; false=隐藏；true=恢复显示（撤销隐�
 [christmas]                      ; 不含 "/"：隐藏所有启用类型中的同名节日
 enable = false
 
-[chinese-holiday/yuandan-rest]   ; 年度条目：不带 year = 隐藏所有年份的同 id 条目
+[chinese-statutory-holidays/yuandan-rest]   ; 年度条目：不带 year = 隐藏所有年份的同 id 条目
 enable = false
 
-[chinese-holiday/yuandan-rest]   ; 带可选 year = 只隐藏该年份的匹配条目
+[chinese-statutory-holidays/yuandan-rest]   ; 带可选 year = 只隐藏该年份的匹配条目
 enable = false
 year = 2026
 
-[chinese-holiday/labor-work-*]   ; 尾部通配 = 隐藏该类型下所有前缀命中条目（如各年调休日）
+[chinese-statutory-holidays/labor-work-*]   ; 尾部通配 = 隐藏该类型下所有前缀命中条目（如各年调休日）
 enable = false
 ```
 - **键速查**：通用 `name(+locale)`｜按日期（有 day）：`type` `year`(继承) `month` `day` `end-month/end-day` `count`(缺省0=当天，正=向后N天，负=向前N天) `leap` `rest`｜按星期（有 weekday）：`type` `year` `month` `weekday` `count`(缺省0=每次，正=第N个，负=倒数第N个)｜**匹配模式与 count 语义由键组合隐含**（day→日期、weekday→星期）｜**未知键忽略**（前向兼容）。
@@ -313,7 +313,7 @@ enable = false
 - **custom.conf**：仅用户目录下识别该固定文件名；其条目默认最高优先级、无 enabled 键、**免疫隐藏条目**，special-days 模块中标注"自定义"。
 
 **目录与加载（XDG 两级，扩展名统一 `.conf`，支持 `#`/`;` 注释）**：
-- 系统级：`$datadir/xfce4-calendar-plugin/festivals/`（随插件安装的首批数据：`chinese-traditional-festival.conf`、`chinese-modern-observance.conf`、`chinese-holiday-2026.conf` 等）
+- 系统级：`$datadir/xfce4-calendar-plugin/festivals/`（随插件安装的首批数据：`chinese-traditional-festival.conf`、`chinese-modern-observance.conf`、`chinese-statutory-holidays-2026.conf` 等）
 - 用户级：`~/.local/share/xfce4-calendar-plugin/festivals/`（**首次运行创建模板文件**：`custom.conf.template`——隐藏写法与自定义条目示例；`new-special-days.conf.template`——新建节日类型的完整范例；用户复制为 `.conf` 或去掉 `.template` 后缀即生效；插件升级不覆盖已有用户文件）
 - **加载器仅读 `*.conf`**，`.template` 模板文件完全不被解析（用户确认，彻底避免误读）
 - **空类型不入列表**：解析后既无节日条目也无隐藏条目的类型，不进入设置的类型列表（用户自建与应用预设同等适用——类型文件被删空后列表不留空壳）；custom.conf 为特殊源，不适用此规则
@@ -323,7 +323,7 @@ enable = false
 **隐藏与覆盖机制（用户确认的模型）**：
 - **隐藏是唯一原语**：`[<类型id>/<节日id>]`（精确到类型）或 `[<节日id>]`（所有启用类型中的同名节日）节即把匹配条目从数据集剔除（副行与 special-days 模块都不再显示）；`enable` 键**必填**（`false`=隐藏 / `true`=恢复显示），缺省视为无效节并警告——强制显式、防误用。
 - **年份粒度（用户要求：单年与所有年份都要支持）**：隐藏节支持可选 `year` 键——不带 year = 隐藏该复合键下**所有年份**的匹配条目；带 year = 仅隐藏条目生效年份匹配的条目。配套约定：**年度条目跨年使用相同 id**（跨文件同复合键共存已定稿），年度文件编写只改 general.year 与日期。
-- **尾部通配（用户要求：跨年隐藏 id 集不一致的条目组，如各年调休日 labor-work-1/2）**：隐藏节值允许**末尾 `*`**（前缀匹配）——`[chinese-holiday/labor-work-*]` 隐藏该类型下所有前缀命中条目（所有年份），`[labor-work-*]` 跨类型隐藏；个人节日统一 `my-*` 前缀可一条全隐。精确 id 写法不受影响；通配仅支持末尾（避免中间通配的意外命中）。
+- **尾部通配（用户要求：跨年隐藏 id 集不一致的条目组，如各年调休日 labor-work-1/2）**：隐藏节值允许**末尾 `*`**（前缀匹配）——`[chinese-statutory-holidays/labor-work-*]` 隐藏该类型下所有前缀命中条目（所有年份），`[labor-work-*]` 跨类型隐藏；个人节日统一 `my-*` 前缀可一条全隐。精确 id 写法不受影响；通配仅支持末尾（避免中间通配的意外命中）。
 - **作用域**：系统内置类型与**启用的用户自建类型**均可被隐藏；`custom.conf` 条目免疫（防"隐藏春节+custom 替代条目同名"的死锁）。
 - **覆盖 = 隐藏 + 重新添加**：想修改系统节日 → 隐藏它 + 在 custom.conf 正常写一条替代（custom 固定最高优先）。不设独立的"覆盖"机制。
 - **用户自建节日类型与内置类型同等地位**：用户数据文件的 `[general]` 即定义新类型，自动出现在设置的类型列表中参与启用/停用/排序（custom.conf 除外——它不进列表、固定最高优先）。
@@ -335,17 +335,17 @@ enable = false
 - **传统节日**（示例 id：chinese-traditional-festival）：春节(正月初一)、元宵节(正月十五)、龙抬头(二月初二)、端午节(五月初五)、七夕(七月初七)、中元节(七月十五)、中秋节(八月十五)、重阳节(九月初九)、腊八节(腊月初八)、小年·北(腊月廿三)、小年·南(腊月廿四)、**除夕(数据条目：type=lunar 基准正月初一 count=-1——对闰腊月、大小月均天然正确，属传统节日；可被用户隐藏)**。
 - **现代节日**（示例 id：chinese-modern-observance）：元旦(1/1)、妇女节(3/8)、植树节(3/12)、劳动节(5/1)、青年节(5/4)、儿童节(6/1)、建党节(7/1)、建军节(8/1)、教师节(9/10)、国庆节(10/1)。
 - **西方节日**（示例 id：western-observance）：情人节(2/14)、愚人节(4/1)、万圣夜(10/31)、平安夜(12/24)、圣诞节(12/25)。
-- **法定假日**（示例 id：chinese-holiday）：年度安排数据文件（2026 年起逐年增补）：
-  - 连休区间 = 一条条目 + `end-month/end-day`（rest=true）；**调休上班日 = 每天一条独立条目**（rest=false），id 建议命名 `<假期名>-work-N`（序号命名——同侧可能有两个调休日，不用 before/after；id 不承载语义，仅可读性建议）；跨年同 id（符合年度条目约定）。
-  - 副行文本：放假区间内的日子显示 **"休"**、调休上班日显示 **"班"**；正日（如 5/1）不显示"休"——让位给节日名（现代节日表已有"劳动节"），源内部对命中其他节日表的日子返回 NULL。
-  - 未录入安排的年份 → 该源静默返回 NULL（无 休/班 标记），不视为错误。
+- **法定假日**（示例 id：chinese-statutory-holidays）：年度安排数据文件（2026 年起逐年增补）：
+  - **条目按"正日/休息段/调休日"拆分**（用户要求，节日可能落在休息段中间）：正日 = `<base>` 条目（name=节日名，如 qingming→清明节）；休息段 = `<base>-rest-N` 条目（name=Rest/休息，连续天用 end 键）；调休上班日 = `<base>-work-N` 条目（name=Work/上班）。通配 `<base>*` 一次隐藏该假期全部条目；跨年同 id（符合年度条目约定）。
+  - 副行文本：正日显示**节日名**（如 5/1 显示"劳动节"）、休息段显示"休息"、调休日显示"上班"——由数据直接表达，**无需"正日让位"的源内特判逻辑**（已从早期设计移除）。
+  - 未录入安排的年份 → 该源静默返回 NULL，不视为错误。
   - 渲染细节：`rest=false` 的调休日若落在周末，网格不做红色周末处理（避免红字"班"）。
-  - **数据已就位**：2026/2027 两年安排由用户提供（2026-11-06，星期自洽已校验），落盘为 `data/festivals/chinese-holiday-2026.conf`、`chinese-holiday-2027.conf`（task 3.5 直接安装到系统数据目录）；后续年份按同格式增补新文件即可。
+  - **数据已就位**：2026/2027 两年安排由用户提供（2026-11-06，星期自洽已校验），落盘为 `data/festivals/chinese-statutory-holidays-2026.conf`、`chinese-statutory-holidays-2027.conf`（task 3.5 直接安装）；2027 清明正日暂按 4/4（**待用户确认 4/4 或 4/5**）；后续年份按同格式增补新文件即可。
 - 其他国家/地区的节日类别（如 us-holiday、korean-…）将来以同样方式注册，框架不变。
 
 通用规则：
 - **数据形态**（按日期重复语义）：① 公历固定条目（现代/西方节日，逐年重复）；② 农历固定条目（传统节日，查询经内置农历换算）；③ 规则条目（如除夕）；④ 年度安排表（法定假日，逐年显式增补）。优先级链只认 `get_text(day)` 接口，不感知数据形态与存储位置（系统文件/用户文件）。
-- **名称 i18n**：数据文件中的名称显示原文（v1 不走 gettext）；代码内字符串仍走 po。
+- **名称 i18n**（用户确认）：数据文件 `name` **默认英文**（msgid 惯例）+ `name[zh_CN]` 中文；代码内字符串仍走 po。
 - **除夕特殊判定**：以数据条目的 `count = -1`（基准：正月初一）表达（"次日为正月初一"——腊月可能仅廿九天、且存在闰腊月的可能，"腊月最后一天"的字面说法在闰腊月年份有歧义）。
 - 小年南北并存（用户确认）：腊月廿三显示"小年·北"、腊月廿四显示"小年·南"，两天都标记。
 - 清明/端午/中秋等同时属于传统节日与法定假日——按类别优先级解析显示（同名不受影响）。
