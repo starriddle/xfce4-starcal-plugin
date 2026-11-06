@@ -91,11 +91,23 @@
   的实时反向同步（本对话框编辑即时生效；其他编辑器同时修改属罕见场景，
   重开对话框即同步）。
 
-## 批次 F 整体验证收尾（待实施）
+## 批次 F 整体验证收尾（2026-11-07 自动化部分完成）
 
-- [ ] 阶段 1–2 回归：时间显示 / 主格式切换 / tooltip 独立格式 / 点击弹窗开关与定位 / 设置重启保留 / 多实例
-- [ ] 阶段 3 验收标准逐条（docs/plan.md 第 5 节 + design.md 验证项）
-- [ ] 真实面板交互：`xfce4-panel -r` 后插件列表出现、添加、移除、崩溃隔离
+- 自动验证：全新构建（rm build → meson setup → ninja）零警告；meson test
+  4/4 全绿（lunar-icu 5171 采样 / festival-data 全用例 / icu-backend 可用+
+  降级 / popup-ui 结构）；`meson install` 产物核验通过（libcalendar.so、
+  calendar.desktop 契约 [Xfce Panel]/X-XFCE-API=2.0/X-XFCE-Unique=false、
+  festivals 数据 6 文件、zh_CN.mo 25 条）；安装库 ldd 零 ICU 直链。
+- 人工验收总入口（依次执行）：
+  - [ ] `xfce4-panel -r` 后"添加插件"列表出现 Calendar，添加成功
+  - [ ] 阶段 1–2 回归：时间显示 / 主格式切换 / tooltip 独立格式（秒数跳动）/
+        点击弹窗开关与定位 / 设置重启面板后保留 / 多实例互不影响
+  - [ ] 上述批次 D/E 手测项逐条执行
+  - [ ] `LANG=zh_CN` 全界面中文复查
+  - [ ] 移除插件、崩溃隔离（面板不随插件退出）
+- 提交记录（阶段 3 全批次）：eb07dd7、5ea7efd、f9a7d0c、6e1c37d（A）、
+  6cd5535、77087fc、55032cb、4362ac0（B）、a62ccaa、d044d07（C）、
+  25635df、99db332（D）、bbe9136、5fadf6f（E）、本提交（F）。
 
 ## 验证环境备忘
 
