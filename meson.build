@@ -31,6 +31,23 @@ configure_file(
     configuration: conf,
 )
 
+# 开发期依赖：GLib（工具/测试可直接链接）与 ICU（农历年表生成器、一致性测试；
+# 插件本体不用 ICU——批次 C 才引入仅头文件的 partial_dependency）
+glib_dep = dependency('glib-2.0')
+icu_dep = dependency('icu-i18n')
+
+inc = include_directories('.')
+
+# 农历压缩年表离线生成器（design.md §3.10）：一次性开发期工具，不入安装。
+# 用法：./build/tools/gen-lunar-table > features/traditional/lunar-table.h
+executable(
+    'gen-lunar-table',
+    'tools/gen-lunar-table.c',
+    include_directories: inc,
+    dependencies: [glib_dep, icu_dep],
+    install: false,
+)
+
 # 插件描述文件（msgfmt --desktop 由 po 合并本地化）
 i18n.merge_file(
     input: 'data/calendar.desktop.in',
@@ -50,6 +67,7 @@ plugin_sources = files(
     'core/format.c',
     'core/clock.c',
     'features/features.c',
+    'features/traditional/chinese-lunar.c',
 )
 
 shared_module(
@@ -63,6 +81,17 @@ shared_module(
     install: true,
     install_dir: plugin_libdir,
 )
+
+# 农历一致性测试（design.md §3.18）：内置农历 vs ICU 权威，仅 meson test，
+# 不安装、不进插件 .so。插件本体在批次 C 才引入 ICU 头文件依赖（运行时 dlopen）。
+test_lunar_icu = executable(
+    'test-lunar-icu',
+    ['tests/test-lunar-icu.c', 'features/traditional/chinese-lunar.c'],
+    include_directories: inc,
+    dependencies: [glib_dep, icu_dep],
+    install: false,
+)
+test('lunar-icu-consistency', test_lunar_icu)
 
 # 翻译定义见 po/meson.build
 subdir('po')
