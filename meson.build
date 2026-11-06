@@ -58,6 +58,20 @@ i18n.merge_file(
     install_dir: plugin_datadir,
 )
 
+# 节日数据文件（design.md §3.15）：系统级 festivals 目录；模板文件仅作
+# 加载器首次运行复制到用户目录的源，加载器只读 *.conf，.template 永不解析
+install_data(
+    files(
+        'data/festivals/chinese-traditional-festival.conf',
+        'data/festivals/chinese-modern-observance.conf',
+        'data/festivals/chinese-statutory-holidays-2026.conf',
+        'data/festivals/chinese-statutory-holidays-2027.conf',
+        'data/festivals/custom.conf.template',
+        'data/festivals/new-special-days.conf.template',
+    ),
+    install_dir: join_paths(prefix, get_option('datadir'), 'xfce4-calendar-plugin', 'festivals'),
+)
+
 plugin_sources = files(
     'panel-plugin/plugin.c',
     'panel-plugin/panel-button.c',
