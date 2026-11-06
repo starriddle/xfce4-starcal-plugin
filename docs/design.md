@@ -244,17 +244,17 @@ typedef struct
 ;    文件名推荐 = 类型 id（chinese-traditional-festival.conf），加载以 [general].id 为准、不依赖文件名
 [general]
 id = chinese-traditional-festival ; 类型 id：约定 <region>-<type> 形式，不含 "/"（用户创建的类型同样适用）
-name = 中国传统节日
+name = Chinese Traditional Festivals
 name[zh_CN] = 中国传统节日        ; 本地化键：g_key_file_get_locale_string 原生支持
 
-[item/chunjie]                   ; item/<节日id>：单文件内唯一（GKeyFile 同名组合并的硬约束）
-name = 春节
+[item/chunjie-1]                 ; item/<节日id>：单文件内唯一（GKeyFile 同名组合并的硬约束）；
+name = 春节                      ;   命名约定：命名日 = <base>-N（N=序号，见下方"条目命名约定"）
 name[zh_CN] = 春节
 type = lunar                     ; 历法 id：gregorian / lunar / 运行时注册的 icu:* 等
 month = 1
 day = 1                          ; 有 day → 按日期匹配
 
-[item/chuxi]
+[item/chuxi-1]
 name = 除夕
 type = lunar
 month = 1
@@ -264,7 +264,8 @@ count = -1                       ; 相对基准日的天数偏移（缺省 0=当
 ; ── 文件二：年度安排（年度文件命名 = <类型id>-<年份>.conf，同类型多文件自动合并；year 为条目缺省继承）
 [general]
 id = chinese-statutory-holidays             ; 类型 id 不带年份（避免类型列表逐年膨胀）；年份体现在文件名与条目 year
-name = 中国法定假日
+name = Chinese Statutory Holidays
+name[zh_CN] = 中国法定假日
 year = 2026
 
 [item/2026-05-rest]
@@ -323,7 +324,8 @@ enable = false
 **隐藏与覆盖机制（用户确认的模型）**：
 - **隐藏是唯一原语**：`[<类型id>/<节日id>]`（精确到类型）或 `[<节日id>]`（所有启用类型中的同名节日）节即把匹配条目从数据集剔除（副行与 special-days 模块都不再显示）；`enable` 键**必填**（`false`=隐藏 / `true`=恢复显示），缺省视为无效节并警告——强制显式、防误用。
 - **年份粒度（用户要求：单年与所有年份都要支持）**：隐藏节支持可选 `year` 键——不带 year = 隐藏该复合键下**所有年份**的匹配条目；带 year = 仅隐藏条目生效年份匹配的条目。配套约定：**年度条目跨年使用相同 id**（跨文件同复合键共存已定稿），年度文件编写只改 general.year 与日期。
-- **尾部通配（用户要求：跨年隐藏 id 集不一致的条目组，如各年调休日 labor-work-1/2）**：隐藏节值允许**末尾 `*`**（前缀匹配）——`[chinese-statutory-holidays/labor-work-*]` 隐藏该类型下所有前缀命中条目（所有年份），`[labor-work-*]` 跨类型隐藏；个人节日统一 `my-*` 前缀可一条全隐。精确 id 写法不受影响；通配仅支持末尾（避免中间通配的意外命中）。
+- **尾部通配（用户要求：跨年隐藏 id 集不一致的条目组，如各年调休日 labor-work-1/2）**：隐藏节值允许**末尾 `*`**（前缀匹配）——`[chinese-statutory-holidays/labor-*]` 隐藏该类型下劳动节全部条目（正日+休息+调休，所有年份），`[labor-*]` 跨类型隐藏；个人节日统一 `my-*` 前缀可一条全隐。精确 id 写法不受影响；通配仅支持末尾。
+- **条目命名约定（用户确认）**：命名日（节日正日，一个假期可有多个——如春节的除夕与春节）= `<base>-1/-2/…`（如 spring-1=除夕、spring-2=春节）；休息段 = `<base>-rest-N`；调休上班日 = `<base>-work-N`；通配 = `<base>-*`（**带分隔符 `-`**：防 base 名互含——`lab-*` 不会误匹配 `labor-1`）。
 - **作用域**：系统内置类型与**启用的用户自建类型**均可被隐藏；`custom.conf` 条目免疫（防"隐藏春节+custom 替代条目同名"的死锁）。
 - **覆盖 = 隐藏 + 重新添加**：想修改系统节日 → 隐藏它 + 在 custom.conf 正常写一条替代（custom 固定最高优先）。不设独立的"覆盖"机制。
 - **用户自建节日类型与内置类型同等地位**：用户数据文件的 `[general]` 即定义新类型，自动出现在设置的类型列表中参与启用/停用/排序（custom.conf 除外——它不进列表、固定最高优先）。
@@ -336,7 +338,7 @@ enable = false
 - **现代节日**（示例 id：chinese-modern-observance）：元旦(1/1)、妇女节(3/8)、植树节(3/12)、劳动节(5/1)、青年节(5/4)、儿童节(6/1)、建党节(7/1)、建军节(8/1)、教师节(9/10)、国庆节(10/1)。
 - **西方节日**（示例 id：western-observance）：情人节(2/14)、愚人节(4/1)、万圣夜(10/31)、平安夜(12/24)、圣诞节(12/25)。
 - **法定假日**（示例 id：chinese-statutory-holidays）：年度安排数据文件（2026 年起逐年增补）：
-  - **条目按"正日/休息段/调休日"拆分**（用户要求，节日可能落在休息段中间）：正日 = `<base>` 条目（name=节日名，如 qingming→清明节）；休息段 = `<base>-rest-N` 条目（name=Rest/休息，连续天用 end 键）；调休上班日 = `<base>-work-N` 条目（name=Work/上班）。通配 `<base>*` 一次隐藏该假期全部条目；跨年同 id（符合年度条目约定）。
+  - **条目按"正日/休息段/调休日"拆分**（用户要求，节日可能落在休息段中间）：正日 = `<base>-N` 条目（name=节日名；**一个假期可有多个正日**——2026 春节假期含两个命名日：spring-1=除夕(2/16)、spring-2=春节(2/17)，休息段 spring-rest-1=2/15、spring-rest-2=2/18–23）；休息段 = `<base>-rest-N` 条目（name=Rest/休息，连续天用 end 键）；调休上班日 = `<base>-work-N` 条目（name=Work/上班）。通配 `<base>-*` 一次隐藏该假期全部条目；跨年同 id（符合年度条目约定）。
   - 副行文本：正日显示**节日名**（如 5/1 显示"劳动节"）、休息段显示"休息"、调休日显示"上班"——由数据直接表达，**无需"正日让位"的源内特判逻辑**（已从早期设计移除）。
   - 未录入安排的年份 → 该源静默返回 NULL，不视为错误。
   - 渲染细节：`rest=false` 的调休日若落在周末，网格不做红色周末处理（避免红字"班"）。
