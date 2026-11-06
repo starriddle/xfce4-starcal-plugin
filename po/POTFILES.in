@@ -5,3 +5,4 @@
 panel-plugin/settings-dialog.c
 core/format.c
 features/traditional/chinese-lunar.c
+features/traditional/traditional.c

@@ -84,6 +84,7 @@ plugin_sources = files(
     'features/features.c',
     'features/traditional/chinese-lunar.c',
     'features/traditional/festival-data.c',
+    'features/traditional/traditional.c',
 )
 
 shared_module(
