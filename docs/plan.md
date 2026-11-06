@@ -69,7 +69,7 @@ docs/
 - [ ] 3.2 农历年表生成器 `tools/gen-lunar-table.c`（离线 ICU chinese 历法生成 1900–2100 压缩表）+ 生成物 `lunar-table.h` 入仓
 - [ ] 3.3 `features/traditional/chinese-lunar.c` 农历后端（换算/日名/详情/干支生肖）
 - [ ] 3.4 `features/traditional/icu-backend.c`（首批 chinese/佛历；**运行时 g_module 动态加载 libicui18n + 可用性探测**，不可用则下拉隐藏 ICU 项、已存选择回写 none；islamic/hebrew/persian 后续加注册行）
-- [ ] 3.5 **节日数据外置**（design.md §3.15）：KeyFile 格式数据文件（首批：chinese-traditional-festival / chinese-modern-observance / chinese-holiday-2026，2026 数据从官方通知核对录入）+ `features/traditional/festival-data.c` 加载器（XDG 两级目录、隐藏条目解析、custom.conf 特殊源、用户自建类型注册、**首次运行生成 custom.conf.template / new-special-days.conf.template 模板（加载器只读 *.conf）**、空类型不入列表、GFileMonitor 热重载、容错跳过）
+- [ ] 3.5 **节日数据外置**（design.md §3.15）：KeyFile 格式数据文件（首批：chinese-traditional-festival / chinese-modern-observance / chinese-holiday-2026 / chinese-holiday-2027——**2026/2027 数据已由用户提供并落盘 `data/festivals/`**）+ `features/traditional/festival-data.c` 加载器（XDG 两级目录、隐藏条目解析、custom.conf 特殊源、用户自建类型注册、**首次运行生成 custom.conf.template / new-special-days.conf.template 模板（加载器只读 *.conf）**、空类型不入列表、GFileMonitor 热重载、容错跳过）
 - [ ] 3.6 `features/traditional/traditional.c` feature 实现（**分类化日文本源链 + 优先级解析器**：按 day-text-priority 排序逐源询问；贡献 traditional-detail/special-days 两个弹窗模块；设置区块）
 - [ ] 3.7 `panel-plugin/calendar-grid.{c,h}` 自绘网格（表头/42 格/导航/**年月选择器（双下拉+确定取消）**/选中/高亮/tooltip，design.md §3.14）
 - [ ] 3.8 **弹窗两栏模块框架**（design.md §3.19）：CalPopupModule 表、核心模块（month-grid/gregorian-detail）、布局解析与 GtkPaned 装箱、paned-position 持久化、模块 update 广播
