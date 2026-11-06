@@ -25,6 +25,7 @@ i18n = import('i18n')
 conf = configuration_data()
 conf.set_quoted('GETTEXT_PACKAGE', meson.project_name())
 conf.set_quoted('LOCALEDIR', join_paths(prefix, get_option('localedir')))
+conf.set_quoted('FESTIVAL_DATADIR', join_paths(prefix, get_option('datadir'), 'xfce4-calendar-plugin', 'festivals'))
 configure_file(
     input: 'config.h.in',
     output: 'config.h',
@@ -82,6 +83,7 @@ plugin_sources = files(
     'core/clock.c',
     'features/features.c',
     'features/traditional/chinese-lunar.c',
+    'features/traditional/festival-data.c',
 )
 
 shared_module(
@@ -106,6 +108,20 @@ test_lunar_icu = executable(
     install: false,
 )
 test('lunar-icu-consistency', test_lunar_icu)
+
+# 节日数据加载器无头单测（design.md §3.15）：夹具两级目录 + 真实安装数据冒烟
+test_festival_data = executable(
+    'test-festival-data',
+    [
+        'tests/test-festival-data.c',
+        'features/traditional/festival-data.c',
+        'features/traditional/chinese-lunar.c',
+    ],
+    include_directories: inc,
+    dependencies: [glib_dep, icu_dep, dependency('gio-2.0')],
+    install: false,
+)
+test('festival-data', test_festival_data)
 
 # 翻译定义见 po/meson.build
 subdir('po')

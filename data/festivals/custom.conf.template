@@ -1,69 +1,69 @@
-; ═══════════════════════════════════════════════════════════════
-; custom.conf.template — 个人节日与隐藏条目（custom 源专用模板）
-; ═══════════════════════════════════════════════════════════════
-;
-; 本文件是 custom 源的专用数据文件，特点：
-;   * 本文件中的条目默认最高优先级（高于设置中启用的所有节日类型）
-;   * 不参与设置中的类型列表（无需启用/停用/排序）
-;   * 本文件的条目永不被"隐藏条目"影响
-;
-; 生效方法：复制本文件为同目录下的 custom.conf（或去掉 .template 后缀），
-;           保存后立即生效（无需重启面板）
-; 格式详见 docs/design.md §3.15；以 '#' 或 ';' 开头的行是注释
-;
-; ── 一、添加个人节日（每个节日一个 [item/唯一id] 节）──────────────
-;
-; 公历固定日期（每年重复）：
-;[item/my-birthday]
-;name = My Birthday
-;name[zh_CN] = 我的生日
-;type = gregorian
-;month = 7
-;day = 15
-;
-; 农历固定日期（每年重复，农历换算由插件内置农历完成）：
-;[item/my-lunar-day]
-;name = 农历纪念日
-;name[zh_CN] = 农历纪念日
-;type = lunar
-;month = 5
-;day = 5
-;
-; 一次性日期（写 year，只在该年出现）：
-;[item/one-time-2027]
-;name = 纪念日
-;name[zh_CN] = 纪念日
-;type = gregorian
-;year = 2027
-;month = 3
-;day = 8
-;
-; ── 二、隐藏系统节日 ──────────────────────────────────────────
-;
-; 隐藏指定类型中的指定节日（节名 = 类型id/节日id）：
-;[chinese-traditional-festival/chunjie-1]
-;enable = false
-;
-; 隐藏所有启用类型中的同名节日（不含 "/"，跨类型）：
-;[christmas]
-;enable = false
-;
-; 年度条目：不带 year = 隐藏所有年份；带 year = 只隐藏该年：
-;[chinese-statutory-holidays/labor-rest-1]
-;enable = false
-;year = 2026
-;
-; 尾部通配（前缀匹配）：一条隐藏一组条目（如某假期全部 休/班/正日）：
-;[chinese-statutory-holidays/labor-*]
-;enable = false
-;
-; ── 三、修改系统节日的显示 ────────────────────────────────────
-; 隐藏原条目 + 在本文件写一条替代即可（本文件优先级最高）：
-;[chinese-modern-observance/labor-1]
-;enable = false
-;[item/labor-custom]
-;name = Labor Day
-;name[zh_CN] = 劳动节（我的备注）
-;type = gregorian
-;month = 5
-;day = 1
+# ═══════════════════════════════════════════════════════════════
+# custom.conf.template — 个人节日与隐藏条目（custom 源专用模板）
+# ═══════════════════════════════════════════════════════════════
+#
+# 本文件是 custom 源的专用数据文件，特点：
+#   * 本文件中的条目默认最高优先级（高于设置中启用的所有节日类型）
+#   * 不参与设置中的类型列表（无需启用/停用/排序）
+#   * 本文件的条目永不被"隐藏条目"影响
+#
+# 生效方法：复制本文件为同目录下的 custom.conf（或去掉 .template 后缀），
+#           保存后立即生效（无需重启面板）
+# 格式详见 docs/design.md §3.15；注释行以 '#' 开头（须独占一行，GLib 2.84+ 不再支持 ';' 与行尾注释）
+#
+# ── 一、添加个人节日（每个节日一个 [item/唯一id] 节）──────────────
+#
+# 公历固定日期（每年重复）：
+#[item/my-birthday]
+#name = My Birthday
+#name[zh_CN] = 我的生日
+#type = gregorian
+#month = 7
+#day = 15
+#
+# 农历固定日期（每年重复，农历换算由插件内置农历完成）：
+#[item/my-lunar-day]
+#name = 农历纪念日
+#name[zh_CN] = 农历纪念日
+#type = lunar
+#month = 5
+#day = 5
+#
+# 一次性日期（写 year，只在该年出现）：
+#[item/one-time-2027]
+#name = 纪念日
+#name[zh_CN] = 纪念日
+#type = gregorian
+#year = 2027
+#month = 3
+#day = 8
+#
+# ── 二、隐藏系统节日 ──────────────────────────────────────────
+#
+# 隐藏指定类型中的指定节日（节名 = 类型id/节日id）：
+#[chinese-traditional-festival/chunjie-1]
+#enable = false
+#
+# 隐藏所有启用类型中的同名节日（不含 "/"，跨类型）：
+#[christmas]
+#enable = false
+#
+# 年度条目：不带 year = 隐藏所有年份；带 year = 只隐藏该年：
+#[chinese-statutory-holidays/labor-rest-1]
+#enable = false
+#year = 2026
+#
+# 尾部通配（前缀匹配）：一条隐藏一组条目（如某假期全部 休/班/正日）：
+#[chinese-statutory-holidays/labor-*]
+#enable = false
+#
+# ── 三、修改系统节日的显示 ────────────────────────────────────
+# 隐藏原条目 + 在本文件写一条替代即可（本文件优先级最高）：
+#[chinese-modern-observance/labor-1]
+#enable = false
+#[item/labor-custom]
+#name = Labor Day
+#name[zh_CN] = 劳动节（我的备注）
+#type = gregorian
+#month = 5
+#day = 1

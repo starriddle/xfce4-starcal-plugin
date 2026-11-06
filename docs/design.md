@@ -313,7 +313,7 @@ enable = false
 - **id 规则**：类型 id、节日 id 均不含 "/"；节日 id 单文件内唯一（GKeyFile 同名组合并覆盖的格式硬约束——冲突仅存在于这一层）。跨文件同类型 id 自动合并为一个类别；同 `<类型id>/<节日id>` 复合键的条目共存不冲突（各按日期生效）——id 不是内存数据集的主键，仅作为隐藏匹配的标签；隐藏键同名 = "全部命中"（设计语义）。**年度条目编写约定（随年份粒度机制更新）**：同一条目跨年使用相同 id（配合隐藏节 year 键实现单年/全部年份两种粒度，见"隐藏与覆盖机制"）；id 含年份的写法亦合法（等于唯一 id 的普通条目），但不推荐。
 - **custom.conf**：仅用户目录下识别该固定文件名；其条目默认最高优先级、无 enabled 键、**免疫隐藏条目**，special-days 模块中标注"自定义"。
 
-**目录与加载（XDG 两级，扩展名统一 `.conf`，支持 `#`/`;` 注释）**：
+**目录与加载（XDG 两级，扩展名统一 `.conf`；注释：仅 `#` 且须独占一行——GLib 2.84+ 已移除 `;` 注释与行尾注释支持，键值行尾文字会被并入值，数据文件编写时严禁）**：
 - 系统级：`$datadir/xfce4-calendar-plugin/festivals/`（随插件安装的首批数据：`chinese-traditional-festival.conf`、`chinese-modern-observance.conf`、`chinese-statutory-holidays-2026.conf` 等）
 - 用户级：`~/.local/share/xfce4-calendar-plugin/festivals/`（**首次运行创建模板文件**：`custom.conf.template`——隐藏写法与自定义条目示例；`new-special-days.conf.template`——新建节日类型的完整范例；用户复制为 `.conf` 或去掉 `.template` 后缀即生效；插件升级不覆盖已有用户文件）
 - **加载器仅读 `*.conf`**，`.template` 模板文件完全不被解析（用户确认，彻底避免误读）

@@ -1,85 +1,85 @@
-; ═══════════════════════════════════════════════════════════════
-; new-special-days.conf.template — 创建新节日类型的完整范例模板
-; ═══════════════════════════════════════════════════════════════
-;
-; 创建新节日类型的步骤：
-;   1. 复制本文件为新文件，文件名建议 = 类型 id（如 my-country-special-days.conf）
-;   2. 修改下方 [general] 的 id 与名称。id 是类型标识（约定 <地区>-<类型> 形式，
-;      不得包含 "/"）：同一 id 的多个文件会合并为同一类型（如法定假日逐年
-;      一个文件时共用同一 id）；不同类型请使用不同 id
-;   3. 取消注释需要的节日条目并按需修改，或自行添加新条目
-;   4. 保存后立即生效；新类型会出现在设置的"副行优先级"列表中，
-;      与内置类型一样启用/停用/排序
-;
-; 条目日期支持三种形态：公历固定 / 农历固定 / 星期模式，外加相对偏移、
-; 区间、一次性日期与农历闰月；格式详见 docs/design.md §3.15
-; 以 '#' 或 ';' 开头的行是注释
-;
-; ── 类型定义（[general] 即一个新节日类型）──────────────────────
-;[general]
-;id = my-region-special-days
-;name = My Special Days
-;name[zh_CN] = 我的特殊日子
-;
-; ── 公历固定条目（每年重复）──────────────────────────────────
-;[item/new-year-day-1]
-;name = New Year's Day
-;name[zh_CN] = 元旦
-;type = gregorian
-;month = 1
-;day = 1
-;
-; ── 农历固定条目（每年重复，按农历换算）────────────────────────
-;[item/lunar-5-5-1]
-;name = Dragon Boat Festival
-;name[zh_CN] = 端午节
-;type = lunar
-;month = 5
-;day = 5
-;
-; ── 星期模式（某月第 N 个星期几）──────────────────────────────
-;[item/mothers-day-1]
-;name = Mother's Day
-;name[zh_CN] = 母亲节
-;type = gregorian
-;month = 5
-;weekday = 0          ; 0=周日 … 6=周六
-;count = 2            ; 第 2 个；缺省 0 = 每次出现；负数 = 倒数第 N 个（如 -1=最后一个）
-;
-; ── 相对偏移（基准日期 ± N 天，跨年自动正确）──────────────────
-;[item/spring-eve-1]
-;name = Chinese New Year's Eve
-;name[zh_CN] = 除夕
-;type = lunar
-;month = 1
-;day = 1
-;count = -1           ; 正月初一的前一天 = 除夕
-;
-; ── 一次性条目（写 year，只在该年出现）────────────────────────
-;[item/one-off-1]
-;name = Special Day 2027
-;name[zh_CN] = 2027 特别纪念日
-;type = gregorian
-;year = 2027
-;month = 6
-;day = 30
-;
-; ── 连续区间（一条表达多天）──────────────────────────────────
-;[item/long-weekend-1]
-;name = Long Weekend
-;name[zh_CN] = 长周末
-;type = gregorian
-;year = 2027
-;month = 5
-;day = 1
-;end-month = 5
-;end-day = 3
-;
-; ── 农历闰月条目（可选 leap 键，极少用到）──────────────────────
-;[item/leap-month-day-1]
-;name = 闰月纪念日
-;name[zh_CN] = 闰月纪念日
-;type = lunar
-;month = 4
-;leap = true
-;day = 15
+# ═══════════════════════════════════════════════════════════════
+# new-special-days.conf.template — 创建新节日类型的完整范例模板
+# ═══════════════════════════════════════════════════════════════
+#
+# 创建新节日类型的步骤：
+#   1. 复制本文件为新文件，文件名建议 = 类型 id（如 my-country-special-days.conf）
+#   2. 修改下方 [general] 的 id 与名称。id 是类型标识（约定 <地区>-<类型> 形式，
+#      不得包含 "/"）：同一 id 的多个文件会合并为同一类型（如法定假日逐年
+#      一个文件时共用同一 id）；不同类型请使用不同 id
+#   3. 取消注释需要的节日条目并按需修改，或自行添加新条目
+#   4. 保存后立即生效；新类型会出现在设置的"副行优先级"列表中，
+#      与内置类型一样启用/停用/排序
+#
+# 条目日期支持三种形态：公历固定 / 农历固定 / 星期模式，外加相对偏移、
+# 区间、一次性日期与农历闰月；格式详见 docs/design.md §3.15
+# 注释行以 '#' 开头（须独占一行，GLib 2.84+ 不再支持 ';' 与行尾注释）
+#
+# ── 类型定义（[general] 即一个新节日类型）──────────────────────
+#[general]
+#id = my-region-special-days
+#name = My Special Days
+#name[zh_CN] = 我的特殊日子
+#
+# ── 公历固定条目（每年重复）──────────────────────────────────
+#[item/new-year-day-1]
+#name = New Year's Day
+#name[zh_CN] = 元旦
+#type = gregorian
+#month = 1
+#day = 1
+#
+# ── 农历固定条目（每年重复，按农历换算）────────────────────────
+#[item/lunar-5-5-1]
+#name = Dragon Boat Festival
+#name[zh_CN] = 端午节
+#type = lunar
+#month = 5
+#day = 5
+#
+# ── 星期模式（某月第 N 个星期几）──────────────────────────────
+#[item/mothers-day-1]
+#name = Mother's Day
+#name[zh_CN] = 母亲节
+#type = gregorian
+#month = 5
+#weekday = 0          ; 0=周日 … 6=周六
+#count = 2            ; 第 2 个；缺省 0 = 每次出现；负数 = 倒数第 N 个（如 -1=最后一个）
+#
+# ── 相对偏移（基准日期 ± N 天，跨年自动正确）──────────────────
+#[item/spring-eve-1]
+#name = Chinese New Year's Eve
+#name[zh_CN] = 除夕
+#type = lunar
+#month = 1
+#day = 1
+#count = -1           ; 正月初一的前一天 = 除夕
+#
+# ── 一次性条目（写 year，只在该年出现）────────────────────────
+#[item/one-off-1]
+#name = Special Day 2027
+#name[zh_CN] = 2027 特别纪念日
+#type = gregorian
+#year = 2027
+#month = 6
+#day = 30
+#
+# ── 连续区间（一条表达多天）──────────────────────────────────
+#[item/long-weekend-1]
+#name = Long Weekend
+#name[zh_CN] = 长周末
+#type = gregorian
+#year = 2027
+#month = 5
+#day = 1
+#end-month = 5
+#end-day = 3
+#
+# ── 农历闰月条目（可选 leap 键，极少用到）──────────────────────
+#[item/leap-month-day-1]
+#name = 闰月纪念日
+#name[zh_CN] = 闰月纪念日
+#type = lunar
+#month = 4
+#leap = true
+#day = 15

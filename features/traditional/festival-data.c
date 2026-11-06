@@ -1,0 +1,1554 @@
+/*
+ * features/traditional/festival-data.c - 节日数据动态加载器实现（design.md §3.15）
+ *
+ * 加载管线：收集 *.conf 文件（系统级 → 用户级）→ 同 id 类型用户文件覆盖
+ * 系统文件（整类型替换，含该文件的隐藏节）→ enabled=false 条目剔除 →
+ * 隐藏节过滤（custom 条目免疫；规则按装载顺序评估，最后命中者生效）→
+ * 空类型（无生效条目）不入类别列表。
+ *
+ * 容错（design.md §3.17）：格式错误文件警告+跳过；非法条目警告+剔除；
+ * 引用未注册历法的条目静默跳过；任何数据问题都不影响插件运行。
+ */
+
+#include "festival-data.h"
+#include "chinese-lunar.h"
+#include <glib/gi18n.h>
+#include <string.h>
+#include "config.h"
+
+/* ── 内部数据结构 ─────────────────────────────────────────────── */
+
+/* CalFestivalItem 释放（深拷贝后的 data 所有权） */
+static void
+free_festival_item (CalFestivalItem *item)
+{
+    if (item == NULL)
+        return;
+    g_free (item->item_id);
+    g_free (item->type_id);
+    g_free (item->name);
+    g_free (item->icu_calendar);
+    g_slice_free (CalFestivalItem, item);
+}
+
+static void
+free_festival_item_gfunc (gpointer p, gpointer user_data)
+{
+    (void) user_data;
+    free_festival_item (p);
+}
+
+/* 深拷贝（assemble 后 data 自有条目；FileContent 继续持有原件） */
+static CalFestivalItem *
+festival_item_copy (const CalFestivalItem *src)
+{
+    CalFestivalItem *dst = g_slice_new0 (CalFestivalItem);
+
+    dst->item_id = g_strdup (src->item_id);
+    dst->type_id = g_strdup (src->type_id);
+    dst->name = g_strdup (src->name);
+    dst->calendar = src->calendar;
+    dst->icu_calendar = g_strdup (src->icu_calendar);
+    dst->year = src->year;
+    dst->month = src->month;
+    dst->day = src->day;
+    dst->has_range = src->has_range;
+    dst->end_month = src->end_month;
+    dst->end_day = src->end_day;
+    dst->has_weekday = src->has_weekday;
+    dst->weekday = src->weekday;
+    dst->count = src->count;
+    dst->leap = src->leap;
+    dst->rest = src->rest;
+    dst->is_custom = src->is_custom;
+    return dst;
+}
+
+/* 隐藏规则（[<类型id>/<节日id>] 或 [<节日id>]，enable 必填） */
+typedef struct
+{
+    gchar  *type_part;    /* 含 "/" 时为类型部分；NULL = 跨类型裸键 */
+    gchar  *id_part;      /* 节日 id 部分；尾部通配时不含 '*' */
+    gboolean wildcard;    /* 尾部通配（前缀匹配） */
+    GArray *years;        /* 可选年份列表（gint）；空 = 全部年份 */
+    gboolean enable;      /* false = 隐藏；true = 恢复显示 */
+} HideRule;
+
+/* 单文件解析结果 */
+typedef struct
+{
+    gchar *path;
+    gboolean is_user;               /* 用户级文件（系统级 = FALSE） */
+    gboolean is_custom;             /* custom.conf（仅用户目录） */
+    gboolean has_general;
+    gchar *type_id;
+    gchar *display_name;
+    gint   general_year;            /* [general].year 继承默认 */
+    GPtrArray *items;               /* CalFestivalItem*（未过滤，enabled 已解析） */
+    GPtrArray *hides;               /* HideRule* */
+    gboolean invalid;               /* 文件级错误（警告后整体跳过） */
+} FileContent;
+
+static void free_hide_rule (HideRule *rule);
+static void free_file_content (FileContent *fc);
+
+static void
+free_hide_rule_gfunc (gpointer p, gpointer user_data)
+{
+    (void) user_data;
+    free_hide_rule (p);
+}
+
+static void
+free_file_content_gfunc (gpointer p, gpointer user_data)
+{
+    (void) user_data;
+    free_file_content (p);
+}
+
+struct _CalFestivalData
+{
+    GObject parent_instance;
+
+    gchar *system_dir;
+    gchar *user_dir;
+
+    GPtrArray *categories;          /* CalFestivalCategory*（不含 custom） */
+    GPtrArray *items;               /* 生效条目（custom 恒在最前，其余按类别序） */
+    GPtrArray *available;           /* 可用历法 id（不复制，外部管理） */
+    gboolean has_custom;            /* custom 源是否有生效条目 */
+
+    GFileMonitor *sys_mon;
+    GFileMonitor *user_mon;
+    guint         reload_id;        /* 变更防抖定时器 */
+};
+
+static void cal_festival_data_dispose (GObject *object);
+static void cal_festival_data_finalize (GObject *object);
+
+G_DEFINE_FINAL_TYPE (CalFestivalData, cal_festival_data, G_TYPE_OBJECT)
+
+enum
+{
+    SIGNAL_RELOADED,
+    N_SIGNALS
+};
+
+static guint signals[N_SIGNALS];
+
+static void
+cal_festival_data_class_init (CalFestivalDataClass *klass)
+{
+    GObjectClass *object_class = G_OBJECT_CLASS (klass);
+
+    object_class->dispose = cal_festival_data_dispose;
+    object_class->finalize = cal_festival_data_finalize;
+
+    signals[SIGNAL_RELOADED] =
+        g_signal_new (CAL_FESTIVAL_DATA_SIGNAL_RELOADED,
+                      G_TYPE_FROM_CLASS (klass),
+                      G_SIGNAL_RUN_LAST,
+                      0, NULL, NULL, NULL,
+                      G_TYPE_NONE, 0);
+}
+
+static void
+cal_festival_data_init (CalFestivalData *data)
+{
+    data->categories = g_ptr_array_new ();
+    data->items = g_ptr_array_new_with_free_func ((GDestroyNotify) free_festival_item);
+    data->available = g_ptr_array_new ();
+    g_ptr_array_add (data->available, (gpointer) "gregorian");
+    g_ptr_array_add (data->available, (gpointer) "lunar");
+}
+
+static void
+cal_festival_data_dispose (GObject *object)
+{
+    CalFestivalData *data = CAL_FESTIVAL_DATA (object);
+
+    if (data->reload_id != 0)
+    {
+        g_source_remove (data->reload_id);
+        data->reload_id = 0;
+    }
+    g_clear_object (&data->sys_mon);
+    g_clear_object (&data->user_mon);
+
+    G_OBJECT_CLASS (cal_festival_data_parent_class)->dispose (object);
+}
+
+static void
+cal_festival_data_finalize (GObject *object)
+{
+    CalFestivalData *data = CAL_FESTIVAL_DATA (object);
+
+    g_ptr_array_unref (data->categories);
+    g_ptr_array_unref (data->items);
+    g_ptr_array_unref (data->available);
+    g_free (data->system_dir);
+    g_free (data->user_dir);
+
+    G_OBJECT_CLASS (cal_festival_data_parent_class)->finalize (object);
+}
+
+/* ── 文件解析 ─────────────────────────────────────────────────── */
+
+static void
+free_hide_rule (HideRule *rule)
+{
+    g_free (rule->type_part);
+    g_free (rule->id_part);
+    if (rule->years != NULL)
+        g_array_unref (rule->years);
+    g_slice_free (HideRule, rule);
+}
+
+static void
+free_file_content (FileContent *fc)
+{
+    g_free (fc->path);
+    g_free (fc->type_id);
+    g_free (fc->display_name);
+    if (fc->items != NULL)
+    {
+        g_ptr_array_foreach (fc->items, free_festival_item_gfunc, NULL);
+        g_ptr_array_unref (fc->items);
+    }
+    if (fc->hides != NULL)
+    {
+        g_ptr_array_foreach (fc->hides, free_hide_rule_gfunc, NULL);
+        g_ptr_array_unref (fc->hides);
+    }
+    g_slice_free (FileContent, fc);
+}
+
+/* 名称解析：g_key_file_get_locale_string 原生支持 name[zh_CN] 并回退裸键 */
+static gchar *
+parse_locale_name (GKeyFile    *kf,
+                   const gchar *group,
+                   gboolean    *found)
+{
+    GError *error = NULL;
+    gchar  *name;
+
+    name = g_key_file_get_locale_string (kf, group, "name", NULL, &error);
+    if (error != NULL)
+    {
+        g_error_free (error);
+        *found = FALSE;
+        return NULL;
+    }
+    *found = TRUE;
+    return name;
+}
+
+/* 年份列表：逗号分隔；任一记号非法 → 整节无效 */
+static GArray *
+parse_year_list (const gchar *value)
+{
+    GArray *years = g_array_new (FALSE, FALSE, sizeof (gint));
+    gchar **tokens = g_strsplit (value, ",", -1);
+    gboolean ok = TRUE;
+    gsize i;
+
+    for (i = 0; tokens[i] != NULL; i++)
+    {
+        gchar *end = NULL;
+        gint64 v = g_ascii_strtoll (tokens[i], &end, 10);
+
+        if (end == tokens[i] || *end != '\0' || v <= 0 || v > 9999)
+        {
+            ok = FALSE;
+            break;
+        }
+        g_array_append_val (years, v);
+    }
+    g_strfreev (tokens);
+    if (!ok || years->len == 0)
+    {
+        g_array_unref (years);
+        return NULL;
+    }
+    return years;
+}
+
+/* 隐藏节：节名 = [类型id/]节日id，尾部 '*' = 前缀通配；enable 必填 */
+static HideRule *
+parse_hide_section (GKeyFile    *kf,
+                    const gchar *group,
+                    const gchar *path)
+{
+    HideRule *rule;
+    GError *error = NULL;
+    const gchar *rest;
+    const gchar *star;
+    gchar *enable_str;
+    gboolean enable;
+    gchar *year_str = NULL;
+
+    enable_str = g_key_file_get_value (kf, group, "enable", NULL);
+    if (enable_str == NULL)
+    {
+        g_warning ("节日数据 %s: 隐藏节 [%s] 缺少必填 enable 键，该节被忽略",
+                   path, group);
+        return NULL;
+    }
+    enable = g_key_file_get_boolean (kf, group, "enable", &error);
+    if (error != NULL)
+    {
+        g_warning ("节日数据 %s: 隐藏节 [%s] 的 enable 键非法，该节被忽略",
+                   path, group);
+        g_error_free (error);
+        g_free (enable_str);
+        return NULL;
+    }
+    g_free (enable_str);
+
+    /* 年份列表（可选） */
+    year_str = g_key_file_get_value (kf, group, "year", NULL);
+    if (year_str != NULL)
+    {
+        /* 有 year 键必须能解析出列表（强制显式、防误用） */
+        GArray *years = parse_year_list (year_str);
+
+        g_free (year_str);
+        if (years == NULL)
+        {
+            g_warning ("节日数据 %s: 隐藏节 [%s] 的 year 键非法，该节被忽略",
+                       path, group);
+            return NULL;
+        }
+        rule = g_slice_new0 (HideRule);
+        rule->years = years;
+    }
+    else
+    {
+        rule = g_slice_new0 (HideRule);
+    }
+    rule->enable = enable;
+
+    star = strrchr (group, '*');
+    if (star != NULL && star[1] == '\0')
+    {
+        /* 尾部通配（仅支持末尾一个 '*'）：三种形态——
+         *   <type>/<base>*  → 该类型下前缀命中
+         *   <type>/星       → 该类型全部条目
+         *   <base>*         → 跨类型前缀命中 */
+        const gchar *slash = (star > group) ? strchr (group, '/') : NULL;
+
+        if (star == group)
+        {
+            g_warning ("节日数据 %s: 隐藏节 [%s] 通配符不能单独成键，该节被忽略",
+                       path, group);
+            free_hide_rule (rule);
+            return NULL;
+        }
+        rule->wildcard = TRUE;
+        if (slash != NULL && slash < star)
+        {
+            rule->type_part = g_strndup (group, slash - group);
+            rule->id_part = g_strndup (slash + 1, star - slash - 1);
+        }
+        else
+        {
+            rule->id_part = g_strndup (group, star - group);
+        }
+    }
+    else if (strchr (group, '/') != NULL)
+    {
+        const gchar *slash = strchr (group, '/');
+
+        rule->type_part = g_strndup (group, slash - group);
+        rest = slash + 1;
+        if (*rest == '\0')
+        {
+            g_warning ("节日数据 %s: 隐藏节 [%s] 缺少节日 id，该节被忽略",
+                       path, group);
+            free_hide_rule (rule);
+            return NULL;
+        }
+        rule->id_part = g_strdup (rest);
+    }
+    else
+    {
+        rule->id_part = g_strdup (group);
+    }
+
+    if (rule->wildcard && rule->id_part != NULL && strchr (rule->id_part, '*') != NULL)
+    {
+        g_warning ("节日数据 %s: 隐藏节 [%s] 仅支持尾部通配，该节被忽略",
+                   path, group);
+        free_hide_rule (rule);
+        return NULL;
+    }
+
+    return rule;
+}
+
+/* 条目解析；返回 NULL = 条目无效（已警告，调用方跳过） */
+static CalFestivalItem *
+parse_item (FileContent *fc,
+            GKeyFile    *kf,
+            const gchar *group,     /* "item/<id>" */
+            const gchar *path)
+{
+    CalFestivalItem *item;
+    const gchar *item_id = group + strlen ("item/");
+    GError *error = NULL;
+    gboolean name_found;
+    gchar *type_str;
+    gint month, day = 0, weekday = 0, count = 0;
+    gboolean has_day, has_weekday, has_leap, leap = FALSE;
+    gint rest = -1;
+
+    if (strchr (item_id, '/') != NULL || *item_id == '\0')
+    {
+        g_warning ("节日数据 %s: 条目节 [%s] 的 id 含 \"/\" 或为空，条目被跳过",
+                   path, group);
+        return NULL;
+    }
+
+    item = g_slice_new0 (CalFestivalItem);
+    item->item_id = g_strdup (item_id);
+    item->type_id = fc->is_custom ? g_strdup ("custom") : g_strdup (fc->type_id);
+    item->is_custom = fc->is_custom;
+    item->rest = -1;                /* 缺省：未指定休/班 */
+
+    item->name = parse_locale_name (kf, group, &name_found);
+    if (!name_found || item->name == NULL || *item->name == '\0')
+    {
+        g_warning ("节日数据 %s: 条目 [%s] 缺少 name 键，条目被跳过", path, group);
+        g_free (item->item_id);
+        g_free (item->type_id);
+        g_free (item->name);
+        g_slice_free (CalFestivalItem, item);
+        return NULL;
+    }
+
+    /* enabled（默认 true；custom 条目无 enabled 键——删除即移除） */
+    if (!fc->is_custom)
+    {
+        gboolean enabled = TRUE;
+
+        if (g_key_file_has_key (kf, group, "enabled", NULL))
+        {
+            enabled = g_key_file_get_boolean (kf, group, "enabled", &error);
+            if (error != NULL)
+            {
+                g_warning ("节日数据 %s: 条目 [%s] 的 enabled 键非法，条目被跳过",
+                           path, group);
+                g_error_free (error);
+                goto fail;
+            }
+        }
+        if (!enabled)
+            goto fail;              /* 剔除，不计警告 */
+    }
+
+    type_str = g_key_file_get_string (kf, group, "type", &error);
+    if (error != NULL || type_str == NULL)
+    {
+        g_warning ("节日数据 %s: 条目 [%s] 缺少 type 键，条目被跳过", path, group);
+        g_clear_error (&error);
+        goto fail;
+    }
+    if (g_strcmp0 (type_str, "gregorian") == 0)
+    {
+        item->calendar = CAL_FESTIVAL_CAL_GREGORIAN;
+    }
+    else if (g_strcmp0 (type_str, "lunar") == 0)
+    {
+        item->calendar = CAL_FESTIVAL_CAL_LUNAR;
+    }
+    else if (g_str_has_prefix (type_str, "icu:") && type_str[4] != '\0')
+    {
+        item->calendar = CAL_FESTIVAL_CAL_ICU;
+        item->icu_calendar = g_strdup (type_str + 4);
+    }
+    else
+    {
+        g_warning ("节日数据 %s: 条目 [%s] 引用未知历法 \"%s\"，条目被跳过",
+                   path, group, type_str);
+        g_free (type_str);
+        goto fail;
+    }
+    g_free (type_str);
+
+    month = (gint) g_key_file_get_integer (kf, group, "month", &error);
+    if (error != NULL || month < 1 || month > 12)
+    {
+        g_warning ("节日数据 %s: 条目 [%s] 的 month 键缺失或非法，条目被跳过",
+                   path, group);
+        g_clear_error (&error);
+        goto fail;
+    }
+    item->month = month;
+
+    has_day = g_key_file_has_key (kf, group, "day", NULL);
+    has_weekday = g_key_file_has_key (kf, group, "weekday", NULL);
+
+    if (has_day)
+    {
+        day = (gint) g_key_file_get_integer (kf, group, "day", &error);
+        if (error != NULL || day < 1 || day > 31)
+        {
+            g_warning ("节日数据 %s: 条目 [%s] 的 day 键非法，条目被跳过",
+                       path, group);
+            g_clear_error (&error);
+            goto fail;
+        }
+        item->day = day;
+    }
+    if (has_weekday)
+    {
+        weekday = (gint) g_key_file_get_integer (kf, group, "weekday", &error);
+        if (error != NULL || weekday < 0 || weekday > 6)
+        {
+            g_warning ("节日数据 %s: 条目 [%s] 的 weekday 键非法，条目被跳过",
+                       path, group);
+            g_clear_error (&error);
+            goto fail;
+        }
+        item->weekday = weekday;
+    }
+
+    /* 匹配模式由键组合隐含：day 存在 → 日期模式优先；weekday 存在 → 星期模式 */
+    if (has_day)
+    {
+        /* 日期模式基准日有效性（如 2 月 30 日） */
+        if (!g_date_valid_dmy ((GDateDay) day, (GDateMonth) month, 2000))
+        {
+            g_warning ("节日数据 %s: 条目 [%s] 基准日期 %d 月 %d 日不存在，条目被跳过",
+                       path, group, month, day);
+            goto fail;
+        }
+    }
+    else if (has_weekday)
+    {
+        item->has_weekday = TRUE;
+    }
+    else
+    {
+        g_warning ("节日数据 %s: 条目 [%s] 既无 day 也无 weekday，条目被跳过",
+                   path, group);
+        goto fail;
+    }
+
+    /* 区间结束（可选） */
+    if (g_key_file_has_key (kf, group, "end-month", NULL))
+    {
+        gint em = (gint) g_key_file_get_integer (kf, group, "end-month", &error);
+
+        if (error != NULL || em < 1 || em > 12)
+        {
+            g_warning ("节日数据 %s: 条目 [%s] 的 end-month 非法，条目被跳过",
+                       path, group);
+            g_clear_error (&error);
+            goto fail;
+        }
+        if (!g_key_file_has_key (kf, group, "end-day", NULL))
+        {
+            g_warning ("节日数据 %s: 条目 [%s] 有 end-month 无 end-day，条目被跳过",
+                       path, group);
+            goto fail;
+        }
+        {
+            gint ed = (gint) g_key_file_get_integer (kf, group, "end-day", &error);
+
+            if (error != NULL || ed < 1 || ed > 31)
+            {
+                g_warning ("节日数据 %s: 条目 [%s] 的 end-day 非法，条目被跳过",
+                           path, group);
+                g_clear_error (&error);
+                goto fail;
+            }
+            if (em * 100 + ed < month * 100 + day)
+            {
+                g_warning ("节日数据 %s: 条目 [%s] 区间结束早于开始，条目被跳过",
+                           path, group);
+                goto fail;
+            }
+            item->has_range = TRUE;
+            item->end_month = em;
+            item->end_day = ed;
+        }
+    }
+    else if (g_key_file_has_key (kf, group, "end-day", NULL))
+    {
+        g_warning ("节日数据 %s: 条目 [%s] 有 end-day 无 end-month，条目被跳过",
+                   path, group);
+        goto fail;
+    }
+
+    /* count（单一键，语义由模式决定） */
+    if (g_key_file_has_key (kf, group, "count", NULL))
+    {
+        count = (gint) g_key_file_get_integer (kf, group, "count", &error);
+        if (error != NULL)
+        {
+            g_warning ("节日数据 %s: 条目 [%s] 的 count 键非法，条目被跳过",
+                       path, group);
+            g_clear_error (&error);
+            goto fail;
+        }
+    }
+    item->count = count;
+
+    /* 农历闰月（可选） */
+    has_leap = g_key_file_has_key (kf, group, "leap", NULL);
+    if (has_leap)
+    {
+        leap = g_key_file_get_boolean (kf, group, "leap", &error);
+        if (error != NULL)
+        {
+            g_warning ("节日数据 %s: 条目 [%s] 的 leap 键非法，条目被跳过",
+                       path, group);
+            g_clear_error (&error);
+            goto fail;
+        }
+        if (item->calendar != CAL_FESTIVAL_CAL_LUNAR && leap)
+        {
+            g_warning ("节日数据 %s: 条目 [%s] 仅农历条目可用 leap 键，条目被跳过",
+                       path, group);
+            goto fail;
+        }
+        item->leap = leap;
+    }
+
+    /* rest（true=休 / false=班；两种写法解析等价） */
+    if (g_key_file_has_key (kf, group, "rest", NULL))
+    {
+        rest = g_key_file_get_boolean (kf, group, "rest", &error) ? 1 : 0;
+        if (error != NULL)
+        {
+            g_warning ("节日数据 %s: 条目 [%s] 的 rest 键非法，条目被跳过",
+                       path, group);
+            g_clear_error (&error);
+            goto fail;
+        }
+        item->rest = rest;
+    }
+
+    /* 生效年份：条目 year 优先，缺省继承 [general].year */
+    if (g_key_file_has_key (kf, group, "year", NULL))
+    {
+        gint year = (gint) g_key_file_get_integer (kf, group, "year", &error);
+
+        if (error != NULL || year <= 0)
+        {
+            g_warning ("节日数据 %s: 条目 [%s] 的 year 键非法，条目被跳过",
+                       path, group);
+            g_clear_error (&error);
+            goto fail;
+        }
+        item->year = year;
+    }
+    else
+    {
+        item->year = fc->general_year;
+    }
+
+    return item;
+
+fail:
+    g_free (item->item_id);
+    g_free (item->type_id);
+    g_free (item->name);
+    g_free (item->icu_calendar);
+    g_slice_free (CalFestivalItem, item);
+    return NULL;
+}
+
+/* 单文件解析；返回 FileContent（invalid=TRUE 表示整体跳过） */
+static FileContent *
+parse_file (const gchar *path,
+            gboolean     is_custom,
+            gboolean     is_user)
+{
+    FileContent *fc;
+    GKeyFile *kf;
+    GError *error = NULL;
+    gchar **groups;
+    gsize n_groups, i;
+
+    fc = g_slice_new0 (FileContent);
+    fc->path = g_strdup (path);
+    fc->is_custom = is_custom;
+    fc->is_user = is_user;
+    fc->items = g_ptr_array_new ();
+    fc->hides = g_ptr_array_new ();
+
+    kf = g_key_file_new ();
+    if (!g_key_file_load_from_file (kf, path, G_KEY_FILE_NONE, &error))
+    {
+        g_warning ("节日数据 %s 读取失败: %s（文件被跳过）", path, error->message);
+        g_error_free (error);
+        fc->invalid = TRUE;
+        g_key_file_free (kf);
+        return fc;
+    }
+
+    if (is_custom)
+    {
+        /* custom.conf：无 [general]（类型恒为 custom），全部组按 item/ 或隐藏节解析 */
+        fc->type_id = g_strdup ("custom");
+        fc->display_name = g_strdup ("Custom");
+        fc->has_general = TRUE;
+    }
+    else
+    {
+        if (g_key_file_has_group (kf, "general"))
+        {
+            gchar *id = g_key_file_get_string (kf, "general", "id", NULL);
+            gboolean name_found;
+
+            if (id == NULL || *id == '\0' || strchr (id, '/') != NULL)
+            {
+                g_warning ("节日数据 %s: [general] 缺少合法 id（不得含 \"/\"），文件被跳过",
+                           path);
+                g_free (id);
+                fc->invalid = TRUE;
+                g_key_file_free (kf);
+                return fc;
+            }
+            fc->type_id = id;
+            fc->display_name = parse_locale_name (kf, "general", &name_found);
+            if (!name_found)
+            {
+                g_warning ("节日数据 %s: [general] 缺少 name 键，文件被跳过", path);
+                fc->invalid = TRUE;
+                g_key_file_free (kf);
+                return fc;
+            }
+            fc->has_general = TRUE;
+            fc->general_year = (gint) g_key_file_get_integer (kf, "general", "year", NULL);
+            if (fc->general_year < 0)
+                fc->general_year = 0;
+        }
+        /* 无 [general] 的文件：仅隐藏节有效（作为隐藏规则来源） */
+    }
+
+    groups = g_key_file_get_groups (kf, &n_groups);
+    for (i = 0; i < n_groups; i++)
+    {
+        const gchar *group = groups[i];
+
+        if (g_strcmp0 (group, "general") == 0)
+            continue;
+
+        if (g_str_has_prefix (group, "item/"))
+        {
+            CalFestivalItem *item = parse_item (fc, kf, group, path);
+
+            if (item != NULL)
+                g_ptr_array_add (fc->items, item);
+        }
+        else
+        {
+            HideRule *rule = parse_hide_section (kf, group, path);
+
+            if (rule != NULL)
+                g_ptr_array_add (fc->hides, rule);
+        }
+    }
+    g_strfreev (groups);
+    g_key_file_free (kf);
+    return fc;
+}
+
+/* ── 数据集装配 ───────────────────────────────────────────────── */
+
+static gint
+strcmp_ptr (gconstpointer a, gconstpointer b)
+{
+    return g_strcmp0 (*(const gchar *const *) a, *(const gchar *const *) b);
+}
+
+static GPtrArray *
+list_conf_files (const gchar *dir)
+{
+    GPtrArray *files = g_ptr_array_new_with_free_func (g_free);
+    GDir *gdir;
+    const gchar *name;
+
+    gdir = g_dir_open (dir, 0, NULL);
+    if (gdir == NULL)
+        return files;
+
+    while ((name = g_dir_read_name (gdir)) != NULL)
+    {
+        if (g_str_has_suffix (name, ".conf"))       /* .template 永不解析 */
+            g_ptr_array_add (files, g_build_filename (dir, name, NULL));
+    }
+    g_dir_close (gdir);
+
+    g_ptr_array_sort (files, strcmp_ptr);           /* 文件名序，确定性装载 */
+    return files;
+}
+
+/* 条目是否命中隐藏规则集（custom 条目免疫；规则按序评估，最后命中者生效） */
+static gboolean
+item_is_hidden (GPtrArray *rules, const CalFestivalItem *item)
+{
+    gboolean hidden = FALSE;
+    guint i;
+
+    if (item->is_custom)
+        return FALSE;
+
+    for (i = 0; i < rules->len; i++)
+    {
+        HideRule *rule = g_ptr_array_index (rules, i);
+        gboolean match;
+
+        /* 类型部分匹配 */
+        if (rule->type_part != NULL)
+        {
+            if (g_strcmp0 (rule->type_part, item->type_id) != 0)
+                continue;
+        }
+
+        /* id 部分匹配 */
+        if (rule->wildcard)
+            match = g_str_has_prefix (item->item_id, rule->id_part);
+        else
+            match = g_strcmp0 (item->item_id, rule->id_part) == 0;
+        if (!match)
+            continue;
+
+        /* 年份粒度：带年份列表的规则只作用于有生效年份的条目 */
+        if (rule->years != NULL && rule->years->len > 0)
+        {
+            gboolean year_match = FALSE;
+            guint j;
+
+            if (item->year <= 0)
+                continue;
+            for (j = 0; j < rule->years->len; j++)
+            {
+                if (g_array_index (rule->years, gint, j) == item->year)
+                {
+                    year_match = TRUE;
+                    break;
+                }
+            }
+            if (!year_match)
+                continue;
+        }
+
+        hidden = !rule->enable;
+    }
+
+    return hidden;
+}
+
+static void
+assemble (CalFestivalData *data,
+          GPtrArray       *file_contents)   /* FileContent*，装载序 */
+{
+    GPtrArray *rules;         /* HideRule*：装载序 */
+    GPtrArray *type_order;    /* gchar*：类型 id 首现序 */
+    GPtrArray *type_files;    /* GPtrArray*(FileContent*)，与 type_order 平行 */
+    guint i, j;
+    gboolean has_custom_items = FALSE;
+    GPtrArray *custom_items;
+
+    rules = g_ptr_array_new ();
+    type_order = g_ptr_array_new_with_free_func (g_free);
+    type_files = g_ptr_array_new_with_free_func ((GDestroyNotify) g_ptr_array_unref);
+    custom_items = g_ptr_array_new ();
+
+    /* 分组：同 id 类型的文件集（保持装载序；同层级同 id 合并，
+     * 用户级同 id 覆盖系统级——年度文件 <类型id>-<年份>.conf 依赖合并语义） */
+    for (i = 0; i < file_contents->len; i++)
+    {
+        FileContent *fc = g_ptr_array_index (file_contents, i);
+
+        if (fc->invalid)
+            continue;
+
+        if (fc->is_custom)
+        {
+            for (j = 0; j < fc->items->len; j++)
+                g_ptr_array_add (custom_items, g_ptr_array_index (fc->items, j));
+            for (j = 0; j < fc->hides->len; j++)
+                g_ptr_array_add (rules, g_ptr_array_index (fc->hides, j));
+        }
+        else if (fc->has_general)
+        {
+            GPtrArray *group = NULL;
+
+            for (j = 0; j < type_order->len; j++)
+            {
+                const gchar *tid = g_ptr_array_index (type_order, j);
+
+                if (g_strcmp0 (tid, fc->type_id) == 0)
+                {
+                    group = g_ptr_array_index (type_files, j);
+                    break;
+                }
+            }
+            if (group == NULL)
+            {
+                group = g_ptr_array_new ();
+                g_ptr_array_add (type_order, g_strdup (fc->type_id));
+                g_ptr_array_add (type_files, group);
+            }
+            g_ptr_array_add (group, fc);
+        }
+        else
+        {
+            /* 无 [general] 的文件：仅隐藏规则来源 */
+            for (j = 0; j < fc->hides->len; j++)
+                g_ptr_array_add (rules, g_ptr_array_index (fc->hides, j));
+        }
+    }
+
+    /* 隐藏规则：类型文件的规则按装载序收集；某类型存在用户级文件时，
+     * 其系统级文件（含隐藏节）整体失效 */
+    for (i = 0; i < type_order->len; i++)
+    {
+        GPtrArray *group = g_ptr_array_index (type_files, i);
+        gboolean has_user = FALSE;
+
+        for (j = 0; j < group->len; j++)
+        {
+            FileContent *fc = g_ptr_array_index (group, j);
+
+            if (fc->is_user)
+            {
+                has_user = TRUE;
+                break;
+            }
+        }
+        for (j = 0; j < group->len; j++)
+        {
+            FileContent *fc = g_ptr_array_index (group, j);
+            guint k;
+
+            if (has_user && !fc->is_user)
+                continue;
+            for (k = 0; k < fc->hides->len; k++)
+                g_ptr_array_add (rules, g_ptr_array_index (fc->hides, k));
+        }
+    }
+
+    /* 类别列表：合并后无生效条目的类型不入列表；custom 豁免（不入列表） */
+    g_ptr_array_set_size (data->categories, 0);
+    for (i = 0; i < type_order->len; i++)
+    {
+        GPtrArray *group = g_ptr_array_index (type_files, i);
+        const gchar *tid = g_ptr_array_index (type_order, i);
+        gboolean has_user = FALSE;
+        gboolean has_active = FALSE;
+        const gchar *display_name = NULL;
+        guint k;
+
+        for (j = 0; j < group->len; j++)
+        {
+            FileContent *fc = g_ptr_array_index (group, j);
+
+            if (fc->is_user)
+            {
+                has_user = TRUE;
+                break;
+            }
+        }
+        /* 显示名取参与合并的首个定义（用户级优先于系统级） */
+        for (j = 0; j < group->len; j++)
+        {
+            FileContent *fc = g_ptr_array_index (group, j);
+
+            if (has_user && !fc->is_user)
+                continue;
+            if (display_name == NULL)
+                display_name = fc->display_name;
+        }
+        for (j = 0; j < group->len; j++)
+        {
+            FileContent *fc = g_ptr_array_index (group, j);
+
+            for (k = 0; k < fc->items->len; k++)
+            {
+                const CalFestivalItem *item = g_ptr_array_index (fc->items, k);
+
+                if (!item_is_hidden (rules, item))
+                {
+                    has_active = TRUE;
+                    break;
+                }
+            }
+            if (has_active)
+                break;
+        }
+        if (has_active)
+        {
+            CalFestivalCategory *cat = g_slice_new0 (CalFestivalCategory);
+
+            cat->type_id = g_strdup (tid);
+            cat->display_name = g_strdup (display_name);
+            g_ptr_array_add (data->categories, cat);
+        }
+    }
+
+    /* 生效条目：custom 恒在最前，其余按类别首现序（类型内按文件序合并）。
+     * 深拷贝进 data（FileContent 仍持有原件，由 free_file_content 统一释放）。 */
+    g_ptr_array_set_size (data->items, 0);
+    if (custom_items->len > 0)
+    {
+        for (i = 0; i < custom_items->len; i++)
+        {
+            const CalFestivalItem *item = g_ptr_array_index (custom_items, i);
+
+            g_ptr_array_add (data->items, festival_item_copy (item));
+        }
+        has_custom_items = TRUE;
+    }
+    for (i = 0; i < type_order->len; i++)
+    {
+        GPtrArray *group = g_ptr_array_index (type_files, i);
+        gboolean has_user = FALSE;
+
+        for (j = 0; j < group->len; j++)
+        {
+            FileContent *fc = g_ptr_array_index (group, j);
+
+            if (fc->is_user)
+            {
+                has_user = TRUE;
+                break;
+            }
+        }
+        for (j = 0; j < group->len; j++)
+        {
+            FileContent *fc = g_ptr_array_index (group, j);
+            guint m;
+
+            if (has_user && !fc->is_user)
+                continue;       /* 用户级覆盖：系统级文件整体失效 */
+            for (m = 0; m < fc->items->len; m++)
+            {
+                const CalFestivalItem *item = g_ptr_array_index (fc->items, m);
+
+                if (!item_is_hidden (rules, item))
+                    g_ptr_array_add (data->items, festival_item_copy (item));
+            }
+        }
+    }
+
+    data->has_custom = has_custom_items;
+
+    g_ptr_array_unref (rules);
+    g_ptr_array_unref (type_order);
+    g_ptr_array_unref (type_files);
+    g_ptr_array_unref (custom_items);
+}
+
+/* ── 装载与重载 ───────────────────────────────────────────────── */
+
+static void
+load_all (CalFestivalData *data)
+{
+    GPtrArray *file_contents = g_ptr_array_new ();
+    GPtrArray *files;
+    guint i;
+
+    files = list_conf_files (data->system_dir);
+    for (i = 0; i < files->len; i++)
+    {
+        const gchar *path = g_ptr_array_index (files, i);
+        const gchar *name = strrchr (path, G_DIR_SEPARATOR) + 1;
+
+        /* custom.conf 仅用户目录识别 */
+        if (g_strcmp0 (name, "custom.conf") == 0)
+            continue;
+        g_ptr_array_add (file_contents, parse_file (path, FALSE, FALSE));
+    }
+    g_ptr_array_unref (files);
+
+    files = list_conf_files (data->user_dir);
+    for (i = 0; i < files->len; i++)
+    {
+        const gchar *path = g_ptr_array_index (files, i);
+        const gchar *name = strrchr (path, G_DIR_SEPARATOR) + 1;
+
+        g_ptr_array_add (file_contents,
+                         parse_file (path, g_strcmp0 (name, "custom.conf") == 0, TRUE));
+    }
+    g_ptr_array_unref (files);
+
+    assemble (data, file_contents);
+
+    g_ptr_array_foreach (file_contents, free_file_content_gfunc, NULL);
+    g_ptr_array_unref (file_contents);
+}
+
+static gboolean
+reload_idle (gpointer user_data)
+{
+    CalFestivalData *data = CAL_FESTIVAL_DATA (user_data);
+
+    data->reload_id = 0;
+    cal_festival_data_reload (data);
+    return G_SOURCE_REMOVE;
+}
+
+static void
+on_dir_changed (GFileMonitor     *monitor,
+                GFile            *file,
+                GFile            *other_file,
+                GFileMonitorEvent event_type,
+                gpointer          user_data)
+{
+    CalFestivalData *data = CAL_FESTIVAL_DATA (user_data);
+    const gchar *name = (file != NULL) ? g_file_get_basename (file) : NULL;
+
+    (void) monitor;
+    (void) other_file;
+
+    /* 仅关注 .conf 文件事件；防抖 300ms 合并保存产生的多次事件 */
+    if (name == NULL || !g_str_has_suffix (name, ".conf"))
+        return;
+    if (event_type != G_FILE_MONITOR_EVENT_CHANGED
+        && event_type != G_FILE_MONITOR_EVENT_CREATED
+        && event_type != G_FILE_MONITOR_EVENT_DELETED
+        && event_type != G_FILE_MONITOR_EVENT_RENAMED)
+        return;
+
+    if (data->reload_id != 0)
+        g_source_remove (data->reload_id);
+    data->reload_id = g_timeout_add (300, reload_idle, data);
+}
+
+/* 首次运行：创建用户目录 + 复制 .template 模板（已有文件永不覆盖） */
+static void
+ensure_user_dir (CalFestivalData *data)
+{
+    const gchar *templates[] = { "custom.conf.template", "new-special-days.conf.template" };
+    gsize i;
+
+    if (g_mkdir_with_parents (data->user_dir, 0755) != 0)
+    {
+        g_warning ("用户节日数据目录创建失败: %s", data->user_dir);
+        return;
+    }
+
+    for (i = 0; i < G_N_ELEMENTS (templates); i++)
+    {
+        gchar *src = g_build_filename (data->system_dir, templates[i], NULL);
+        gchar *dst = g_build_filename (data->user_dir, templates[i], NULL);
+        GFile *src_file = g_file_new_for_path (src);
+        GFile *dst_file = g_file_new_for_path (dst);
+        GError *error = NULL;
+
+        if (!g_file_query_exists (dst_file, NULL)
+            && g_file_query_exists (src_file, NULL))
+        {
+            if (!g_file_copy (src_file, dst_file, G_FILE_COPY_NONE, NULL,
+                              NULL, NULL, &error))
+            {
+                g_warning ("模板 %s 复制失败: %s", templates[i], error->message);
+                g_error_free (error);
+            }
+        }
+
+        g_object_unref (src_file);
+        g_object_unref (dst_file);
+        g_free (src);
+        g_free (dst);
+    }
+}
+
+static void
+start_monitor (CalFestivalData *data, const gchar *dir, GFileMonitor **mon)
+{
+    GFile *file = g_file_new_for_path (dir);
+    GError *error = NULL;
+
+    *mon = g_file_monitor_directory (file, G_FILE_MONITOR_NONE, NULL, &error);
+    if (error != NULL)
+    {
+        g_warning ("监视目录失败 %s: %s", dir, error->message);
+        g_error_free (error);
+    }
+    else
+    {
+        g_signal_connect (*mon, "changed", G_CALLBACK (on_dir_changed), data);
+    }
+    g_object_unref (file);
+}
+
+static void
+init_common (CalFestivalData *data, const gchar *system_dir, const gchar *user_dir)
+{
+    data->system_dir = g_strdup (system_dir);
+    data->user_dir = g_strdup (user_dir);
+
+    ensure_user_dir (data);
+    load_all (data);
+    start_monitor (data, data->system_dir, &data->sys_mon);
+    start_monitor (data, data->user_dir, &data->user_mon);
+}
+
+static gchar *
+default_system_dir (void)
+{
+    /* 编译期安装前缀下的 festivals 目录（meson 注入 FESTIVAL_DATADIR） */
+    return g_strdup (FESTIVAL_DATADIR);
+}
+
+static gchar *
+default_user_dir (void)
+{
+    const gchar *data_home = g_getenv ("XDG_DATA_HOME");
+
+    if (data_home != NULL && *data_home != '\0')
+        return g_build_filename (data_home, "xfce4-calendar-plugin", "festivals", NULL);
+    return g_build_filename (g_get_home_dir (), ".local", "share",
+                             "xfce4-calendar-plugin", "festivals", NULL);
+}
+
+CalFestivalData *
+cal_festival_data_new (void)
+{
+    CalFestivalData *data = g_object_new (CAL_TYPE_FESTIVAL_DATA, NULL);
+    gchar *sys_dir = default_system_dir ();
+    gchar *usr_dir = default_user_dir ();
+
+    init_common (data, sys_dir, usr_dir);
+    g_free (sys_dir);
+    g_free (usr_dir);
+    return data;
+}
+
+CalFestivalData *
+cal_festival_data_new_for_dir (const gchar *system_dir,
+                               const gchar *user_dir)
+{
+    CalFestivalData *data = g_object_new (CAL_TYPE_FESTIVAL_DATA, NULL);
+
+    init_common (data, system_dir, user_dir);
+    return data;
+}
+
+void
+cal_festival_data_reload (CalFestivalData *data)
+{
+    g_return_if_fail (CAL_IS_FESTIVAL_DATA (data));
+
+    load_all (data);
+    g_signal_emit (data, signals[SIGNAL_RELOADED], 0);
+}
+
+CalFestivalData *
+cal_festival_data_get_default (void)
+{
+    static CalFestivalData *instance = NULL;
+
+    if (instance == NULL)
+        instance = cal_festival_data_new ();
+    return instance;
+}
+
+/* ── 查询 API ─────────────────────────────────────────────────── */
+
+/* 类别快照元素释放（与 CalFestivalCategory 的分配方式配套） */
+void
+cal_festival_category_free (CalFestivalCategory *cat)
+{
+    if (cat == NULL)
+        return;
+    g_free (cat->type_id);
+    g_free (cat->display_name);
+    g_slice_free (CalFestivalCategory, cat);
+}
+
+gboolean
+cal_festival_data_has_custom (CalFestivalData *data)
+{
+    g_return_val_if_fail (CAL_IS_FESTIVAL_DATA (data), FALSE);
+    return data->has_custom;
+}
+
+void
+cal_festival_data_add_available_calendar (CalFestivalData *data,
+                                          const gchar     *calendar_id)
+{
+    g_return_if_fail (CAL_IS_FESTIVAL_DATA (data));
+    g_return_if_fail (calendar_id != NULL);
+
+    if (g_ptr_array_find (data->available, calendar_id, NULL))
+        return;
+    g_ptr_array_add (data->available, (gpointer) calendar_id);
+}
+
+static gboolean
+calendar_is_available (CalFestivalData *data, const CalFestivalItem *item)
+{
+    guint i;
+
+    switch (item->calendar)
+    {
+        case CAL_FESTIVAL_CAL_GREGORIAN:
+        case CAL_FESTIVAL_CAL_LUNAR:
+            return TRUE;
+        case CAL_FESTIVAL_CAL_ICU:
+            /* ICU 条目：检查 "icu:<历法名>" 是否已注册（批次 C 探测后注册） */
+            for (i = 0; i < data->available->len; i++)
+            {
+                const gchar *id = g_ptr_array_index (data->available, i);
+
+                if (g_str_has_prefix (id, "icu:")
+                    && g_strcmp0 (id + 4, item->icu_calendar) == 0)
+                    return TRUE;
+            }
+            return FALSE;
+        default:
+            return FALSE;
+    }
+}
+
+/* 日期模式：基准日（可含区间）按 count 偏移后与被测日比较 */
+static gboolean
+match_gregorian (const CalFestivalItem *item, GDateTime *day)
+{
+    gint y, m, d;
+    gint base_year;
+    gint32 day_jd, base_jd, end_jd;
+    GDate *tmp;
+
+    g_date_time_get_ymd (day, &y, &m, &d);
+    if (item->year > 0 && item->year != y)
+        return FALSE;
+
+    tmp = g_date_new_dmy ((GDateDay) d, (GDateMonth) m, (GDateYear) y);
+    day_jd = g_date_get_julian (tmp);
+    g_date_free (tmp);
+
+    base_year = (item->year > 0) ? item->year : y;
+    tmp = g_date_new_dmy ((GDateDay) item->day, (GDateMonth) item->month,
+                          (GDateYear) base_year);
+    base_jd = g_date_get_julian (tmp) + item->count;
+    g_date_free (tmp);
+
+    if (item->has_range)
+    {
+        tmp = g_date_new_dmy ((GDateDay) item->end_day,
+                              (GDateMonth) item->end_month,
+                              (GDateYear) base_year);
+        end_jd = g_date_get_julian (tmp) + item->count;
+        g_date_free (tmp);
+        return day_jd >= base_jd && day_jd <= end_jd;
+    }
+    return day_jd == base_jd;
+}
+
+/* 农历模式：被测日按 count 公历偏移后做农历换算再比较（除夕 = 正月初一
+ * count=-1，对闰腊月/大小月天然正确） */
+static gboolean
+match_lunar (const CalFestivalItem *item, GDateTime *day)
+{
+    CalTradBackend *lunar = (CalTradBackend *) cal_trad_backend_lunar_zh ();
+    GDateTime *shifted;
+    CalTradDate ld = { 0, };
+    gboolean ok;
+
+    if (item->year > 0)
+    {
+        gint y = g_date_time_get_year (day);
+
+        if (item->year != y)
+            return FALSE;
+    }
+
+    /* 生效日 = 基准日 + count → 被测日命中 ⟺ 换算(被测日 − count) 等于基准 */
+    shifted = g_date_time_add_days (day, -item->count);
+    ok = lunar->convert (lunar, shifted, &ld);
+    g_date_time_unref (shifted);
+    if (!ok)
+        return FALSE;                       /* 超出农历表范围：静默不命中 */
+
+    if (ld.leap_month != item->leap)
+        return FALSE;
+
+    if (item->has_range)
+    {
+        gint base = item->month * 100 + item->day;
+        gint end = item->end_month * 100 + item->end_day;
+        gint cur = ld.month * 100 + ld.day;
+
+        return cur >= base && cur <= end;   /* 同农历年内的月日序列比较 */
+    }
+    return ld.month == item->month && ld.day == item->day;
+}
+
+/* 星期模式：某月第 N 个星期几（count 缺省 0 = 每次；负 = 倒数第 N 个） */
+static gboolean
+match_weekday (const CalFestivalItem *item, GDateTime *day)
+{
+    gint y, m, d;
+    gint dow;
+    gint k = 0, total = 0, i;
+
+    g_date_time_get_ymd (day, &y, &m, &d);
+    if (item->year > 0 && item->year != y)
+        return FALSE;
+    if (m != item->month)
+        return FALSE;
+
+    dow = g_date_time_get_day_of_week (day) % 7;    /* 1..7(周一..周日) → 0=周日..6=周六 */
+    if (dow != item->weekday)
+        return FALSE;
+
+    for (i = 1; i <= 31; i++)
+    {
+        GDate *tmp = g_date_new_dmy ((GDateDay) i, (GDateMonth) m, (GDateYear) y);
+
+        if (!g_date_valid (tmp))
+        {
+            g_date_free (tmp);
+            break;
+        }
+        if ((gint) g_date_get_weekday (tmp) % 7 == item->weekday)
+        {
+            total++;
+            if (i <= d)
+                k++;
+        }
+        g_date_free (tmp);
+    }
+
+    if (item->count == 0)
+        return TRUE;
+    if (item->count > 0)
+        return k == item->count;
+    return k == total + item->count + 1;            /* 倒数第 N 个 */
+}
+
+static gboolean
+item_matches_day (CalFestivalData      *data,
+                  const CalFestivalItem *item,
+                  GDateTime            *day)
+{
+    if (!calendar_is_available (data, item))
+        return FALSE;                       /* 未注册历法条目静默跳过 */
+
+    switch (item->calendar)
+    {
+        case CAL_FESTIVAL_CAL_GREGORIAN:
+            return item->has_weekday ? match_weekday (item, day)
+                                     : match_gregorian (item, day);
+        case CAL_FESTIVAL_CAL_LUNAR:
+            return match_lunar (item, day);
+        default:
+            /* ICU 条目：由对应后端换算后按农历同构比较（批次 C 接入）；
+             * 未接入前已注册历法也不会走到这里 */
+            return FALSE;
+    }
+}
+
+static gboolean
+category_enabled (const gchar *const *enabled_order, const gchar *type_id)
+{
+    gsize i;
+
+    if (enabled_order == NULL)
+        return FALSE;                       /* 由调用方决定缺省行为 */
+    for (i = 0; enabled_order[i] != NULL; i++)
+    {
+        if (g_strcmp0 (enabled_order[i], type_id) == 0)
+            return TRUE;
+    }
+    return FALSE;
+}
+
+GPtrArray *
+cal_festival_data_get_hits (CalFestivalData    *data,
+                            GDateTime          *day,
+                            const gchar *const *enabled_order)
+{
+    GPtrArray *hits = g_ptr_array_new ();
+    guint i;
+
+    g_return_val_if_fail (CAL_IS_FESTIVAL_DATA (data), hits);
+    g_return_val_if_fail (day != NULL, hits);
+
+    for (i = 0; i < data->items->len; i++)
+    {
+        CalFestivalItem *item = g_ptr_array_index (data->items, i);
+
+        if (item->is_custom)
+        {
+            if (item_matches_day (data, item, day))
+                g_ptr_array_add (hits, item);
+            continue;
+        }
+
+        if (enabled_order == NULL || enabled_order[0] == NULL)
+        {
+            /* NULL/空 = 全部类别按注册默认序（items 即该序） */
+        }
+        else if (!category_enabled (enabled_order, item->type_id))
+        {
+            continue;
+        }
+
+        if (item_matches_day (data, item, day))
+            g_ptr_array_add (hits, item);
+    }
+    return hits;
+}
+
+gchar *
+cal_festival_data_resolve_day_text (CalFestivalData      *data,
+                                    GDateTime            *day,
+                                    const gchar *const   *enabled_order,
+                                    const CalTradBackend *fallback_backend)
+{
+    GPtrArray *hits;
+    gchar *text = NULL;
+
+    g_return_val_if_fail (CAL_IS_FESTIVAL_DATA (data), NULL);
+    g_return_val_if_fail (day != NULL, NULL);
+
+    hits = cal_festival_data_get_hits (data, day, enabled_order);
+    if (hits->len > 0)
+    {
+        CalFestivalItem *first = g_ptr_array_index (hits, 0);
+
+        text = g_strdup (first->name);
+    }
+    g_ptr_array_unref (hits);
+
+    /* 农历日名兜底（未启用传统历法时 fallback_backend 为 NULL） */
+    if (text == NULL && fallback_backend != NULL)
+    {
+        CalTradDate ld = { 0, };
+
+        if (fallback_backend->convert (fallback_backend, day, &ld))
+            text = fallback_backend->format_day (fallback_backend, &ld);
+    }
+    return text;
+}
+
+GPtrArray *
+cal_festival_data_get_categories (CalFestivalData *data)
+{
+    GPtrArray *out;
+    guint i;
+
+    g_return_val_if_fail (CAL_IS_FESTIVAL_DATA (data), NULL);
+
+    out = g_ptr_array_new_with_free_func ((GDestroyNotify) cal_festival_category_free);
+    for (i = 0; i < data->categories->len; i++)
+    {
+        CalFestivalCategory *cat = g_ptr_array_index (data->categories, i);
+        CalFestivalCategory *copy = g_slice_new0 (CalFestivalCategory);
+
+        copy->type_id = g_strdup (cat->type_id);
+        copy->display_name = g_strdup (cat->display_name);
+        g_ptr_array_add (out, copy);
+    }
+    return out;
+}

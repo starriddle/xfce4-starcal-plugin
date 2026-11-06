@@ -3,5 +3,6 @@
 
 #mesondefine GETTEXT_PACKAGE
 #mesondefine LOCALEDIR
+#mesondefine FESTIVAL_DATADIR
 
 #endif /* !__CAL_CONFIG_H__ */

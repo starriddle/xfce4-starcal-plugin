@@ -1,0 +1,124 @@
+/*
+ * features/traditional/festival-data.h - 节日数据动态加载器（design.md §3.15）
+ *
+ * KeyFile 格式外部数据文件的两级加载（系统 $datadir/.../festivals + 用户
+ * XDG_DATA_HOME/.../festivals）：[general] 类型定义、[item/<id>] 条目、
+ * 隐藏节（精确/跨类型/年份粒度/尾部通配）；custom.conf 特殊源（固定最高
+ * 优先、免疫隐藏、不进类型列表）；首次运行生成 .template 模板；
+ * GFileMonitor 热重载；格式错误文件警告+跳过，绝不影响运行。
+ */
+
+#ifndef __CAL_FESTIVAL_DATA_H__
+#define __CAL_FESTIVAL_DATA_H__
+
+#include <gio/gio.h>
+#include <glib-object.h>
+#include "trad-backend.h"
+
+G_BEGIN_DECLS
+
+/* 条目引用的历法（icu:* 由批次 C 注册后生效，未注册历法条目静默跳过） */
+typedef enum
+{
+    CAL_FESTIVAL_CAL_GREGORIAN,
+    CAL_FESTIVAL_CAL_LUNAR,
+    CAL_FESTIVAL_CAL_ICU
+} CalFestivalCalendar;
+
+typedef struct
+{
+    gchar *item_id;        /* 节内 id（单文件唯一；跨文件身份 = <type_id>/<item_id>） */
+    gchar *type_id;        /* 所属类型 id（custom 条目为 "custom"） */
+    gchar *name;           /* 按 locale 解析的显示名（数据文件 v1 不走 gettext） */
+    CalFestivalCalendar calendar;
+    gchar *icu_calendar;   /* calendar == ICU 时的历法名（如 "chinese"） */
+    gint   year;           /* 生效年份：0 = 每年；>0 = 仅该公历年（条目 year 或 [general].year 继承） */
+    gint   month, day;     /* 日期模式基准（lunar 为农历月日） */
+    gboolean has_range;    /* end-month/end-day 闭区间（一条表达连休等多天） */
+    gint   end_month, end_day;
+    gboolean has_weekday;  /* 星期模式（weekday 键存在；day 键存在时日期模式优先） */
+    gint   weekday;        /* 0=周日 .. 6=周六（与 week-start 同一刻度） */
+    gint   count;          /* 日期模式=天偏移（默认 0，正=向后 N 天，负=向前）；
+                            * 星期模式=第 N 个（默认 0=每次，负=倒数第 N 个） */
+    gboolean leap;         /* 农历闰月条目 */
+    gint   rest;           /* -1 未指定 / 0 调休上班（班） / 1 休息（休） */
+    gboolean is_custom;    /* custom.conf 条目 */
+} CalFestivalItem;
+
+typedef struct
+{
+    gchar *type_id;
+    gchar *display_name;   /* 按 locale 解析 */
+} CalFestivalCategory;
+
+/* 类别快照元素释放 */
+void
+cal_festival_category_free (CalFestivalCategory *cat);
+
+#define CAL_TYPE_FESTIVAL_DATA (cal_festival_data_get_type ())
+G_DECLARE_FINAL_TYPE (CalFestivalData, cal_festival_data, CAL, FESTIVAL_DATA, GObject)
+
+/*
+ * 常规构造：系统级 = 安装前缀 festivals 目录，用户级 = XDG_DATA_HOME
+ * （首次运行创建用户目录与 .template 模板，启动 GFileMonitor 热重载）。
+ */
+CalFestivalData *
+cal_festival_data_new (void);
+
+/* 测试/定制钩子：显式指定两级目录；NULL 表示缺省路径 */
+CalFestivalData *
+cal_festival_data_new_for_dir (const gchar *system_dir,
+                               const gchar *user_dir);
+
+/* 进程级单例（特性/模块共用；数据文件与实例无关，设置才分实例） */
+CalFestivalData *
+cal_festival_data_get_default (void);
+
+/* 类型类别快照（设置"副行优先级"列表用；顺序 = 注册默认排序。
+ * 返回 GPtrArray(CalFestivalCategory*)，调用方释放数组与元素）。
+ * custom 不入列表（固定最高优先、豁免空类型规则）。 */
+GPtrArray *
+cal_festival_data_get_categories (CalFestivalData *data);
+
+/*
+ * 单日命中（special-days 模块全量列出用）：custom 命中恒在最前，
+ * 其后按 enabled_order 依次；enabled_order 为 NULL/空 = 全部类别按
+ * 注册默认序。返回 GPtrArray(CalFestivalItem*)，数组由调用方
+ * g_ptr_array_unref，条目归 data 所有。
+ */
+GPtrArray *
+cal_festival_data_get_hits (CalFestivalData    *data,
+                            GDateTime          *day,
+                            const gchar *const *enabled_order);
+
+/*
+ * 源链解析（网格副行文本，首个命中者优先）：custom → 启用类别按序 →
+ * 农历日名兜底（fallback_backend 为 NULL 表示未启用传统历法，无兜底）。
+ * 返回值由调用方 g_free；无任何命中返回 NULL。
+ */
+gchar *
+cal_festival_data_resolve_day_text (CalFestivalData      *data,
+                                    GDateTime            *day,
+                                    const gchar *const   *enabled_order,
+                                    const CalTradBackend *fallback_backend);
+
+/* custom 源是否存在生效条目（无生效条目时不参与解析） */
+gboolean
+cal_festival_data_has_custom (CalFestivalData *data);
+
+/* 运行时可用历法注册（默认已有 gregorian/lunar；批次 C 注册 "icu:chinese" 等，
+ * 未注册历法的条目静默跳过）。id 副本由调用方管理，函数内部不复制。 */
+void
+cal_festival_data_add_available_calendar (CalFestivalData *data,
+                                          const gchar     *calendar_id);
+
+/* 强制重载（GFileMonitor 变更后自动触发；亦可手动调用） */
+void
+cal_festival_data_reload (CalFestivalData *data);
+
+/* "reloaded" 信号：数据集重建完成，视图应刷新 */
+#define CAL_FESTIVAL_DATA_SIGNAL_RELOADED "reloaded"
+
+G_END_DECLS
+
+#endif /* !__CAL_FESTIVAL_DATA_H__ */
