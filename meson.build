@@ -49,6 +49,7 @@ plugin_sources = files(
     'panel-plugin/settings-dialog.c',
     'core/format.c',
     'core/clock.c',
+    'features/features.c',
 )
 
 shared_module(
