@@ -235,6 +235,8 @@ apply_cell_style (GtkWidget *day_label, GtkWidget *cell_box,
 }
 
 static const gchar grid_css[] =
+    /* 弹窗边框线：同色背景下可辨窗口分界（主题自适应） */
+    "#calendar-popup { border: 1px solid @borders; }\n"
     /* 颜色随面板/系统主题自动变换：文字与背景用主题默认 fg/bg（未写即继承），
      * 高亮用主题符号色，周末红用主题 error 红——均为符号色，亮/暗主题各自取值，
      * 无任何硬编码 RGB（design.md §3.14 类别→颜色映射） */
@@ -554,6 +556,18 @@ cal_calendar_grid_on_week_start_changed (GObject *store, GParamSpec *pspec,
         grid, cal_settings_store_get_week_start (CAL_SETTINGS_STORE (store)));
 }
 
+/* 传统历法/副行优先级变更 → 副行文本立即重建（弹窗打开中即时生效，
+ * 2026-11-07 用户反馈，同 week-start 模式） */
+static void
+cal_calendar_grid_on_sources_changed (GObject *store, GParamSpec *pspec,
+                                      CalCalendarGrid *grid)
+{
+    (void) store;
+    (void) pspec;
+    if (gtk_widget_get_realized (GTK_WIDGET (grid)))
+        rebuild_grid (grid);
+}
+
 static void
 cal_calendar_grid_on_data_reloaded (CalFestivalData *data, CalCalendarGrid *grid)
 {
@@ -671,6 +685,13 @@ cal_calendar_grid_new (CalSettingsStore *store)
         g_signal_connect_object (G_OBJECT (store), "notify::week-start",
                                  G_CALLBACK (cal_calendar_grid_on_week_start_changed),
                                  grid, 0);
+        /* 历法切换/节日启用停用排序 → 副行立即重建（2026-11-07 反馈） */
+        g_signal_connect_object (G_OBJECT (store), "notify::traditional-calendar",
+                                 G_CALLBACK (cal_calendar_grid_on_sources_changed),
+                                 grid, 0);
+        g_signal_connect_object (G_OBJECT (store), "notify::day-text-priority",
+                                 G_CALLBACK (cal_calendar_grid_on_sources_changed),
+                                 grid, 0);
     }
 
     /* 初始：显示今天所在月并构建 */
@@ -694,6 +715,15 @@ cal_calendar_grid_set_week_start (CalCalendarGrid *grid, gint week_start)
     if (grid->week_start == week_start)
         return;
     grid->week_start = week_start;
+    if (gtk_widget_get_realized (GTK_WIDGET (grid)))
+        rebuild_grid (grid);
+}
+
+/* 外部触发的全量重绘（当前选中日不变，重取副行/类别） */
+void
+cal_calendar_grid_refresh (CalCalendarGrid *grid)
+{
+    g_return_if_fail (CAL_IS_CALENDAR_GRID (grid));
     if (gtk_widget_get_realized (GTK_WIDGET (grid)))
         rebuild_grid (grid);
 }
@@ -782,7 +812,7 @@ month_grid_module_update (CalSettingsStore *store, GtkWidget *widget,
 static const CalPopupModule month_grid_module =
 {
     "month-grid",
-    NULL,                       /* 月历无标题（design.md §3.6） */
+    N_ ("Month grid"),          /* 设置"日历布局"列表显示名（弹窗不渲染标题） */
     "left", 0,
     month_grid_module_create,
     month_grid_module_update,

@@ -1,8 +1,9 @@
 /*
  * features/traditional/traditional.h - 传统历法 feature（design.md §3.6/§3.10）
  *
- * 贡献两个弹窗模块（右栏）：traditional-detail（选中日传统历法详情 +
- * 节日名）、special-days（标题"节日信息"，全部命中按优先序列出）。
+ * 贡献一个弹窗模块（右栏）：special-days（全部节日命中按优先序列出）。
+ * （2026-11-07 用户调整：traditional-detail 已并入核心 date-detail 模块，
+ * 本文件 build_detail_text API 由其复用。）
  * 日文本源链（副行）由 festival-data.c 的 resolve_day_text 提供。
  */
 
@@ -19,7 +20,7 @@ const CalFeature *
 cal_feature_traditional (void);
 
 /* 选中日完整传统历法描述（详情文本 + 最优命中节日名），供网格每格
- * tooltip 与 traditional-detail 模块共用；返回值由调用方 g_free */
+ * tooltip 与核心 date-detail 模块共用；返回值由调用方 g_free */
 gchar *
 cal_traditional_build_detail_text (CalSettingsStore *store, GDateTime *day);
 

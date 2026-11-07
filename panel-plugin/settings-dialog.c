@@ -26,6 +26,10 @@ typedef struct
     CalSettingsStore *store;
     GtkWidget *left_list;
     GtkWidget *right_list;
+    GtkWidget *btn_left;        /* ←：右栏 → 左栏 */
+    GtkWidget *btn_right;       /* →：左栏 → 右栏 */
+    GtkWidget *btn_up;
+    GtkWidget *btn_down;
     gboolean   syncing;
 } CalLayoutState;
 
@@ -484,6 +488,114 @@ cal_settings_dialog_list_of (CalLayoutState *state, GtkWidget *widget)
                                         : GTK_LIST_BOX (state->right_list);
 }
 
+/* ── 列表行选中修复辅助 ────────────────────────────────────────── */
+/* GtkListBox 对刚 insert、尚未 map 的行立即 select_row 只会遗留
+ * "selected" 状态标志而不记录为列表选中（视觉假选中、按钮无响应）。
+ * remove 前先 unselect 清标志；选中延迟到行 mapped 之后执行 */
+
+typedef struct
+{
+    GtkListBox *list;
+    GtkListBoxRow *row;
+    gint tries;
+} CalListSelectIdle;
+
+static gboolean
+cal_list_select_when_mapped (gpointer data)
+{
+    CalListSelectIdle *s = data;
+
+    if (gtk_widget_get_parent (GTK_WIDGET (s->row)) !=
+            (GtkWidget *) s->list || s->tries++ > 200)
+    {
+        g_object_unref (s->row);
+        g_slice_free (CalListSelectIdle, s);
+        return FALSE;
+    }
+    if (!gtk_widget_get_mapped (GTK_WIDGET (s->row)))
+        return TRUE;
+    gtk_list_box_select_row (s->list, s->row);
+    g_object_unref (s->row);
+    g_slice_free (CalListSelectIdle, s);
+    return FALSE;
+}
+
+static void
+cal_list_row_reinsert (GtkListBox *from, GtkListBoxRow *row,
+                       GtkListBox *to, gint pos)
+{
+    CalListSelectIdle *s;
+
+    gtk_list_box_unselect_row (from, row);
+    g_object_ref (row);
+    gtk_container_remove (GTK_CONTAINER (from), GTK_WIDGET (row));
+    gtk_list_box_insert (to, GTK_WIDGET (row), pos);
+    s = g_slice_new (CalListSelectIdle);
+    s->list = to;
+    s->row = g_object_ref (row);
+    s->tries = 0;
+    g_timeout_add (30, cal_list_select_when_mapped, s);
+    g_object_unref (row);
+}
+
+/* 依选中位置刷新四按钮可点状态：无选中全灰；左列表选中 → ← 灰、
+ * → 可点；右列表选中 → → 灰、← 可点；↑/↓ 按是否在列表端点 */
+static void
+cal_settings_dialog_layout_buttons_update (CalLayoutState *state)
+{
+    GtkListBoxRow *row = gtk_list_box_get_selected_row (
+        GTK_LIST_BOX (state->left_list));
+    gboolean in_left = row != NULL;
+    gint pos, n;
+
+    if (row == NULL)
+        row = gtk_list_box_get_selected_row (
+            GTK_LIST_BOX (state->right_list));
+
+    if (row == NULL)
+    {
+        gtk_widget_set_sensitive (state->btn_left, FALSE);
+        gtk_widget_set_sensitive (state->btn_right, FALSE);
+        gtk_widget_set_sensitive (state->btn_up, FALSE);
+        gtk_widget_set_sensitive (state->btn_down, FALSE);
+        return;
+    }
+
+    pos = gtk_list_box_row_get_index (row);
+    n = g_list_length (gtk_container_get_children (GTK_CONTAINER (
+        in_left ? state->left_list : state->right_list)));
+
+    gtk_widget_set_sensitive (state->btn_left, !in_left);
+    gtk_widget_set_sensitive (state->btn_right, in_left);
+    gtk_widget_set_sensitive (state->btn_up, pos > 0);
+    gtk_widget_set_sensitive (state->btn_down, pos < n - 1);
+}
+
+/* 任一列表选中变化：清空另一列表的选中（跨列表最多一个选中）+ 刷按钮 */
+static void
+cal_settings_dialog_layout_selection_changed (GtkListBox *list,
+                                              CalLayoutState *state)
+{
+    GtkListBox *other;
+
+    if (state->syncing)
+        return;
+    if (gtk_list_box_get_selected_row (list) == NULL)
+    {
+        cal_settings_dialog_layout_buttons_update (state);
+        return;
+    }
+
+    other = (list == GTK_LIST_BOX (state->left_list))
+        ? GTK_LIST_BOX (state->right_list)
+        : GTK_LIST_BOX (state->left_list);
+    state->syncing = TRUE;
+    gtk_list_box_unselect_all (other);
+    state->syncing = FALSE;
+
+    cal_settings_dialog_layout_buttons_update (state);
+}
+
 static void
 cal_settings_dialog_layout_move (CalLayoutState *state, GtkWidget *list_w,
                                  gint delta, gboolean to_other)
@@ -496,29 +608,19 @@ cal_settings_dialog_layout_move (CalLayoutState *state, GtkWidget *list_w,
     if (row == NULL)
         return;
     pos = gtk_list_box_row_get_index (row);
-    g_object_ref (row);
 
     if (to_other)
     {
         target = (list_w == state->left_list)
             ? GTK_LIST_BOX (state->right_list) : GTK_LIST_BOX (state->left_list);
-        gtk_container_remove (GTK_CONTAINER (list), GTK_WIDGET (row));
-        gtk_list_box_insert (target, GTK_WIDGET (row), -1);
-        gtk_list_box_select_row (target, row);
+        cal_list_row_reinsert (list, row, target, -1);
     }
     else
     {
         if (pos + delta < 0)
-        {
-            g_object_unref (row);
             return;
-        }
-        gtk_list_box_unselect_row (list, row);
-        gtk_container_remove (GTK_CONTAINER (list), GTK_WIDGET (row));
-        gtk_list_box_insert (list, GTK_WIDGET (row), pos + delta);
-        gtk_list_box_select_row (list, row);
+        cal_list_row_reinsert (list, row, list, pos + delta);
     }
-    g_object_unref (row);
     cal_settings_dialog_layout_commit (state);
 }
 
@@ -589,7 +691,18 @@ cal_settings_dialog_build_layout (CalSettingsDialog *dialog)
 
         g_signal_connect (G_OBJECT (b), "clicked", defs[k].cb, state);
         gtk_box_pack_start (GTK_BOX (btns), b, FALSE, FALSE, 0);
+        if (k == 0) state->btn_left = b;
+        else if (k == 1) state->btn_right = b;
+        else if (k == 2) state->btn_up = b;
+        else state->btn_down = b;
     }
+    g_signal_connect (G_OBJECT (state->left_list), "selected-rows-changed",
+                      G_CALLBACK (cal_settings_dialog_layout_selection_changed),
+                      state);
+    g_signal_connect (G_OBJECT (state->right_list), "selected-rows-changed",
+                      G_CALLBACK (cal_settings_dialog_layout_selection_changed),
+                      state);
+    cal_settings_dialog_layout_buttons_update (state);
 
     frame_l = gtk_frame_new (_ ("Left column"));
     gtk_container_add (GTK_CONTAINER (frame_l), scroll_l);

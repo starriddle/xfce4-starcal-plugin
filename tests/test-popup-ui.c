@@ -89,14 +89,14 @@ test_layout_parse (void)
 
     /* 正常解析 */
     items = cal_popup_layout_parse (
-        "L:0:month-grid,R:0:gregorian-detail,R:1:traditional-detail,R:2:special-days");
-    g_assert_cmpuint (items->len, ==, 4);
+        "L:0:month-grid,R:0:date-detail,R:1:special-days");
+    g_assert_cmpuint (items->len, ==, 3);
     g_assert_cmpstr (((CalPopupLayoutItem *) g_ptr_array_index (items, 0))->module_id, ==, "month-grid");
     g_assert_cmpint (((CalPopupLayoutItem *) g_ptr_array_index (items, 0))->column, ==, 'L');
-    g_assert_cmpint (((CalPopupLayoutItem *) g_ptr_array_index (items, 3))->order, ==, 2);
+    g_assert_cmpint (((CalPopupLayoutItem *) g_ptr_array_index (items, 2))->order, ==, 1);
     encoded = cal_popup_layout_encode (items);
     g_assert_cmpstr (encoded, ==,
-        "L:0:month-grid,R:0:gregorian-detail,R:1:traditional-detail,R:2:special-days");
+        "L:0:month-grid,R:0:date-detail,R:1:special-days");
     g_free (encoded);
     g_ptr_array_unref (items);
 
@@ -118,24 +118,28 @@ find_grid_in (GtkBox *box)
     children = gtk_container_get_children (GTK_CONTAINER (box));
     for (iter = children; iter != NULL && found == NULL; iter = iter->next)
     {
-        GtkWidget *content = g_object_get_data (G_OBJECT (iter->data),
-                                                "cal-module-content");
         const CalPopupModule *m = g_object_get_data (G_OBJECT (iter->data),
                                                      "cal-module");
 
-        if (g_strcmp0 (m->module_id, "month-grid") == 0)
-            found = content;
+        if (m != NULL && g_strcmp0 (m->module_id, "month-grid") == 0)
+            found = g_object_get_data (G_OBJECT (iter->data),
+                                       "cal-module-content");
     }
     g_list_free (children);
     return found;
 }
 
+/* 只统计模块行（跳过模块间分割线，2026-11-07 起栏内含 GtkSeparator） */
 static gsize
 column_module_count (GtkBox *box)
 {
     GList *children = gtk_container_get_children (GTK_CONTAINER (box));
-    gsize n = g_list_length (children);
+    GList *iter;
+    gsize n = 0;
 
+    for (iter = children; iter != NULL; iter = iter->next)
+        if (g_object_get_data (G_OBJECT (iter->data), "cal-module") != NULL)
+            n++;
     g_list_free (children);
     return n;
 }
@@ -146,25 +150,28 @@ test_build_panel (void)
     GtkWidget *paned, *lbox, *rbox;
     GtkWidget *grid;
 
-    /* 默认布局：左 1（month-grid），右 3（gregorian-detail →
-     * traditional-detail → special-days） */
+    /* 默认布局：左 1（month-grid），右 2（2026-11-07 合并调整：
+     * date-detail → special-days） */
     paned = cal_popup_modules_build_panel (NULL, NULL, &lbox, &rbox);
     g_assert_true (GTK_IS_PANED (paned));
     g_assert_cmpuint (column_module_count (GTK_BOX (lbox)), ==, 1);
-    g_assert_cmpuint (column_module_count (GTK_BOX (rbox)), ==, 3);
+    g_assert_cmpuint (column_module_count (GTK_BOX (rbox)), ==, 2);
     {
         GList *children = gtk_container_get_children (GTK_CONTAINER (rbox));
         GList *iter;
-        const gchar *ids[3];
+        const gchar *ids[2];
         gint i = 0;
 
         for (iter = children; iter != NULL; iter = iter->next)
-            ids[i++] = ((const CalPopupModule *)
-                        g_object_get_data (G_OBJECT (iter->data),
-                                           "cal-module"))->module_id;
-        g_assert_cmpstr (ids[0], ==, "gregorian-detail");
-        g_assert_cmpstr (ids[1], ==, "traditional-detail");
-        g_assert_cmpstr (ids[2], ==, "special-days");
+        {
+            const CalPopupModule *m = g_object_get_data (G_OBJECT (iter->data),
+                                                         "cal-module");
+
+            if (m != NULL)
+                ids[i++] = m->module_id;
+        }
+        g_assert_cmpstr (ids[0], ==, "date-detail");
+        g_assert_cmpstr (ids[1], ==, "special-days");
         g_list_free (children);
     }
 
@@ -179,12 +186,13 @@ test_build_panel (void)
         g_list_free (cells);
     }
 
-    /* 用户布局：全部移到左栏（未知 id 忽略；未列出模块按默认位置追加） */
+    /* 用户布局：date-detail 移到左栏（未知 id 忽略；未列出模块按默认
+     * 位置追加） */
     g_object_unref (paned);
     paned = cal_popup_modules_build_panel (NULL,
-        "L:0:month-grid,L:1:gregorian-detail,L:9:nonexistent", &lbox, &rbox);
+        "L:0:month-grid,L:1:date-detail,L:9:nonexistent", &lbox, &rbox);
     g_assert_cmpuint (column_module_count (GTK_BOX (lbox)), ==, 2);
-    g_assert_cmpuint (column_module_count (GTK_BOX (rbox)), ==, 2);
+    g_assert_cmpuint (column_module_count (GTK_BOX (rbox)), ==, 1);
     g_object_unref (paned);
 }
 

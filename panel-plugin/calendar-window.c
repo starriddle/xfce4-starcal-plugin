@@ -14,6 +14,7 @@
 #include "calendar-window.h"
 #include "calendar-grid.h"
 #include "popup-modules.h"
+#include "features/traditional/festival-data.h"
 
 struct _CalCalendarWindow
 {
@@ -23,9 +24,6 @@ struct _CalCalendarWindow
     GtkWidget *panel;     /* 两栏模块面板（GtkPaned） */
     CalSettingsStore *store;
     GDateTime *selected;  /* 当前选中日 */
-    /* 弹窗显隐通知（panel-button 借此把主时钟间隔提到 1s/还原） */
-    void (*visible_changed) (gboolean visible, gpointer user_data);
-    gpointer visible_user;
 };
 
 static void
@@ -48,8 +46,6 @@ cal_calendar_window_on_show (GtkWidget *widget,
         g_date_time_unref (window->selected);
     window->selected = now;
     cal_calendar_window_refresh (window);
-    if (window->visible_changed != NULL)
-        window->visible_changed (TRUE, window->visible_user);
 }
 
 static void
@@ -59,8 +55,6 @@ cal_calendar_window_on_hide (GtkWidget *widget,
     /* 弹窗隐藏（Esc/外点/二次点击均经此）时复位锚定按钮 */
     (void) widget;
     gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (window->button), FALSE);
-    if (window->visible_changed != NULL)
-        window->visible_changed (FALSE, window->visible_user);
 }
 
 /* 分隔条拖动 → 持久化（design.md §3.19）；框架内部等分/恢复设置的位置
@@ -113,11 +107,30 @@ cal_calendar_window_on_layout_changed (GObject *store, GParamSpec *pspec,
         cal_calendar_window_refresh (window);
 }
 
+static void cal_calendar_window_on_sources_changed (GObject *store,
+                                                    GParamSpec *pspec,
+                                                    CalCalendarWindow *window);
+static void cal_calendar_window_on_data_reloaded (CalFestivalData *data,
+                                                  CalCalendarWindow *window);
+
 static void
 cal_calendar_window_connect_store (CalCalendarWindow *window)
 {
     g_signal_connect_object (G_OBJECT (window->store), "notify::popup-layout",
                              G_CALLBACK (cal_calendar_window_on_layout_changed),
+                             window, 0);
+    g_signal_connect_object (G_OBJECT (window->store),
+                             "notify::traditional-calendar",
+                             G_CALLBACK (cal_calendar_window_on_sources_changed),
+                             window, 0);
+    g_signal_connect_object (G_OBJECT (window->store),
+                             "notify::day-text-priority",
+                             G_CALLBACK (cal_calendar_window_on_sources_changed),
+                             window, 0);
+    /* 节日数据热重载 → 右栏即时刷新（网格模块已自行接线重建） */
+    g_signal_connect_object (cal_festival_data_get_default (),
+                             CAL_FESTIVAL_DATA_SIGNAL_RELOADED,
+                             G_CALLBACK (cal_calendar_window_on_data_reloaded),
                              window, 0);
 }
 
@@ -232,33 +245,24 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
     xfce_panel_plugin_popup_window (window->plugin, GTK_WINDOW (window->window), NULL);
 }
 
-/* 主时钟 tick（弹窗可见期间驱动实时时间；panel-button 转发） */
-void
-cal_calendar_window_tick (CalCalendarWindow *window)
+/* store 变化即时刷新右栏（历法切换/节日启停排序；网格自身另有重建
+ * 接线，2026-11-07 用户反馈"设置变更弹窗立即生效"） */
+static void
+cal_calendar_window_on_sources_changed (GObject *store, GParamSpec *pspec,
+                                        CalCalendarWindow *window)
 {
-    if (window == NULL)
-        return;
-    if (window->window != NULL && gtk_widget_get_visible (window->window))
-        cal_calendar_window_refresh (window);
+    (void) store;
+    (void) pspec;
+    cal_calendar_window_refresh (window);
 }
 
-/* 弹窗显隐回调（panel-button 用于主时钟间隔提速/还原） */
-void
-cal_calendar_window_set_visible_callback (CalCalendarWindow *window,
-                                          void (*cb) (gboolean visible,
-                                                      gpointer user_data),
-                                          gpointer user_data)
+/* 节日数据热重载 → 右栏（节日信息等）即时刷新 */
+static void
+cal_calendar_window_on_data_reloaded (CalFestivalData *data,
+                                      CalCalendarWindow *window)
 {
-    g_return_if_fail (window != NULL);
-    window->visible_changed = cb;
-    window->visible_user = user_data;
-}
-
-gboolean
-cal_calendar_window_is_visible (CalCalendarWindow *window)
-{
-    return window != NULL && window->window != NULL
-        && gtk_widget_get_visible (window->window);
+    (void) data;
+    cal_calendar_window_refresh (window);
 }
 
 void

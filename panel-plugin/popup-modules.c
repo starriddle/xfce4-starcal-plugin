@@ -4,46 +4,74 @@
 
 #include "popup-modules.h"
 #include "calendar-grid.h"
+#include "features/traditional/traditional.h"
 #include <glib/gi18n.h>
 
-/* ── 核心模块：gregorian-detail（右栏首块，design.md §3.19） ─────── */
+/* ── 核心模块：date-detail（右栏首块，2026-11-07 用户调整：
+ *    公历详情与传统历法详情合并为"日期详情"，两行显示，无时间——
+ *    时间显示归阶段 4 世界时钟模块） ──────────────────────────── */
+
+typedef struct
+{
+    GtkWidget *gregorian;       /* 行 1：公历日期 + 星期 */
+    GtkWidget *traditional;     /* 行 2：传统历法（无则隐藏整行） */
+} DateDetailWidgets;
+
+static void
+date_detail_widgets_free (gpointer data)
+{
+    g_slice_free (DateDetailWidgets, data);
+}
 
 static GtkWidget *
-gregorian_detail_create (CalSettingsStore *store)
+date_detail_create (CalSettingsStore *store)
 {
-    GtkWidget *label = gtk_label_new (NULL);
+    DateDetailWidgets *w = g_slice_new0 (DateDetailWidgets);
+    GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 2);
 
     (void) store;
-    gtk_widget_set_halign (label, GTK_ALIGN_START);
-    gtk_label_set_xalign (GTK_LABEL (label), 0.0);
-    gtk_label_set_line_wrap (GTK_LABEL (label), TRUE);
-    return label;
+    w->gregorian = gtk_label_new (NULL);
+    gtk_widget_set_halign (w->gregorian, GTK_ALIGN_START);
+    gtk_label_set_xalign (GTK_LABEL (w->gregorian), 0.0);
+    w->traditional = gtk_label_new (NULL);
+    gtk_widget_set_halign (w->traditional, GTK_ALIGN_START);
+    gtk_label_set_xalign (GTK_LABEL (w->traditional), 0.0);
+    gtk_label_set_line_wrap (GTK_LABEL (w->traditional), TRUE);
+    gtk_box_pack_start (GTK_BOX (box), w->gregorian, FALSE, FALSE, 0);
+    gtk_box_pack_start (GTK_BOX (box), w->traditional, FALSE, FALSE, 0);
+    g_object_set_data_full (G_OBJECT (box), "cal-date-detail", w,
+                            date_detail_widgets_free);
+    return box;
 }
 
 static void
-gregorian_detail_update (CalSettingsStore *store, GtkWidget *widget,
-                         GDateTime *selected)
+date_detail_update (CalSettingsStore *store, GtkWidget *widget,
+                    GDateTime *selected)
 {
-    GDateTime *now = g_date_time_new_now_local ();
+    DateDetailWidgets *w = g_object_get_data (G_OBJECT (widget),
+                                              "cal-date-detail");
     gchar *date_line = g_date_time_format (selected, "%Y-%m-%d %A");
-    gchar *time_line = g_date_time_format (now, "%H:%M:%S");
-    gchar *text = g_strconcat (date_line, "\n", time_line, NULL);
+    gchar *trad_line = cal_traditional_build_detail_text (store, selected);
 
-    (void) store;
-    gtk_label_set_text (GTK_LABEL (widget), text);
-    g_free (text);
+    gtk_label_set_text (GTK_LABEL (w->gregorian), date_line);
+    /* 传统历法行：仅在选择了历法且日期有效时显示（"—" = 未启用历法，
+     * 按用户要求留空不显示）；无内容保持空，两行布局高度稳定 */
+    if (trad_line == NULL || *trad_line == '\0' ||
+        g_strcmp0 (trad_line, "—") == 0)
+        gtk_label_set_text (GTK_LABEL (w->traditional), "");
+    else
+        gtk_label_set_text (GTK_LABEL (w->traditional), trad_line);
     g_free (date_line);
-    g_free (time_line);
-    g_date_time_unref (now);
+    g_free (trad_line);
 }
 
-static const CalPopupModule gregorian_detail_module =
+static const CalPopupModule date_detail_module =
 {
-    "gregorian-detail",
-    NULL,                       /* 无标题（右栏首块即面板详情） */
+    "date-detail",
+    N_ ("Date details"),
     "right", 0,
-    gregorian_detail_create,
-    gregorian_detail_update,
+    date_detail_create,
+    date_detail_update,
 };
 
 /* ── 注册表 ─────────────────────────────────────────────────────── */
@@ -64,7 +92,7 @@ cal_popup_modules_get_registered (gsize *n)
         gsize n_features, i;
 
         modules[count++] = cal_month_grid_module ();          /* 左 0 */
-        modules[count++] = &gregorian_detail_module;          /* 右 0 */
+        modules[count++] = &date_detail_module;               /* 右 0 */
 
         features = cal_features_get_all (&n_features);
         for (i = 0; i < n_features; i++)
@@ -366,20 +394,19 @@ cal_popup_modules_build_panel (CalSettingsStore *store,
             GtkWidget *content = p->module->create (store);
             GtkWidget *row = gtk_box_new (GTK_ORIENTATION_VERTICAL, 2);
 
-            if (p->module->title != NULL)
+            /* 同侧模块间分割线（首个模块不加；与内容保持 8px 距离，
+             * 2026-11-07 用户要求） */
+            if (i > 0)
             {
-                GtkWidget *title = gtk_label_new (NULL);
-                GtkStyleContext *ctx = gtk_widget_get_style_context (title);
-                gchar *markup = g_markup_printf_escaped (
-                    "<b>%s</b>", _ (p->module->title));
+                GtkWidget *sep = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
 
-                gtk_style_context_add_class (ctx, "cal-module-title");
-                gtk_label_set_markup (GTK_LABEL (title), markup);
-                g_free (markup);
-                gtk_widget_set_halign (title, GTK_ALIGN_START);
-                gtk_box_pack_start (GTK_BOX (row), title, FALSE, FALSE, 0);
+                gtk_widget_set_margin_top (sep, 8);
+                gtk_widget_set_margin_bottom (sep, 8);
+                gtk_box_pack_start (target, sep, FALSE, FALSE, 0);
             }
 
+            /* 模块标题不在弹窗渲染（2026-11-07 用户要求）；title 仅作
+             * 设置"日历布局"列表的显示名 */
             gtk_box_pack_start (GTK_BOX (row), content, TRUE, TRUE, 0);
             g_object_set_data (G_OBJECT (row), "cal-module",
                                (gpointer) p->module);

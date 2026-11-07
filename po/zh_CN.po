@@ -94,6 +94,14 @@ msgstr "右栏"
 msgid "OK"
 msgstr "确定"
 
+#: panel-plugin/calendar-grid.c:760
+msgid "Month grid"
+msgstr "月历面板"
+
+#: panel-plugin/popup-modules.c:32
+msgid "Date details"
+msgstr "日期详情"
+
 #: panel-plugin/calendar-grid.c:601
 msgid "Cancel"
 msgstr "取消"

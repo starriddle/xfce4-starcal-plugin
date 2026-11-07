@@ -1,7 +1,7 @@
 /*
  * features/traditional/traditional.c - 传统历法 feature 实现（design.md §3.6/§3.10）
  *
- * - traditional-detail：选中日的传统历法详情（按 store 的 traditional-calendar
+ * - （2026-11-07 调整）传统历法详情并入核心 date-detail 模块；原
  *   选择后端格式化）+ 命中节日时追加"· 节日名"；未启用传统历法显示"—"。
  * - special-days（"节日信息"）：选中日全部命中逐行列出（类别标注），无命中
  *   显示"—"；custom 条目标注"自定义"。
@@ -89,6 +89,7 @@ build_detail_text (CalSettingsStore *store, GDateTime *selected)
     CalFestivalData *data = cal_festival_data_get_default ();
     CalTradDate ld = { 0, };
     gchar *detail = NULL;
+    gchar **enabled_order = enabled_order_from_store (store);
     GPtrArray *hits;
 
     if (backend == NULL)
@@ -98,7 +99,8 @@ build_detail_text (CalSettingsStore *store, GDateTime *selected)
     else
         detail = g_strdup (_ ("Out of supported range (1900-2100)"));
 
-    hits = cal_festival_data_get_hits (data, selected, NULL);
+    hits = cal_festival_data_get_hits (data, selected,
+                                       (const gchar * const *) enabled_order);
     if (hits->len > 0)
     {
         CalFestivalItem *first = g_ptr_array_index (hits, 0);
@@ -108,6 +110,7 @@ build_detail_text (CalSettingsStore *store, GDateTime *selected)
         detail = joined;
     }
     g_ptr_array_unref (hits);
+    g_strfreev (enabled_order);
 
     return detail;
 }
@@ -132,10 +135,13 @@ special_days_line_new (const gchar *text)
 }
 
 static void
-fill_special_days (GtkWidget *lines, GDateTime *selected)
+fill_special_days (CalSettingsStore *store, GtkWidget *lines,
+                   GDateTime *selected)
 {
     CalFestivalData *data = cal_festival_data_get_default ();
+    gchar **enabled_order = enabled_order_from_store (store);
     GPtrArray *hits;
+    GPtrArray *cats;
     GList *children, *iter;
     guint i;
 
@@ -145,7 +151,14 @@ fill_special_days (GtkWidget *lines, GDateTime *selected)
         gtk_container_remove (GTK_CONTAINER (lines), GTK_WIDGET (iter->data));
     g_list_free (children);
 
-    hits = cal_festival_data_get_hits (data, selected, NULL);
+    hits = cal_festival_data_get_hits (data, selected,
+                                       (const gchar * const *) enabled_order);
+    /* 类别显示名一次性取回（深拷贝数组），在全部行拼完后再释放——
+     * 之前在循环内 unref 后仍引用 display_name，构成 use-after-free
+     * （表现为节日信息乱码且随每次刷新变化） */
+    cats = hits->len > 0
+        ? cal_festival_data_get_categories (data) : NULL;
+
     if (hits->len == 0)
     {
         gtk_box_pack_start (GTK_BOX (lines), special_days_line_new ("—"),
@@ -160,15 +173,16 @@ fill_special_days (GtkWidget *lines, GDateTime *selected)
             const gchar *category;
 
             if (item->is_custom)
+            {
                 category = _ ("Custom");
+            }
             else
             {
                 /* 类别标注：数据文件的类型显示名（locale 已解析） */
-                GPtrArray *cats = cal_festival_data_get_categories (data);
                 guint j;
 
                 category = item->type_id;
-                for (j = 0; j < cats->len; j++)
+                for (j = 0; cats != NULL && j < cats->len; j++)
                 {
                     CalFestivalCategory *cat = g_ptr_array_index (cats, j);
 
@@ -178,7 +192,6 @@ fill_special_days (GtkWidget *lines, GDateTime *selected)
                         break;
                     }
                 }
-                g_ptr_array_unref (cats);
             }
 
             text = g_strconcat (category, " · ", item->name, NULL);
@@ -187,7 +200,10 @@ fill_special_days (GtkWidget *lines, GDateTime *selected)
             g_free (text);
         }
     }
+    if (cats != NULL)
+        g_ptr_array_unref (cats);
     g_ptr_array_unref (hits);
+    g_strfreev (enabled_order);
 
     gtk_widget_show_all (lines);
 }
@@ -197,10 +213,8 @@ fill_special_days (GtkWidget *lines, GDateTime *selected)
 typedef struct
 {
     CalSettingsStore *store;    /* traditional-calendar/day-text-priority 读取 */
-    GtkWidget *label;           /* traditional-detail：单行详情 */
     GtkWidget *lines;           /* special-days：逐行命中的 GtkBox */
     GDateTime *last_selected;   /* 最近一次选中日（热重载刷新用，NULL=今天） */
-    gboolean   is_detail;       /* detail 模块或 special-days 模块 */
 } TradModuleState;
 
 static void
@@ -244,28 +258,15 @@ on_data_reloaded (CalFestivalData *data, GtkWidget *widget)
 }
 
 static GtkWidget *
-trad_module_create (CalSettingsStore *store, gboolean is_detail)
+trad_module_create (CalSettingsStore *store)
 {
     TradModuleState *state;
     GtkWidget *widget;
 
     state = g_slice_new0 (TradModuleState);
     state->store = (store != NULL) ? g_object_ref (store) : NULL;
-    state->is_detail = is_detail;
-
-    if (is_detail)
-    {
-        state->label = gtk_label_new (NULL);
-        gtk_widget_set_halign (state->label, GTK_ALIGN_START);
-        gtk_label_set_xalign (GTK_LABEL (state->label), 0.0);
-        gtk_label_set_line_wrap (GTK_LABEL (state->label), TRUE);
-        widget = state->label;
-    }
-    else
-    {
-        state->lines = gtk_box_new (GTK_ORIENTATION_VERTICAL, 2);
-        widget = state->lines;
-    }
+    state->lines = gtk_box_new (GTK_ORIENTATION_VERTICAL, 2);
+    widget = state->lines;
 
     g_object_set_data_full (G_OBJECT (widget), "cal-trad-state", state,
                             trad_module_state_free);
@@ -280,15 +281,9 @@ trad_module_create (CalSettingsStore *store, gboolean is_detail)
 }
 
 GtkWidget *
-cal_traditional_module_create_detail (CalSettingsStore *store)
-{
-    return trad_module_create (store, TRUE);
-}
-
-GtkWidget *
 cal_traditional_module_create_special_days (CalSettingsStore *store)
 {
-    return trad_module_create (store, FALSE);
+    return trad_module_create (store);
 }
 
 void
@@ -310,17 +305,7 @@ cal_traditional_module_update (CalSettingsStore *store,
         g_date_time_unref (state->last_selected);
     state->last_selected = g_date_time_ref (selected);
 
-    if (state->is_detail)
-    {
-        gchar *text = build_detail_text (store, selected);
-
-        gtk_label_set_text (GTK_LABEL (state->label), text);
-        g_free (text);
-    }
-    else
-    {
-        fill_special_days (state->lines, selected);
-    }
+    fill_special_days (store, state->lines, selected);
 }
 
 /* ── 设置区块 UI（design.md §3.8/§3.12） ────────────────────────── */
@@ -331,6 +316,10 @@ typedef struct
     GtkWidget *calendar_combo;
     GtkWidget *enabled_list;    /* 启用类别（GtkListBox） */
     GtkWidget *disabled_list;   /* 停用类别 */
+    GtkWidget *btn_up;
+    GtkWidget *btn_down;
+    GtkWidget *btn_enable;      /* ←：停用 → 启用 */
+    GtkWidget *btn_disable;     /* →：启用 → 停用 */
     gboolean   syncing;         /* 重填列表期间抑制信号 */
 } TradSettingsState;
 
@@ -385,6 +374,8 @@ category_row_new (const gchar *type_id, const gchar *display_name)
     return row;
 }
 
+static void priority_buttons_update (TradSettingsState *state);
+
 static void
 priority_list_refresh (TradSettingsState *state)
 {
@@ -432,12 +423,66 @@ priority_list_refresh (TradSettingsState *state)
     gtk_widget_show_all (state->enabled_list);
     gtk_widget_show_all (state->disabled_list);
     state->syncing = FALSE;
+    priority_buttons_update (state);
+}
+
+/* ── 列表行选中修复辅助 ────────────────────────────────────────── */
+/* GtkListBox 对刚 insert、尚未 map 的行立即 select_row 只会遗留
+ * "selected" 状态标志而不记录为列表选中（实测复现：视觉假选中、
+ * 按钮查询 get_selected_row 为 NULL 无响应、unselect_row 也清不掉）。
+ * 故：remove 前先 unselect 清标志；选中延迟到行 mapped 之后执行 */
+
+typedef struct
+{
+    GtkListBox *list;
+    GtkListBoxRow *row;
+    gint tries;
+} ListSelectIdle;
+
+static gboolean
+list_select_when_mapped (gpointer data)
+{
+    ListSelectIdle *s = data;
+
+    if (gtk_widget_get_parent (GTK_WIDGET (s->row)) !=
+            (GtkWidget *) s->list || s->tries++ > 200)
+    {
+        g_object_unref (s->row);
+        g_slice_free (ListSelectIdle, s);
+        return FALSE;
+    }
+    if (!gtk_widget_get_mapped (GTK_WIDGET (s->row)))
+        return TRUE;
+    gtk_list_box_select_row (s->list, s->row);
+    g_object_unref (s->row);
+    g_slice_free (ListSelectIdle, s);
+    return FALSE;
+}
+
+/* 行移动/重插共用：from 中移除（先清选中）→ to 的 pos 处插入 →
+ * 行 mapped 后恢复选中 */
+static void
+list_row_reinsert (GtkListBox *from, GtkListBoxRow *row,
+                   GtkListBox *to, gint pos)
+{
+    ListSelectIdle *s;
+
+    gtk_list_box_unselect_row (from, row);
+    g_object_ref (row);
+    gtk_container_remove (GTK_CONTAINER (from), GTK_WIDGET (row));
+    gtk_list_box_insert (to, GTK_WIDGET (row), pos);
+    s = g_slice_new (ListSelectIdle);
+    s->list = to;
+    s->row = g_object_ref (row);
+    s->tries = 0;
+    g_timeout_add (30, list_select_when_mapped, s);
+    g_object_unref (row);
 }
 
 static void
-priority_move_selected (TradSettingsState *state, gint delta)
+priority_move_selected (TradSettingsState *state, gint delta,
+                        GtkListBox *list)
 {
-    GtkListBox *list = GTK_LIST_BOX (state->enabled_list);
     GtkListBoxRow *row = gtk_list_box_get_selected_row (list);
     gint pos;
 
@@ -446,12 +491,7 @@ priority_move_selected (TradSettingsState *state, gint delta)
     pos = gtk_list_box_row_get_index (row);
     if (pos + delta < 0)
         return;
-    gtk_list_box_unselect_row (list, row);
-    g_object_ref (row);
-    gtk_container_remove (GTK_CONTAINER (list), GTK_WIDGET (row));
-    gtk_list_box_insert (list, GTK_WIDGET (row), pos + delta);
-    g_object_unref (row);
-    gtk_list_box_select_row (list, row);
+    list_row_reinsert (list, row, list, pos + delta);
     priority_list_commit (state);
 }
 
@@ -470,26 +510,90 @@ priority_toggle_selected (TradSettingsState *state, gboolean to_disabled)
     id = g_object_get_data (G_OBJECT (row), "cal-category-id");
     if (id == NULL)
         return;
-    g_object_ref (row);
-    gtk_container_remove (GTK_CONTAINER (from), GTK_WIDGET (row));
-    gtk_list_box_insert (to, GTK_WIDGET (row), -1);
-    g_object_unref (row);
-    gtk_list_box_select_row (to, row);
+    list_row_reinsert (from, row, to, -1);
     priority_list_commit (state);
+}
+
+/* ↑/↓ 作用于"有选中的那个列表"（停用列表顺序不落盘，重排无副作用） */
+static GtkListBox *
+priority_active_list (TradSettingsState *state)
+{
+    if (gtk_list_box_get_selected_row (GTK_LIST_BOX (state->enabled_list))
+        != NULL)
+        return GTK_LIST_BOX (state->enabled_list);
+    return GTK_LIST_BOX (state->disabled_list);
+}
+
+/* 依选中位置刷新四按钮可点状态（规格同"日历布局"区块，2026-11-07）：
+ * 无选中全灰；启用列表选中 → ← 灰、→ 可点；停用列表选中 → → 灰、
+ * ← 可点；↑/↓ 按是否在列表端点 */
+static void
+priority_buttons_update (TradSettingsState *state)
+{
+    GtkListBoxRow *row = gtk_list_box_get_selected_row (
+        GTK_LIST_BOX (state->enabled_list));
+    gboolean in_enabled = row != NULL;
+    gint pos, n;
+
+    if (row == NULL)
+        row = gtk_list_box_get_selected_row (
+            GTK_LIST_BOX (state->disabled_list));
+
+    if (row == NULL)
+    {
+        gtk_widget_set_sensitive (state->btn_enable, FALSE);
+        gtk_widget_set_sensitive (state->btn_disable, FALSE);
+        gtk_widget_set_sensitive (state->btn_up, FALSE);
+        gtk_widget_set_sensitive (state->btn_down, FALSE);
+        return;
+    }
+
+    pos = gtk_list_box_row_get_index (row);
+    n = g_list_length (gtk_container_get_children (GTK_CONTAINER (
+        in_enabled ? state->enabled_list : state->disabled_list)));
+
+    gtk_widget_set_sensitive (state->btn_enable, !in_enabled);
+    gtk_widget_set_sensitive (state->btn_disable, in_enabled);
+    gtk_widget_set_sensitive (state->btn_up, pos > 0);
+    gtk_widget_set_sensitive (state->btn_down, pos < n - 1);
+}
+
+/* 任一列表选中变化：清空另一列表的选中（跨列表最多一个选中）+ 刷按钮 */
+static void
+on_priority_selection_changed (GtkListBox *list, TradSettingsState *state)
+{
+    GtkListBox *other;
+
+    if (state->syncing)
+        return;
+    if (gtk_list_box_get_selected_row (list) == NULL)
+    {
+        priority_buttons_update (state);
+        return;
+    }
+
+    other = (list == GTK_LIST_BOX (state->enabled_list))
+        ? GTK_LIST_BOX (state->disabled_list)
+        : GTK_LIST_BOX (state->enabled_list);
+    state->syncing = TRUE;
+    gtk_list_box_unselect_all (other);
+    state->syncing = FALSE;
+
+    priority_buttons_update (state);
 }
 
 static void
 on_priority_up (GtkButton *button, TradSettingsState *state)
 {
     (void) button;
-    priority_move_selected (state, -1);
+    priority_move_selected (state, -1, priority_active_list (state));
 }
 
 static void
 on_priority_down (GtkButton *button, TradSettingsState *state)
 {
     (void) button;
-    priority_move_selected (state, +1);
+    priority_move_selected (state, +1, priority_active_list (state));
 }
 
 static void
@@ -612,7 +716,18 @@ traditional_create_settings_block (CalSettingsStore *store)
             g_signal_connect (G_OBJECT (b), "clicked",
                               button_defs[k].cb, state);
             gtk_box_pack_start (GTK_BOX (btns), b, FALSE, FALSE, 0);
+            if (k == 0) state->btn_up = b;
+            else if (k == 1) state->btn_down = b;
+            else if (k == 2) state->btn_enable = b;
+            else state->btn_disable = b;
         }
+        g_signal_connect (G_OBJECT (state->enabled_list),
+                          "selected-rows-changed",
+                          G_CALLBACK (on_priority_selection_changed), state);
+        g_signal_connect (G_OBJECT (state->disabled_list),
+                          "selected-rows-changed",
+                          G_CALLBACK (on_priority_selection_changed), state);
+        priority_buttons_update (state);
 
         enabled_frame = gtk_frame_new (_ ("Enabled"));
         gtk_container_add (GTK_CONTAINER (enabled_frame), scroll_enabled);
@@ -633,15 +748,10 @@ traditional_create_settings_block (CalSettingsStore *store)
 
 /* ── 模块表与 feature ─────────────────────────────────────────── */
 
+/* 2026-11-07 用户调整：传统历法详情并入核心"日期详情"模块
+ * （date-detail），本 feature 只贡献 special-days */
 static const CalPopupModule traditional_modules[] =
 {
-    {
-        "traditional-detail",
-        N_ ("Traditional Calendar"),
-        "right", 1,
-        cal_traditional_module_create_detail,
-        cal_traditional_module_update,
-    },
     {
         "special-days",
         N_ ("Festival Info"),

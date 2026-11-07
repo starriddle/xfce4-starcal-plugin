@@ -31,6 +31,10 @@ cal_calendar_grid_new (CalSettingsStore *store);
 void
 cal_calendar_grid_set_week_start (CalCalendarGrid *grid, gint week_start);
 
+/* 全量重绘（选中日不变，重取副行/类别等派生内容） */
+void
+cal_calendar_grid_refresh (CalCalendarGrid *grid);
+
 GDateTime *
 cal_calendar_grid_get_selected (CalCalendarGrid *grid);
 
