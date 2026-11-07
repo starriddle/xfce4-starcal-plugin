@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: xfce4-calendar-plugin 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-04 03:00+0800\n"
+"POT-Creation-Date: 2026-11-08 02:49+0800\n"
 "PO-Revision-Date: 2026-11-04 03:00+0800\n"
 "Last-Translator: chen\n"
 "Language-Team: Chinese (Simplified)\n"
@@ -15,102 +15,185 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-msgid "Calendar"
-msgstr "日历"
-
-msgid "Calendar panel plugin with traditional calendars and world clock"
-msgstr "日历面板插件：支持传统历法与世界时钟"
-
-msgid "24-hour"
-msgstr "24 小时制"
-
-msgid "12-hour"
-msgstr "12 小时制"
-
-msgid "With seconds"
-msgstr "显示秒"
-
-msgid "Date and time"
-msgstr "日期和时间"
-
+#: panel-plugin/settings-dialog.c:260 features/traditional/traditional.c:222
 msgid "Custom"
 msgstr "自定义"
 
-msgid "Display format:"
-msgstr "显示格式："
-
-msgid "Show _tooltip"
-msgstr "显示悬浮提示(_T)"
-
-msgid "Tooltip format:"
-msgstr "悬浮提示格式："
-
-msgid "Calendar settings"
-msgstr "日历设置"
-
-msgid "_Close"
-msgstr "关闭(_C)"
-
-msgid "Traditional Calendar"
-msgstr "传统历法"
-
-msgid "Festival Info"
-msgstr "节日信息"
-
-msgid "Lunar (built-in)"
-msgstr "农历（内置）"
-
-msgid "Lunar (ICU)"
-msgstr "农历（ICU）"
-
-msgid "Buddhist (ICU)"
-msgstr "佛历（ICU）"
-
-msgid "None"
-msgstr "无"
-
-msgid "Out of supported range (1900-2100)"
-msgstr "超出支持范围（1900–2100）"
-
-msgid "Traditional calendar:"
-msgstr "传统历法："
-
-msgid "Enabled"
-msgstr "启用"
-
-msgid "Disabled"
-msgstr "停用"
-
+#: panel-plugin/settings-dialog.c:325
 msgid "Week starts on:"
 msgstr "周起始："
 
-msgid "Left column"
-msgstr "左栏"
-
-msgid "Right column"
-msgstr "右栏"
-
-#: panel-plugin/settings-dialog.c
+#: panel-plugin/settings-dialog.c:356
 msgid "Month label format:"
 msgstr "年月格式："
 
-#: panel-plugin/calendar-grid.c
+#: panel-plugin/settings-dialog.c:474
+msgid "Weather"
+msgstr "天气"
+
+#: panel-plugin/settings-dialog.c:847
+msgid "Left column"
+msgstr "左栏"
+
+#: panel-plugin/settings-dialog.c:849
+msgid "Right column"
+msgstr "右栏"
+
+#: panel-plugin/settings-dialog.c:881
+msgid "Calendar"
+msgstr "日历"
+
+#: panel-plugin/settings-dialog.c:882
+msgid "Calendar settings"
+msgstr "日历设置"
+
+#: panel-plugin/settings-dialog.c:885
+msgid "_Close"
+msgstr "关闭(_C)"
+
+#: panel-plugin/settings-dialog.c:893
+msgid "Display format:"
+msgstr "显示格式："
+
+#: panel-plugin/settings-dialog.c:895
+msgid "Show _tooltip"
+msgstr "显示悬浮提示(_T)"
+
+#: panel-plugin/settings-dialog.c:900
+msgid "Tooltip format:"
+msgstr "悬浮提示格式："
+
+#: panel-plugin/calendar-grid.c:638
 msgid "Today"
 msgstr "今日"
 
-#: panel-plugin/calendar-grid.c:600
+#: panel-plugin/calendar-grid.c:653
 msgid "OK"
 msgstr "确定"
 
-#: panel-plugin/calendar-grid.c:760
-msgid "Month grid"
-msgstr "月历面板"
-
-#: panel-plugin/popup-modules.c:32
-msgid "Date details"
-msgstr "日期详情"
-
-#: panel-plugin/calendar-grid.c:601
+#: panel-plugin/calendar-grid.c:654
 msgid "Cancel"
 msgstr "取消"
 
+#: panel-plugin/calendar-grid.c:861
+msgid "Month grid"
+msgstr "月历面板"
+
+#: core/format.c:12
+msgid "24-hour"
+msgstr "24 小时制"
+
+#: core/format.c:13
+msgid "12-hour"
+msgstr "12 小时制"
+
+#: core/format.c:14
+msgid "With seconds"
+msgstr "显示秒"
+
+#: core/format.c:15
+msgid "Date and time"
+msgstr "日期和时间"
+
+#: features/traditional/chinese-lunar.c:244
+#: features/traditional/traditional.c:676
+msgid "Lunar (built-in)"
+msgstr "农历（内置）"
+
+#: features/traditional/traditional.c:99
+msgid "Out of supported range (1900-2100)"
+msgstr "超出支持范围（1900–2100）"
+
+#: features/traditional/traditional.c:675
+msgid "None"
+msgstr "无"
+
+#: features/traditional/traditional.c:677
+msgid "Lunar (ICU)"
+msgstr "农历（ICU）"
+
+#: features/traditional/traditional.c:678
+msgid "Buddhist (ICU)"
+msgstr "佛历（ICU）"
+
+#: features/traditional/traditional.c:718
+msgid "Traditional calendar:"
+msgstr "传统历法："
+
+#: features/traditional/traditional.c:777
+msgid "Enabled"
+msgstr "启用"
+
+#: features/traditional/traditional.c:779
+msgid "Disabled"
+msgstr "停用"
+
+#: features/traditional/traditional.c:803
+msgid "Festival Info"
+msgstr "节日信息"
+
+#: features/traditional/traditional.c:835
+msgid "Traditional Calendar"
+msgstr "传统历法"
+
+#: features/worldclock/worldclock-module.c:261
+msgid "Local"
+msgstr "本地"
+
+#: features/worldclock/worldclock-module.c:302
+#: features/worldclock/worldclock-module.c:320
+msgid "World Time"
+msgstr "世界时间"
+
+#: features/worldclock/worldclock-settings.c:279
+#: features/worldclock/worldclock-settings.c:489
+msgid "Select a city from the dropdown candidates"
+msgstr "请从下拉候选中选择城市"
+
+#: features/worldclock/worldclock-settings.c:401
+msgid "Add World Time"
+msgstr "添加世界时间"
+
+#: features/worldclock/worldclock-settings.c:405
+#, fuzzy
+msgid "_Cancel"
+msgstr "取消"
+
+#: features/worldclock/worldclock-settings.c:406
+#, fuzzy
+msgid "_OK"
+msgstr "确定"
+
+#: features/worldclock/worldclock-settings.c:420
+msgid "Name:"
+msgstr "名称："
+
+#: features/worldclock/worldclock-settings.c:430
+msgid "IANA:"
+msgstr "IANA:"
+
+#: features/worldclock/worldclock-settings.c:461
+msgid "UTC:"
+msgstr "UTC:"
+
+#: features/worldclock/worldclock-settings.c:495
+msgid "Name cannot be empty"
+msgstr "名称不能为空"
+
+#: features/worldclock/worldclock-settings.c:538
+msgid "Name"
+msgstr "名称"
+
+#: features/worldclock/worldclock-settings.c:542
+msgid "IANA time zone"
+msgstr "IANA 时区"
+
+#: features/worldclock/worldclock-settings.c:545
+msgid "UTC offset"
+msgstr "UTC 偏移量"
+
+#~ msgid "Calendar panel plugin with traditional calendars and world clock"
+#~ msgstr "日历面板插件：支持传统历法与世界时钟"
+
+#~ msgid "Date details"
+#~ msgstr "日期详情"

@@ -7,3 +7,5 @@ panel-plugin/calendar-grid.c
 core/format.c
 features/traditional/chinese-lunar.c
 features/traditional/traditional.c
+features/worldclock/worldclock-module.c
+features/worldclock/worldclock-settings.c
