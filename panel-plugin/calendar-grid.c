@@ -233,8 +233,11 @@ apply_cell_style (GtkWidget *day_label, GtkWidget *cell_box,
 }
 
 static const gchar grid_css[] =
+    /* 颜色随面板/系统主题自动变换：文字与背景用主题默认 fg/bg（未写即继承），
+     * 高亮用主题符号色，周末红用主题 error 红——均为符号色，亮/暗主题各自取值，
+     * 无任何硬编码 RGB（design.md §3.14 类别→颜色映射） */
     ".cal-dim { opacity: 0.45; }\n"
-    ".cal-day-num.cal-weekend { color: #cc4444; }\n"
+    ".cal-day-num.cal-weekend { color: @error_color; }\n"
     ".cal-today { background: alpha(@theme_selected_bg_color, 0.25); border-radius: 4px; }\n"
     ".cal-selected { background: alpha(@theme_selected_bg_color, 0.45); border-radius: 4px; }\n"
     ".cal-sub { font-size: 80%; opacity: 0.8; }\n"

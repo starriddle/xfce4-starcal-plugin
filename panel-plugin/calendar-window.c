@@ -92,6 +92,7 @@ cal_calendar_window_on_layout_changed (GObject *store, GParamSpec *pspec,
         cal_settings_store_get_popup_layout (CAL_SETTINGS_STORE (store)),
         NULL, NULL);
     gtk_container_add (GTK_CONTAINER (window->window), window->panel);
+    gtk_widget_show_all (window->panel);    /* 重建后同样要级联显示 */
     if (pos > 0)
         cal_settings_store_set_paned_position (window->store, pos);
     if (window->selected != NULL)
@@ -156,12 +157,16 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
         window->window = gtk_window_new (GTK_WINDOW_TOPLEVEL);
         gtk_widget_set_name (window->window, "calendar-popup");
 
-        /* 两栏模块面板（布局来自 store 的 popup-layout；空 = 默认布局） */
+        /* 两栏模块面板（布局来自 store 的 popup-layout；空 = 默认布局）。
+         * xfce_panel_plugin_popup_window 只 gtk_widget_show 窗口本身
+         * （GTK3 不级联显示子件），内容必须自行 show_all——对照时钟插件
+         * clock.c 的 gtk_widget_show (plugin->calendar) */
         window->panel = cal_popup_modules_build_panel (
             window->store,
             cal_settings_store_get_popup_layout (window->store),
             NULL, NULL);
         gtk_container_add (GTK_CONTAINER (window->window), window->panel);
+        gtk_widget_show_all (window->panel);
 
         /* paned-position 持久化（-1 = 自动；双向同步） */
         {

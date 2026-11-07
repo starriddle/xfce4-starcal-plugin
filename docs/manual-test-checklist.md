@@ -103,13 +103,43 @@
   - [ ] 阶段 1–2 回归：时间显示 / 主格式切换 / tooltip 独立格式（秒数跳动）/
         点击弹窗开关与定位 / 设置重启面板后保留 / 多实例互不影响
   - [ ] 上述批次 D/E 手测项逐条执行
+  - [ ] 系统主题亮/暗切换：弹窗内容颜色随主题变化（批次 G 新增）
   - [ ] `LANG=zh_CN` 全界面中文复查
   - [ ] 移除插件、崩溃隔离（面板不随插件退出）
 - 提交记录（阶段 3 全批次）：eb07dd7、5ea7efd、f9a7d0c、6e1c37d（A）、
   6cd5535、77087fc、55032cb、4362ac0（B）、a62ccaa、d044d07（C）、
-  25635df、99db332（D）、bbe9136、5fadf6f（E）、本提交（F）。
+  25635df、99db332（D）、bbe9136、5fadf6f（E）、84522a7（F）。
 
-## 验证环境备忘
+## 批次 G 验收问题修复（2026-11-07，用户人工验收首日反馈，随修随验）
+
+1. **弹窗空窗口（严重，已修复）**：点击面板时间弹出空窗口、无任何内容。
+   - 根因：`xfce_panel_plugin_popup_window()` 只对窗口本身 `gtk_widget_show`
+     （GTK3 显示容器不级联显示子件），插件内容从未 show。对照时钟插件
+     clock.c 的显式 `gtk_widget_show (plugin->calendar)`；此前自动化测试
+     因自行 `gtk_widget_show_all (win)` 掩盖了这一缺口。
+   - 修复：calendar-window.c 首建与 popup-layout 重建两处补
+     `gtk_widget_show_all (panel)`。
+   - 离屏复现/验证（broadwayd）：修复前渲染为纯空白窗口；修复后内容完整、
+     窗口取自然尺寸。
+2. **弹窗颜色随面板主题自适应（用户补充需求，已确认支持并补齐）**：面板有
+   亮/暗两种主题（随系统主题切换），弹窗文字与背景色需跟随。
+   - 确认：文字/背景本就继承主题 fg/bg，今日/选中高亮用
+     `@theme_selected_bg_color`，邻月灰显/副行用 opacity——均自适应；
+   - 唯一硬编码 weekend 红 `#cc4444` 改为 `@error_color`（主题符号色：
+     Yaru=#c7162b、Adwaita 亮/暗各自取值），弹窗 CSS 现零硬编码颜色。
+   - 离屏截图自查（GTK_THEME=Yaru / Yaru:dark / Adwaita / Adwaita:dark）：
+     四主题下文字/背景/今日高亮/周末红全部随主题变化（Adwaita 暗色红与
+     Yaru 明显不同，证明符号色逐主题解析）。
+3. 新增人工验证项：
+   - [ ] 系统主题亮/暗切换后重新打开弹窗：文字、背景、今日/选中高亮、
+         周末红均随主题变化，无刺眼硬编码色
+
+## 验证环境备忘（批次 G 增补）
+
+- 本机 GTK 3.24.52 的 broadway 客户端无论 DISPLAY 为何一律连接
+  `$XDG_RUNTIME_DIR/broadway1.socket`：验证必须 `broadwayd :0`（旧备忘的
+  `:5` 会绑到 broadway6.socket 导致客户端报 "no display"）；验证前先清理
+  遗留 broadwayd 进程。
 
 - 本机 Xubuntu 26.10 / Xfce 4.20 / GTK 3.24.52，`xfce4-panel -r` 直接验证；
   连续重启间隔 ≥ 60 秒（避免误报"插件重启不止一次"提示）。
