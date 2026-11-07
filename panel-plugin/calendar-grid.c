@@ -39,10 +39,8 @@ struct _CalCalendarGrid
 
     GtkWidget *label_month;         /* "年月"标签（点击弹选择器） */
     GtkWidget *picker_revealer;     /* 年月选择器容器（内嵌 Revealer） */
-    GtkWidget *year_view;           /* 年份列表（9 行视口，当前居中） */
-    GtkWidget *month_view;          /* 月份列表 */
-    GtkListStore *year_store;
-    GtkListStore *month_store;
+    GtkWidget *picker_year;         /* 年份下拉 */
+    GtkWidget *picker_month;        /* 月份下拉 */
     GtkWidget *grid;                /* 7 列 GtkGrid：表头 + 42 格 */
 };
 
@@ -485,6 +483,18 @@ cal_calendar_grid_on_scroll (GtkWidget      *widget,
     return TRUE;
 }
 
+/* 清空 GtkComboBoxText 全部条目 */
+static void
+combo_text_clear (GtkComboBoxText *combo)
+{
+    GtkTreeModel *model = gtk_combo_box_get_model (GTK_COMBO_BOX (combo));
+    gint n = gtk_tree_model_iter_n_children (model, NULL);
+    gint i;
+
+    for (i = n - 1; i >= 0; i--)
+        gtk_combo_box_text_remove (combo, i);
+}
+
 /* "今日"：切回当前月并选中当天（已选中当天时为无动作，无闪烁） */
 static void
 cal_calendar_grid_on_today_clicked (GtkButton *button, CalCalendarGrid *grid)
@@ -511,25 +521,14 @@ cal_calendar_grid_on_nav_next (GtkButton *button, CalCalendarGrid *grid)
 static void
 cal_calendar_grid_on_picker_ok (GtkButton *button, CalCalendarGrid *grid)
 {
-    GtkTreeSelection *sel;
-    GtkTreeModel *model;
-    GtkTreeIter iter;
-    gint year = -1, month = -1;
+    gint year = gtk_combo_box_get_active (GTK_COMBO_BOX (grid->picker_year));
+    gint month = gtk_combo_box_get_active (GTK_COMBO_BOX (grid->picker_month));
 
     (void) button;
-
-    sel = gtk_tree_view_get_selection (GTK_TREE_VIEW (grid->year_view));
-    if (gtk_tree_selection_get_selected (sel, &model, &iter))
-        gtk_tree_model_get (model, &iter, 0, &year, -1);
-
-    sel = gtk_tree_view_get_selection (GTK_TREE_VIEW (grid->month_view));
-    if (gtk_tree_selection_get_selected (sel, &model, &iter))
-        gtk_tree_model_get (model, &iter, 0, &month, -1);
-
     if (year >= 0 && month >= 0)
     {
-        grid->shown_year = year;
-        grid->shown_month = month;
+        grid->shown_year = 1900 + year;
+        grid->shown_month = month + 1;
         rebuild_grid (grid);
     }
     cal_calendar_grid_close_picker (grid);
@@ -555,45 +554,24 @@ cal_calendar_grid_on_month_clicked (GtkEventBox *box, GdkEventButton *event,
         return;
 
     /* 打开前重置为当前显示年月 */
-    /* 年/月列表数据（每次打开重建，选中当前值） */
-    gtk_list_store_clear (grid->year_store);
-    gtk_list_store_clear (grid->month_store);
+    combo_text_clear (GTK_COMBO_BOX_TEXT (grid->picker_year));
+    combo_text_clear (GTK_COMBO_BOX_TEXT (grid->picker_month));
     for (i = 0; i <= 2100 - 1900; i++)
     {
-        GtkTreeIter it;
-
         g_snprintf (buf, sizeof (buf), "%d", 1900 + i);
-        gtk_list_store_append (grid->year_store, &it);
-        gtk_list_store_set (grid->year_store, &it, 0, 1900 + i, 1, buf, -1);
+        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (grid->picker_year),
+                                        buf);
     }
     for (i = 0; i < 12; i++)
     {
-        GtkTreeIter it;
-
         g_snprintf (buf, sizeof (buf), "%02d", i + 1);
-        gtk_list_store_append (grid->month_store, &it);
-        gtk_list_store_set (grid->month_store, &it, 0, i + 1, 1, buf, -1);
+        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (grid->picker_month),
+                                        buf);
     }
-    {
-        GtkTreePath *ypath = gtk_tree_path_new_from_indices (
-            grid->shown_year - 1900, -1);
-        GtkTreePath *mpath = gtk_tree_path_new_from_indices (
-            grid->shown_month - 1, -1);
-        GtkTreeSelection *sel;
-
-        sel = gtk_tree_view_get_selection (GTK_TREE_VIEW (grid->year_view));
-        gtk_tree_selection_select_path (sel, ypath);
-        sel = gtk_tree_view_get_selection (GTK_TREE_VIEW (grid->month_view));
-        gtk_tree_selection_select_path (sel, mpath);
-
-        /* 当前值居中（视口约 9 行：上 4 + 当前 + 下 4） */
-        gtk_tree_view_scroll_to_cell (GTK_TREE_VIEW (grid->year_view),
-                                      ypath, NULL, TRUE, 0.5, 0.0);
-        gtk_tree_view_scroll_to_cell (GTK_TREE_VIEW (grid->month_view),
-                                      mpath, NULL, TRUE, 0.5, 0.0);
-        gtk_tree_path_free (ypath);
-        gtk_tree_path_free (mpath);
-    }
+    gtk_combo_box_set_active (GTK_COMBO_BOX (grid->picker_year),
+                              grid->shown_year - 1900);
+    gtk_combo_box_set_active (GTK_COMBO_BOX (grid->picker_month),
+                              grid->shown_month - 1);
 
     gtk_revealer_set_reveal_child (GTK_REVEALER (grid->picker_revealer), TRUE);
 }
@@ -671,62 +649,19 @@ cal_calendar_grid_new (CalSettingsStore *store)
     {
         GtkWidget *picker_box, *btn_ok, *btn_cancel;
 
-        /* 年/月列表（GtkTreeView：视口约 9 行，打开时当前值居中滚动） */
-        {
-            GtkListStore *stores[2];
-            GtkWidget **views[2] = { &grid->year_view, &grid->month_view };
-            const gchar *titles[2] = { NULL, NULL };
-            GtkWidget *scrolls[2];
-            guint k;
-
-            grid->year_store = gtk_list_store_new (2, G_TYPE_INT,
-                                                   G_TYPE_STRING);
-            grid->month_store = gtk_list_store_new (2, G_TYPE_INT,
-                                                    G_TYPE_STRING);
-            stores[0] = grid->year_store;
-            stores[1] = grid->month_store;
-
-            for (k = 0; k < 2; k++)
-            {
-                GtkWidget *view, *scroll;
-                GtkCellRenderer *cell;
-                GtkTreeViewColumn *col;
-
-                views[0][0] = view = gtk_tree_view_new_with_model (
-                    GTK_TREE_MODEL (stores[k]));
-                gtk_tree_view_set_headers_visible (GTK_TREE_VIEW (view),
-                                                   FALSE);
-                cell = gtk_cell_renderer_text_new ();
-                g_object_set (cell, "xalign", 0.5, NULL);
-                col = gtk_tree_view_column_new_with_attributes (titles[k],
-                                                                cell,
-                                                                "text", 1,
-                                                                NULL);
-                gtk_tree_view_append_column (GTK_TREE_VIEW (view), col);
-
-                scroll = gtk_scrolled_window_new (NULL, NULL);
-                gtk_scrolled_window_set_policy (
-                    GTK_SCROLLED_WINDOW (scroll),
-                    GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-                gtk_container_add (GTK_CONTAINER (scroll), view);
-                /* 视口约 9 行（行高随主题，约 27px × 9） */
-                gtk_widget_set_size_request (scroll, k == 0 ? 100 : 80, 245);
-                scrolls[k] = scroll;
-            }
-
-            picker_box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
-            {
-                GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
-
-                gtk_box_pack_start (GTK_BOX (row), scrolls[0], TRUE, TRUE, 0);
-                gtk_box_pack_start (GTK_BOX (row), scrolls[1], TRUE, TRUE, 0);
-                gtk_box_pack_start (GTK_BOX (picker_box), row, FALSE, FALSE, 0);
-            }
-        }
-
+        grid->picker_year = gtk_combo_box_text_new ();
+        grid->picker_month = gtk_combo_box_text_new ();
         btn_ok = gtk_button_new_with_label (_ ("OK"));
         btn_cancel = gtk_button_new_with_label (_ ("Cancel"));
 
+        picker_box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
+        {
+            GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+
+            gtk_box_pack_start (GTK_BOX (row), grid->picker_year, TRUE, TRUE, 0);
+            gtk_box_pack_start (GTK_BOX (row), grid->picker_month, TRUE, TRUE, 0);
+            gtk_box_pack_start (GTK_BOX (picker_box), row, FALSE, FALSE, 0);
+        }
         {
             GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
 
