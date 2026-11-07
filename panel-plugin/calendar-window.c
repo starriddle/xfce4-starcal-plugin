@@ -260,10 +260,8 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
 static void
 cal_calendar_window_recenter_now (CalCalendarWindow *window)
 {
-    GdkRectangle geo;
-    GdkMonitor *monitor;
-    GtkRequisition nat;
-    gint x, y, wx, wy, bx, by, bw, bh, ww, wh;
+    GdkRectangle rect;
+    gint bx, by;
 
     if (window->window == NULL ||
         !gtk_widget_get_visible (window->window) ||
@@ -271,53 +269,34 @@ cal_calendar_window_recenter_now (CalCalendarWindow *window)
         !gtk_widget_get_realized (window->window))
         return;
 
-    /* 面板基准位（含箭头方向偏移 + 显示器钳制） */
-    xfce_panel_plugin_position_widget (window->plugin,
-                                       window->window, window->button,
-                                       &x, &y);
-
+    /* 锚定矩形 = 锚定按钮的屏幕区域（插件为外部进程，按钮位于 GtkPlug
+     * 内：origin + allocation 得到真实屏幕位置） */
     gdk_window_get_origin (gtk_widget_get_window (window->button), &bx, &by);
-    gdk_window_get_origin (gtk_widget_get_window (window->window), &wx, &wy);
-    bw = gtk_widget_get_allocated_width (window->button);
-    bh = gtk_widget_get_allocated_height (window->button);
-    /* 弹窗尺寸取首选尺寸——映射前后均有效（窗口不可调尺寸，
-     * 分配值 = 首选值）；首个 configure 时 gtk allocation 未定的
-     * 首开失效根因亦由此消除 */
-    gtk_widget_get_preferred_size (window->window, NULL, &nat);
-    ww = nat.width;
-    wh = nat.height;
-    if (bw <= 0 || ww <= 0)
-        return;
+    gtk_widget_get_allocation (window->button, &rect);
+    rect.x += bx;
+    rect.y += by;
 
+    /* 与面板菜单同款的原生锚定原语（菜单定位的底层）：
+     * 弹窗中点对齐按钮中心；垂直面板改为左右侧弹出并垂直居中。
+     * FLIP/SLIDE 由 GDK 原生处理——空间不足自动翻转到另一侧，
+     * 仍不足则贴边滑动，永不越界（与电源管理菜单的观感一致） */
     switch (xfce_panel_plugin_arrow_type (window->plugin))
     {
         case GTK_ARROW_LEFT:
-        case GTK_ARROW_RIGHT:       /* 垂直面板：垂直居中，X 用面板基准 */
-            if (bh > 0 && wh > 0)
-                y = by + (bh - wh) / 2;
+        case GTK_ARROW_RIGHT:       /* 垂直面板：按钮右侧弹出，垂直居中 */
+            gdk_window_move_to_rect (
+                gtk_widget_get_window (window->window), &rect,
+                GDK_GRAVITY_CENTER, GDK_GRAVITY_WEST,
+                GDK_ANCHOR_FLIP_X | GDK_ANCHOR_SLIDE_Y, 0, 0);
             break;
 
-        default:                    /* 水平面板：水平居中，Y 用面板基准 */
-            x = bx + (bw - ww) / 2;
+        default:                    /* 水平面板：按钮下方居中，空间不足翻上方 */
+            gdk_window_move_to_rect (
+                gtk_widget_get_window (window->window), &rect,
+                GDK_GRAVITY_CENTER, GDK_GRAVITY_NORTH,
+                GDK_ANCHOR_FLIP_Y | GDK_ANCHOR_SLIDE_X, 0, 0);
             break;
     }
-
-    /* 中点修正后重新钳回按钮所在显示器（贴边而不越界） */
-    monitor = gdk_display_get_monitor_at_window (
-        gdk_display_get_default (),
-        gtk_widget_get_window (window->button));
-    gdk_monitor_get_geometry (monitor, &geo);
-    if (x > geo.x + geo.width - ww)
-        x = geo.x + geo.width - ww;
-    if (x < geo.x)
-        x = geo.x;
-    if (y > geo.y + geo.height - wh)
-        y = geo.y + geo.height - wh;
-    if (y < geo.y)
-        y = geo.y;
-
-    if (x != wx || y != wy)
-        gtk_window_move (GTK_WINDOW (window->window), x, y);
 }
 
 static gboolean
