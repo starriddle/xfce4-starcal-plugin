@@ -23,6 +23,9 @@ struct _CalCalendarWindow
     GtkWidget *panel;     /* 两栏模块面板（GtkPaned） */
     CalSettingsStore *store;
     GDateTime *selected;  /* 当前选中日 */
+    /* 弹窗显隐通知（panel-button 借此把主时钟间隔提到 1s/还原） */
+    void (*visible_changed) (gboolean visible, gpointer user_data);
+    gpointer visible_user;
 };
 
 static void
@@ -45,6 +48,8 @@ cal_calendar_window_on_show (GtkWidget *widget,
         g_date_time_unref (window->selected);
     window->selected = now;
     cal_calendar_window_refresh (window);
+    if (window->visible_changed != NULL)
+        window->visible_changed (TRUE, window->visible_user);
 }
 
 static void
@@ -54,15 +59,20 @@ cal_calendar_window_on_hide (GtkWidget *widget,
     /* 弹窗隐藏（Esc/外点/二次点击均经此）时复位锚定按钮 */
     (void) widget;
     gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (window->button), FALSE);
+    if (window->visible_changed != NULL)
+        window->visible_changed (FALSE, window->visible_user);
 }
 
-/* 分隔条拖动 → 持久化（design.md §3.19） */
+/* 分隔条拖动 → 持久化（design.md §3.19）；框架内部等分/恢复设置的位置
+ * （cal-internal-position 标记）不落盘，auto 等分保持语义 */
 static void
 cal_calendar_window_on_paned_position (GObject *paned, GParamSpec *pspec,
                                        CalCalendarWindow *window)
 {
     (void) pspec;
-    if (window->store != NULL)
+    if (window->store != NULL
+        && !GPOINTER_TO_INT (g_object_get_data (paned,
+                                                "cal-internal-position")))
         cal_settings_store_set_paned_position (window->store,
             gtk_paned_get_position (GTK_PANED (paned)));
 }
@@ -75,6 +85,7 @@ cal_calendar_window_on_layout_changed (GObject *store, GParamSpec *pspec,
     GtkWidget *lbox;
     GtkWidget *paned;
     gint pos = -1;
+    gint saved;
 
     (void) pspec;
     if (window->window == NULL || window->panel == NULL)
@@ -93,7 +104,10 @@ cal_calendar_window_on_layout_changed (GObject *store, GParamSpec *pspec,
         NULL, NULL);
     gtk_container_add (GTK_CONTAINER (window->window), window->panel);
     gtk_widget_show_all (window->panel);    /* 重建后同样要级联显示 */
-    if (pos > 0)
+    /* 仅在"已持久化"状态下保留拖动位置；auto 等分（saved < 0）保持
+     * 语义，由重建面板重新等分 */
+    saved = cal_settings_store_get_paned_position (window->store);
+    if (saved >= 0 && pos > 0)
         cal_settings_store_set_paned_position (window->store, pos);
     if (window->selected != NULL)
         cal_calendar_window_refresh (window);
@@ -158,6 +172,7 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
         gtk_widget_set_name (window->window, "calendar-popup");
 
         /* 两栏模块面板（布局来自 store 的 popup-layout；空 = 默认布局）。
+         * 分隔条初始位置（持久化值或两栏等分）由框架 build_panel 负责。
          * xfce_panel_plugin_popup_window 只 gtk_widget_show 窗口本身
          * （GTK3 不级联显示子件），内容必须自行 show_all——对照时钟插件
          * clock.c 的 gtk_widget_show (plugin->calendar) */
@@ -168,7 +183,7 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
         gtk_container_add (GTK_CONTAINER (window->window), window->panel);
         gtk_widget_show_all (window->panel);
 
-        /* paned-position 持久化（-1 = 自动；双向同步） */
+        /* 拖动持久化（-1 = 自动等分；内部设置经标记跳过落盘） */
         {
             GtkWidget *lbox = g_object_get_data (G_OBJECT (window->panel),
                                                  "cal-left-box");
@@ -176,10 +191,7 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
             if (lbox != NULL)
             {
                 GtkWidget *paned = gtk_widget_get_parent (lbox);
-                gint pos = cal_settings_store_get_paned_position (window->store);
 
-                if (pos >= 0)
-                    gtk_paned_set_position (GTK_PANED (paned), pos);
                 g_signal_connect (G_OBJECT (paned), "notify::position",
                                   G_CALLBACK (cal_calendar_window_on_paned_position),
                                   window);
@@ -228,6 +240,25 @@ cal_calendar_window_tick (CalCalendarWindow *window)
         return;
     if (window->window != NULL && gtk_widget_get_visible (window->window))
         cal_calendar_window_refresh (window);
+}
+
+/* 弹窗显隐回调（panel-button 用于主时钟间隔提速/还原） */
+void
+cal_calendar_window_set_visible_callback (CalCalendarWindow *window,
+                                          void (*cb) (gboolean visible,
+                                                      gpointer user_data),
+                                          gpointer user_data)
+{
+    g_return_if_fail (window != NULL);
+    window->visible_changed = cb;
+    window->visible_user = user_data;
+}
+
+gboolean
+cal_calendar_window_is_visible (CalCalendarWindow *window)
+{
+    return window != NULL && window->window != NULL
+        && gtk_widget_get_visible (window->window);
 }
 
 void

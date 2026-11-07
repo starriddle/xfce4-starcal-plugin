@@ -31,6 +31,18 @@ cal_calendar_window_toggle (CalCalendarWindow *window);
 void
 cal_calendar_window_tick (CalCalendarWindow *window);
 
+/* 弹窗显隐回调：显/隐各触发一次（panel-button 借此把主时钟间隔
+ * 提到 1s、隐藏后还原为主格式间隔） */
+void
+cal_calendar_window_set_visible_callback (CalCalendarWindow *window,
+                                          void (*cb) (gboolean visible,
+                                                      gpointer user_data),
+                                          gpointer user_data);
+
+/* 弹窗当前是否可见 */
+gboolean
+cal_calendar_window_is_visible (CalCalendarWindow *window);
+
 /* 销毁窗口并释放对象 */
 void
 cal_calendar_window_free (CalCalendarWindow *window);

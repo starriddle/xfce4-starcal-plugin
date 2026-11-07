@@ -92,18 +92,37 @@ cal_panel_button_tick (CalClock *clock,
 {
     (void) clock;
     cal_panel_button_render (button, now);
+
+    /* 弹窗可见期间把 tick 转发给两栏面板（gregorian-detail 实时时间） */
+    cal_calendar_window_tick (button->calendar);
+}
+
+/* 主时钟刷新间隔：弹窗可见期间一律 1s（gregorian-detail 秒表跳动），
+ * 否则由主格式决定（对照 clock_time_interval_from_format） */
+static void
+cal_panel_button_update_interval (CalPanelButton *button)
+{
+    gboolean popup = cal_calendar_window_is_visible (button->calendar);
+
+    cal_clock_set_interval (button->clock,
+                            (popup || cal_format_has_seconds (button->format))
+                                ? 1000 : 60000);
 }
 
 static void
 cal_panel_button_apply_interval (CalPanelButton *button)
 {
-    /* 主显示刷新间隔由主格式决定（对照 clock_time_interval_from_format）；
-     * tooltip 由悬浮期间独立的时间源驱动，见 enter/leave notify */
-    cal_clock_set_interval (button->clock,
-                            cal_format_has_seconds (button->format) ? 1000 : 60000);
+    cal_panel_button_update_interval (button);
+}
 
-    /* 弹窗可见期间把 tick 转发给两栏面板（gregorian-detail 实时时间） */
-    cal_calendar_window_tick (button->calendar);
+/* 弹窗显隐回调：显 → 提速 1s；隐 → 还原主格式间隔 */
+static void
+cal_panel_button_popup_visible (gboolean visible, gpointer user_data)
+{
+    CalPanelButton *button = user_data;
+
+    cal_panel_button_update_interval (button);
+    (void) visible;
 }
 
 static gboolean
@@ -201,6 +220,9 @@ cal_panel_button_new (XfcePanelPlugin  *plugin,
 
     button->calendar = cal_calendar_window_new (plugin, button->button,
                                                 button->store);
+    cal_calendar_window_set_visible_callback (button->calendar,
+                                              cal_panel_button_popup_visible,
+                                              button);
 
     /* 立即渲染一次，不等首个 tick */
     now = g_date_time_new_now_local ();

@@ -195,6 +195,80 @@ free_placement (gpointer data, gpointer user_data)
     g_slice_free (Placement, data);
 }
 
+/* ── 分隔条位置（等分 / 持久化恢复） ────────────────────────────── */
+
+/* 框架内部设置位置（恢复持久值）经此打标，弹窗侧持久化处理器
+ * 看到 "cal-internal-position" 即跳过落盘 */
+static void
+paned_set_position_internal (GtkPaned *paned, gint position)
+{
+    g_object_set_data (G_OBJECT (paned), "cal-internal-position",
+                       GINT_TO_POINTER (TRUE));
+    gtk_paned_set_position (paned, position);
+    g_object_set_data (G_OBJECT (paned), "cal-internal-position",
+                       GINT_TO_POINTER (FALSE));
+}
+
+/* 两栏等宽：GtkPaned 未设置位置时按两栏 natural 宽"比例"分配
+ * （gtk_paned_compute_position 未设置分支）。set_size_request 的下限
+ * 在 GtkPaned 的 for-height 查询路径不生效，故用内容级垫片——两栏各
+ * 放一个 1px 高、宽 = max(两栏 natural) 的透明 pixbuf GtkImage，使两栏
+ * natural 恒相等、比例恰为 1:1，分隔条恒在正中且随窗口按比例缩放。
+ * 用户拖动后 position 持久化，此后按用户位置比例缩放 */
+static void
+paned_equalize_natural (GtkWidget *lbox, GtkWidget *rbox)
+{
+    GdkPixbuf *pixbuf;
+    gint nl = 0, nr = 0, w;
+
+    gtk_widget_get_preferred_width (lbox, NULL, &nl);
+    gtk_widget_get_preferred_width (rbox, NULL, &nr);
+    w = MAX (nl, nr);
+    if (w <= 0)
+        return;
+
+    pixbuf = gdk_pixbuf_new (GDK_COLORSPACE_RGB, TRUE, 8, w, 1);
+    if (pixbuf == NULL)
+        return;
+    /* 垫片须自行 show（面板整体 show_all 之后才挂进来） */
+    {
+        GtkWidget *img = gtk_image_new_from_pixbuf (pixbuf);
+
+        gtk_box_pack_end (GTK_BOX (lbox), img, FALSE, FALSE, 0);
+        gtk_widget_show (img);
+        img = gtk_image_new_from_pixbuf (pixbuf);
+        gtk_box_pack_end (GTK_BOX (rbox), img, FALSE, FALSE, 0);
+        gtk_widget_show (img);
+    }
+    g_object_unref (pixbuf);
+}
+
+/* build 期子件尚未 show（GtkBox 尺寸只计可见子件，natural 全为 0），
+ * 推迟到首次 map 后的 idle 里量宽补垫片（一次性） */
+static gboolean
+paned_equalize_on_idle (gpointer data)
+{
+    GtkWidget *paned = data;
+
+    if (!g_object_get_data (G_OBJECT (paned), "cal-equalized"))
+    {
+        g_object_set_data (G_OBJECT (paned), "cal-equalized",
+                           GINT_TO_POINTER (TRUE));
+        paned_equalize_natural (g_object_get_data (G_OBJECT (paned),
+                                                   "cal-left-box"),
+                                g_object_get_data (G_OBJECT (paned),
+                                                   "cal-right-box"));
+    }
+    return FALSE;
+}
+
+static void
+paned_equalize_on_map (GtkWidget *paned, gpointer user_data)
+{
+    (void) user_data;
+    g_idle_add (paned_equalize_on_idle, paned);
+}
+
 GtkWidget *
 cal_popup_modules_build_panel (CalSettingsStore *store,
                                const gchar      *layout_encoded,
@@ -250,6 +324,26 @@ cal_popup_modules_build_panel (CalSettingsStore *store,
     g_object_set_data (G_OBJECT (paned), "cal-left-box", lbox);
     g_object_set_data (G_OBJECT (paned), "cal-right-box", rbox);
 
+    /* 内边距：内容区与窗口边框/中缝保持呼吸感（约一个全角字符宽；
+     * 边缘 8px，中缝两侧各 8px 共 16px） */
+    gtk_widget_set_margin_start (lbox, 8);
+    gtk_widget_set_margin_end (lbox, 8);
+    gtk_widget_set_margin_top (lbox, 8);
+    gtk_widget_set_margin_bottom (lbox, 8);
+    gtk_widget_set_margin_start (rbox, 8);
+    gtk_widget_set_margin_end (rbox, 8);
+    gtk_widget_set_margin_top (rbox, 8);
+    gtk_widget_set_margin_bottom (rbox, 8);
+
+    /* 分隔条位置：持久值优先（拖动过的用户位置）；否则两栏等宽 */
+    {
+        gint pos = (store != NULL)
+            ? cal_settings_store_get_paned_position (store) : -1;
+
+        if (pos >= 0)
+            paned_set_position_internal (GTK_PANED (paned), pos);
+    }
+
     /* 左右两栏分别按 (order, 注册序) 装箱 */
     for (j = 0; j < 2; j++)
     {
@@ -297,6 +391,16 @@ cal_popup_modules_build_panel (CalSettingsStore *store,
     }
     g_ptr_array_foreach (placements, free_placement, NULL);
     g_ptr_array_unref (placements);
+
+    /* 未持久化位置时两栏等宽：子件 show 后（首次 map）量宽补垫片 */
+    {
+        gint pos = (store != NULL)
+            ? cal_settings_store_get_paned_position (store) : -1;
+
+        if (pos < 0)
+            g_signal_connect (paned, "map",
+                              G_CALLBACK (paned_equalize_on_map), NULL);
+    }
 
     if (left_box != NULL)
         *left_box = lbox;

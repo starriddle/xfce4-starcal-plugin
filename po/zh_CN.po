@@ -90,3 +90,11 @@ msgstr "左栏"
 msgid "Right column"
 msgstr "右栏"
 
+#: panel-plugin/calendar-grid.c:600
+msgid "OK"
+msgstr "确定"
+
+#: panel-plugin/calendar-grid.c:601
+msgid "Cancel"
+msgstr "取消"
+

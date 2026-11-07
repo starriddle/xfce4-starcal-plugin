@@ -34,6 +34,7 @@ struct _CalCalendarGrid
     CalSettingsStore *store;        /* 批次 E 起 week-start/优先级接 store */
     gint   week_start;              /* 0=周日..6=周六 */
     gint   shown_year, shown_month; /* 当前显示年月 */
+    gdouble scroll_accum;           /* 平滑滚动（触摸板）累计量，满 1 翻一月 */
     GDateTime *selected;            /* 选中日（NULL=未选中） */
 
     GtkWidget *label_month;         /* "年月"标签（点击弹选择器） */
@@ -91,6 +92,7 @@ cal_calendar_grid_init (CalCalendarGrid *grid)
     gtk_orientable_set_orientation (GTK_ORIENTABLE (grid),
                                     GTK_ORIENTATION_VERTICAL);
     grid->week_start = 0;
+    grid->scroll_accum = 0.0;
     grid->selected = NULL;
 }
 
@@ -312,7 +314,7 @@ rebuild_grid (CalCalendarGrid *grid)
     for (col = 0; col < 42; col++)
     {
         gint y, m, d;
-        GtkWidget *cell_box, *day_label, *sub_label;
+        GtkWidget *cell_event, *cell_box, *day_label, *sub_label;
         gboolean adjacent, is_today = FALSE, is_selected = FALSE;
         CalDayCategory cat;
         gchar day_buf[8];
@@ -323,9 +325,17 @@ rebuild_grid (CalCalendarGrid *grid)
         adjacent = (m != grid->shown_month);
         cat = cell_category (grid, y, m, d);
 
+        /* 格容器 = GtkEventBox：普通 GtkBox 无自有窗口收不到点击/滚轮
+         * （指针落在格子上事件不会到达内层 GtkGrid）；内层 cell_box 保持
+         * 无窗口，承载 CSS 类（cal-dim 等在无窗口件上按合成绘制） */
+        cell_event = gtk_event_box_new ();
+        gtk_widget_add_events (cell_event,
+                               GDK_BUTTON_PRESS_MASK | GDK_SCROLL_MASK);
+        gtk_widget_set_hexpand (cell_event, TRUE);
+        gtk_widget_set_vexpand (cell_event, TRUE);
+
         cell_box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-        gtk_widget_set_hexpand (cell_box, TRUE);
-        gtk_widget_set_vexpand (cell_box, TRUE);
+        gtk_container_add (GTK_CONTAINER (cell_event), cell_box);
 
         g_snprintf (day_buf, sizeof (day_buf), "%d", d);
         day_label = gtk_label_new (day_buf);
@@ -372,23 +382,25 @@ rebuild_grid (CalCalendarGrid *grid)
             GDateTime *day = g_date_time_new_local (y, m, d, 12, 0, 0);
             gchar *tip = cal_traditional_build_detail_text (grid->store, day);
 
-            gtk_widget_set_tooltip_text (cell_box, tip);
+            gtk_widget_set_tooltip_text (cell_event, tip);
             g_free (tip);
             g_date_time_unref (day);
         }
 
-        /* 点击格 → 选中（含邻月，选中后跳转该月） */
-        g_object_set_data (G_OBJECT (cell_box), "cal-y",
+        /* 点击格 → 选中（含邻月，选中后跳转该月）；滚轮翻月 */
+        g_object_set_data (G_OBJECT (cell_event), "cal-y",
                            GINT_TO_POINTER (y));
-        g_object_set_data (G_OBJECT (cell_box), "cal-m",
+        g_object_set_data (G_OBJECT (cell_event), "cal-m",
                            GINT_TO_POINTER (m));
-        g_object_set_data (G_OBJECT (cell_box), "cal-d",
+        g_object_set_data (G_OBJECT (cell_event), "cal-d",
                            GINT_TO_POINTER (d));
-        g_signal_connect (G_OBJECT (cell_box), "button-press-event",
+        g_signal_connect (G_OBJECT (cell_event), "button-press-event",
                           G_CALLBACK (cal_calendar_grid_on_cell_pressed),
                           grid);
+        g_signal_connect (G_OBJECT (cell_event), "scroll-event",
+                          G_CALLBACK (cal_calendar_grid_on_scroll), grid);
 
-        gtk_grid_attach (GTK_GRID (grid->grid), cell_box,
+        gtk_grid_attach (GTK_GRID (grid->grid), cell_event,
                          col % 7, 1 + (col / 7), 1, 1);
     }
 
@@ -438,10 +450,25 @@ cal_calendar_grid_on_scroll (GtkWidget      *widget,
 {
     (void) widget;
 
+    /* 真实滚轮（X11 离散）与触摸板（SMOOTH 增量）都支持；增量满 1 翻一月 */
     if (event->direction == GDK_SCROLL_UP)
         cal_calendar_grid_flip_month (grid, -1);
     else if (event->direction == GDK_SCROLL_DOWN)
         cal_calendar_grid_flip_month (grid, +1);
+    else if (event->direction == GDK_SCROLL_SMOOTH)
+    {
+        grid->scroll_accum += event->delta_y;
+        while (grid->scroll_accum >= 1.0)
+        {
+            cal_calendar_grid_flip_month (grid, +1);
+            grid->scroll_accum -= 1.0;
+        }
+        while (grid->scroll_accum <= -1.0)
+        {
+            cal_calendar_grid_flip_month (grid, -1);
+            grid->scroll_accum += 1.0;
+        }
+    }
     return TRUE;
 }
 
@@ -573,6 +600,18 @@ cal_calendar_grid_new (CalSettingsStore *store)
         btn_ok = gtk_button_new_with_label (_ ("OK"));
         btn_cancel = gtk_button_new_with_label (_ ("Cancel"));
 
+        /* 年月下拉与确定/取消横向等宽（取最宽者动态同步——按钮文本
+         * 随语言变化，SizeGroup 自动跟随） */
+        {
+            GtkSizeGroup *sg = gtk_size_group_new (GTK_SIZE_GROUP_HORIZONTAL);
+
+            gtk_size_group_add_widget (sg, grid->picker_year);
+            gtk_size_group_add_widget (sg, grid->picker_month);
+            gtk_size_group_add_widget (sg, btn_ok);
+            gtk_size_group_add_widget (sg, btn_cancel);
+            g_object_unref (sg);    /* 控件已持引用，组随控件存续 */
+        }
+
         picker_box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
         {
             GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
@@ -613,6 +652,10 @@ cal_calendar_grid_new (CalSettingsStore *store)
     g_signal_connect (G_OBJECT (month_event), "button-press-event",
                       G_CALLBACK (cal_calendar_grid_on_month_clicked), grid);
     g_signal_connect (G_OBJECT (grid->grid), "scroll-event",
+                      G_CALLBACK (cal_calendar_grid_on_scroll), grid);
+    /* 兜底：指针落在导航条（EventBox）等格内区域之外时也能翻月；
+     * 格上处理器返回 TRUE 阻止传播，不会重复翻月 */
+    g_signal_connect (G_OBJECT (grid), "scroll-event",
                       G_CALLBACK (cal_calendar_grid_on_scroll), grid);
 
     /* 数据热重载 → 网格重绘 */
