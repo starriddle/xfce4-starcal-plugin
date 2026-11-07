@@ -281,9 +281,9 @@ month = 1
 day = 1
 count = -1
 
-# 简称键 sname（可选，支持 locale，如 sname[zh_CN]）：仅月历网格副行显示，缺省回退 name。
-# 适合名称较长的节日（如国际日——为"缅怀大屠杀受难者国际日"配 sname = 大屠杀纪念日）；
-# festival-info 模块与 tooltip 命中行仍显示 name
+# 简称键 sname（可选，支持 locale，如 sname[zh_CN]）：月历网格副行与网格 tooltip
+# 节日行显示，缺省回退 name。适合名称较长的节日（如国际日——为"缅怀大屠杀
+# 受难者国际日"配 sname = 大屠杀纪念日）；festival-info 模块仍显示全名 name
 #sname = 大屠杀纪念日
 
 # ── 文件二：年度安排（年度文件命名 = <类型id>-<年份>.conf，同类型多文件自动合并；year 为条目缺省继承）
@@ -347,7 +347,7 @@ year = 2023, 2025, 2026
 enable = false
 ```
 - **键速查**：通用 `name(+locale)`、`sname(+locale，可选——仅月历副行，缺省回退 name)`｜按日期（有 day）：`type` `year`(继承) `month` `day` `end-month/end-day` `count`(缺省0=当天，正=向后N天，负=向前N天) `leap` `rest`｜按星期（有 weekday）：`type` `year` `month` `weekday` `count`(缺省0=每次，正=第N个，负=倒数第N个)｜**匹配模式与 count 语义由键组合隐含**（day→日期、weekday→星期）｜**未知键忽略**（前向兼容）。
-- **简称 sname（2026-11-08 用户要求新增）**：可选键，与 name 同样支持 locale（`g_key_file_get_locale_string`，本地化解析时机同 name）；**仅用于月历网格副行**的命中文本——festival-info 模块、tooltip 命中行等其余展示一律仍用 name；条目无 sname 键时**加载期即回退 name**（命中结构两字段均保证非空）。所有条目来源可用（内置类型/用户自建类型/custom.conf/年度法定条目）。动机：国际日等全名较长、副行空间有限；UN 无官方缩写（2026-11-08 已核实），简称由数据自行定义。
+- **简称 sname（2026-11-08 用户要求新增）**：可选键，与 name 同样支持 locale（`g_key_file_get_locale_string`，本地化解析时机同 name）；用于**月历网格副行与网格 tooltip 节日行**（2026-11-08 用户调整：tooltip 中节日也优先 sname）——festival-info 模块仍显示全名 name；条目无 sname 键时**加载期即回退 name**（命中结构两字段均保证非空）。所有条目来源可用（内置类型/用户自建类型/custom.conf/年度法定条目）。**允许使用表情字符**（用户同日授权；渲染依赖系统 emoji 字体如 Noto Color Emoji，缺失时降级显示，数据自决）。动机：国际日等全名较长、副行空间有限；UN 无官方缩写（2026-11-08 已核实），简称由数据自行定义。
 - **id 规则**：类型 id、节日 id 均不含 "/"；节日 id 单文件内唯一（GKeyFile 同名组合并覆盖的格式硬约束——冲突仅存在于这一层）。跨文件同类型 id 自动合并为一个类别；同 `<类型id>/<节日id>` 复合键的条目共存不冲突（各按日期生效）——id 不是内存数据集的主键，仅作为隐藏匹配的标签；隐藏键同名 = "全部命中"（设计语义）。**年度条目编写约定（随年份粒度机制更新）**：同一条目跨年使用相同 id（配合隐藏节 year 键实现单年/全部年份两种粒度，见"隐藏与覆盖机制"）；id 含年份的写法亦合法（等于唯一 id 的普通条目），但不推荐。
 - **custom.conf**：仅用户目录下识别该固定文件名；其条目默认最高优先级、无 enabled 键、**免疫隐藏条目**，festival-info 模块中标注"自定义"。
 
