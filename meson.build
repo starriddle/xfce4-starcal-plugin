@@ -74,8 +74,9 @@ install_data(
         'data/festivals/chinese-modern-observance.conf',
         'data/festivals/chinese-statutory-holidays-2026.conf',
         'data/festivals/chinese-statutory-holidays-2027.conf',
+        'data/festivals/international-days.conf',
         'data/festivals/custom.conf.template',
-        'data/festivals/new-special-days.conf.template',
+        'data/festivals/new-festivals.conf.template',
     ),
     install_dir: join_paths(prefix, get_option('datadir'), 'xfce4-calendar-plugin', 'festivals'),
 )

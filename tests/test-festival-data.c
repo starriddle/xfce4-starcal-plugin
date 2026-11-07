@@ -176,7 +176,7 @@ build_fixture (void)
         "[general]\n"
         "id = should-not-parse\n");
 
-    write_file (sys_dir, "new-special-days.conf.template",
+    write_file (sys_dir, "new-festivals.conf.template",
         "# 模板（不应被解析）\n"
         "[general]\n"
         "id = should-not-parse-3\n");
@@ -522,7 +522,7 @@ static void
 test_reload_and_templates (CalFestivalData *data)
 {
     gchar *tpl1 = g_build_filename (usr_dir, "custom.conf.template", NULL);
-    gchar *tpl2 = g_build_filename (usr_dir, "new-special-days.conf.template", NULL);
+    gchar *tpl2 = g_build_filename (usr_dir, "new-festivals.conf.template", NULL);
 
     /* 首次运行：模板复制到用户目录 */
     g_assert_true (g_file_test (tpl1, G_FILE_TEST_IS_REGULAR));
@@ -579,7 +579,8 @@ test_real_installed_data (void)
     GPtrArray *cats;
     GDateTime *day;
     GPtrArray *hits;
-    gboolean has_traditional = FALSE, has_modern = FALSE, has_statutory = FALSE;
+    gboolean has_traditional = FALSE, has_modern = FALSE, has_statutory = FALSE,
+             has_international = FALSE;
     guint i;
 
     if (!g_file_test (FESTIVAL_DATADIR, G_FILE_TEST_IS_DIR))
@@ -606,9 +607,12 @@ test_real_installed_data (void)
             has_modern = TRUE;
         else if (g_strcmp0 (cat->type_id, "chinese-statutory-holidays") == 0)
             has_statutory = TRUE;               /* 两年文件合并为一类 */
+        else if (g_strcmp0 (cat->type_id, "international-days") == 0)
+            has_international = TRUE;
     }
     g_ptr_array_unref (cats);
-    g_assert_true (has_traditional && has_modern && has_statutory);
+    g_assert_true (has_traditional && has_modern && has_statutory &&
+                   has_international);
 
     /* 2026-02-17：春节正日——传统节日与法定 spring-2 双源同名命中 */
     day = g_date_time_new_local (2026, 2, 17, 12, 0, 0);

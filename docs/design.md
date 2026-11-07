@@ -327,7 +327,7 @@ enable = false
 
 **目录与加载（XDG 两级，扩展名统一 `.conf`；注释：仅 `#` 且须独占一行——GLib 2.84+ 已移除 `;` 注释与行尾注释支持，键值行尾文字会被并入值，数据文件编写时严禁）**：
 - 系统级：`$datadir/xfce4-calendar-plugin/festivals/`（随插件安装的首批数据：`chinese-traditional-festival.conf`、`chinese-modern-observance.conf`、`chinese-statutory-holidays-2026.conf` 等）
-- 用户级：`~/.config/xfce4-calendar-plugin/festivals/`（**2026-11-08 用户指定迁移**：手工编辑的节日数据属配置而非程序数据，按 XDG 语义归配置目录；**末层目录名与内置数据目录 `$datadir/xfce4-calendar-plugin/festivals/` 同名**（用户要求一致）；该目录在面板移除插件的清理范围之外——面板只清自身频道 property base 与 rc 文件——插件亦不做清理，**多实例共享、移除不丢**。原 `~/.local/share/xfce4-calendar-plugin/festivals/` 弃用，**首次运行一次性自动迁移**：旧目录存在且新目录不存在 → 整体移动（含模板与用户文件）。**首次运行创建模板文件**：`custom.conf.template`——隐藏写法与自定义条目示例；`new-special-days.conf.template`——新建节日类型的完整范例；用户复制为 `.conf` 或去掉 `.template` 后缀即生效；插件升级不覆盖已有用户文件）
+- 用户级：`~/.config/xfce4-calendar-plugin/festivals/`（**2026-11-08 用户指定迁移**：手工编辑的节日数据属配置而非程序数据，按 XDG 语义归配置目录；**末层目录名与内置数据目录 `$datadir/xfce4-calendar-plugin/festivals/` 同名**（用户要求一致）；该目录在面板移除插件的清理范围之外——面板只清自身频道 property base 与 rc 文件——插件亦不做清理，**多实例共享、移除不丢**。原 `~/.local/share/xfce4-calendar-plugin/festivals/` 弃用，**首次运行一次性自动迁移**：旧目录存在且新目录不存在 → 整体移动（含模板与用户文件）。**首次运行创建模板文件**：`custom.conf.template`——隐藏写法与自定义条目示例；`new-festivals.conf.template`——新建节日类型的完整范例（**2026-11-08 由 new-special-days.conf.template 更名**）；用户复制为 `.conf` 或去掉 `.template` 后缀即生效；插件升级不覆盖已有用户文件）
 - **加载器仅读 `*.conf`**，`.template` 模板文件完全不被解析（用户确认，彻底避免误读）
 - **空类型不入列表**：解析后既无节日条目也无隐藏条目的类型，不进入设置的类型列表（用户自建与应用预设同等适用——类型文件被删空后列表不留空壳）；custom.conf 为特殊源，不适用此规则
 - `GFileMonitor` 监视目录，`*.conf` 文件变更热重载，副行/详情即时刷新
@@ -355,6 +355,7 @@ enable = false
   - 未录入安排的年份 → 该源静默返回 NULL，不视为错误。
   - 渲染细节：`rest=false` 的调休日若落在周末，网格不做红色周末处理（避免红字"班"）。
   - **数据已就位**：2026/2027 两年安排由用户提供（2026-11-06，星期自洽已校验），落盘为 `data/festivals/chinese-statutory-holidays-2026.conf`、`chinese-statutory-holidays-2027.conf`（task 3.5 直接安装）；2027 清明正日暂按 4/4（**待用户确认 4/4 或 4/5**）；后续年份按同格式增补新文件即可。
+- **国际性节日**（id：international-days，**2026-11-08 用户新增内置类别**）：34 项联合国国际日/世界日，全部公历固定条目（`data/festivals/international-days.conf`，英文名 = 官方名称，如文明对话国际日 = International Day for Dialogue among Civilizations；国际科学与和平周因每年准确时段浮动，**经用户决定不收录**）。
 - 其他国家/地区的节日类别（如 us-holiday、korean-…）将来以同样方式注册，框架不变。
 
 通用规则：

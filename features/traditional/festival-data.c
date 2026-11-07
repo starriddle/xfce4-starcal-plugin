@@ -1131,7 +1131,7 @@ on_dir_changed (GFileMonitor     *monitor,
 static void
 ensure_user_dir (CalFestivalData *data)
 {
-    const gchar *templates[] = { "custom.conf.template", "new-special-days.conf.template" };
+    const gchar *templates[] = { "custom.conf.template", "new-festivals.conf.template" };
     gsize i;
 
     if (g_mkdir_with_parents (data->user_dir, 0755) != 0)
