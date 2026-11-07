@@ -60,8 +60,9 @@ cal_calendar_window_on_hide (GtkWidget *widget,
 static void cal_calendar_window_on_day_selected (GtkWidget *grid,
                                                  GDateTime *day,
                                                  CalCalendarWindow *window);
-static void cal_calendar_window_on_map_recenter (GtkWidget *widget,
-                                                 CalCalendarWindow *window);
+static gboolean cal_calendar_window_on_configure (GtkWidget *widget,
+                                                  GdkEventConfigure *event,
+                                                  CalCalendarWindow *window);
 
 /* 面板（重）建后挂接面板内信号：网格选中日 → 右栏联动。
  * 分隔条已禁拖（2026-11-07），paned-position 持久化随之移除 */
@@ -204,8 +205,8 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
         gtk_widget_show_all (window->panel);
 
         cal_calendar_window_connect_panel (window);
-        g_signal_connect (G_OBJECT (window->window), "map",
-                          G_CALLBACK (cal_calendar_window_on_map_recenter),
+        g_signal_connect (G_OBJECT (window->window), "configure-event",
+                          G_CALLBACK (cal_calendar_window_on_configure),
                           window);
 
         g_signal_connect (G_OBJECT (window->window), "show",
@@ -218,42 +219,83 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
     xfce_panel_plugin_popup_window (window->plugin, GTK_WINDOW (window->window), NULL);
 }
 
-/* 弹窗水平居中（2026-11-07 用户要求）：水平中点对齐锚定按钮在面板上
- * 显示区域的中点。panel 侧定位先左对齐按钮，这里在其定位 idle 之后
- * 微调 X（Y 不动）。Wayland layer-shell 下 gtk_window_move 无效果，
- * 居中仅在 X11 后端生效（局限记录于 design.md） */
-static gboolean
-cal_calendar_window_recenter (gpointer data)
+/* 弹窗居中（2026-11-07 用户要求，批次 L 重做）：水平/垂直中点对齐锚定
+ * 按钮显示区域的中点。基准位取面板公共 API
+ * xfce_panel_plugin_position_widget()（含箭头方向偏移与显示器钳制，
+ * 与面板自身重定位同源），在其上做中点修正并重新钳回显示器——靠近
+ * 屏幕边缘时按面板规则贴边，不会越界。
+ * 触发 = 窗口 configure-event（自愈式）：面板 idle 重定位/WM 干扰把窗口
+ * 挪回去时，下一次 configure 立即拉回居中位；自身移动引发的 configure
+ * 位置一致则不再移动（无循环）。
+ * Wayland layer-shell 下无 configure/move 语义，居中仅在 X11 生效
+ * （局限记录于 design.md）。 */
+static void
+cal_calendar_window_recenter_now (CalCalendarWindow *window)
 {
-    CalCalendarWindow *window = data;
-    gint bx, by, wx, wy, bw, ww;
+    GdkRectangle geo;
+    GdkMonitor *monitor;
+    gint x, y, wx, wy, bx, by, bw, bh, ww, wh;
 
     if (window->window == NULL ||
         !gtk_widget_get_visible (window->window) ||
-        !gtk_widget_get_realized (window->button))
-        return FALSE;
+        !gtk_widget_get_realized (window->button) ||
+        !gtk_widget_get_realized (window->window))
+        return;
 
-    gdk_window_get_origin (gtk_widget_get_window (window->window), &wx, &wy);
+    /* 面板基准位（含箭头方向偏移 + 显示器钳制） */
+    xfce_panel_plugin_position_widget (window->plugin,
+                                       window->window, window->button,
+                                       &x, &y);
+
     gdk_window_get_origin (gtk_widget_get_window (window->button), &bx, &by);
+    gdk_window_get_origin (gtk_widget_get_window (window->window), &wx, &wy);
     bw = gtk_widget_get_allocated_width (window->button);
+    bh = gtk_widget_get_allocated_height (window->button);
     ww = gtk_widget_get_allocated_width (window->window);
+    wh = gtk_widget_get_allocated_height (window->window);
+    if (bw <= 0 || ww <= 0)
+        return;
 
-    if (bw > 0 && ww > 0)
+    switch (xfce_panel_plugin_arrow_type (window->plugin))
     {
-        gint want = bx + (bw - ww) / 2;
+        case GTK_ARROW_LEFT:
+        case GTK_ARROW_RIGHT:       /* 垂直面板：垂直居中，X 用面板基准 */
+            if (bh > 0 && wh > 0)
+                y = by + (bh - wh) / 2;
+            break;
 
-        if (want != wx)
-            gtk_window_move (GTK_WINDOW (window->window), want, wy);
+        default:                    /* 水平面板：水平居中，Y 用面板基准 */
+            x = bx + (bw - ww) / 2;
+            break;
     }
-    return FALSE;
+
+    /* 中点修正后重新钳回按钮所在显示器（贴边而不越界） */
+    monitor = gdk_display_get_monitor_at_window (
+        gdk_display_get_default (),
+        gtk_widget_get_window (window->button));
+    gdk_monitor_get_geometry (monitor, &geo);
+    if (x > geo.x + geo.width - ww)
+        x = geo.x + geo.width - ww;
+    if (x < geo.x)
+        x = geo.x;
+    if (y > geo.y + geo.height - wh)
+        y = geo.y + geo.height - wh;
+    if (y < geo.y)
+        y = geo.y;
+
+    if (x != wx || y != wy)
+        gtk_window_move (GTK_WINDOW (window->window), x, y);
 }
 
-/* 每次弹出（map）后延迟一拍执行居中——避开 panel 侧定位 idle 的竞争 */
-static void
-cal_calendar_window_on_map_recenter (GtkWidget *widget, CalCalendarWindow *window)
+static gboolean
+cal_calendar_window_on_configure (GtkWidget *widget,
+                                  GdkEventConfigure *event,
+                                  CalCalendarWindow *window)
 {
     (void) widget;
-    g_timeout_add (60, cal_calendar_window_recenter, window);
+    (void) event;
+    cal_calendar_window_recenter_now (window);
+    return FALSE;                   /* 不拦截，默认处理照常 */
 }
 
 /* store 变化即时刷新右栏（历法切换/节日启停排序；网格自身另有重建

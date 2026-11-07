@@ -144,11 +144,13 @@ cal_traditional_build_tooltip_text (CalSettingsStore *store, GDateTime *day)
             data, day, (const gchar * const *) enabled_order);
         guint i;
 
+        /* 2026-11-07 用户反馈：命中节日合并为一行（英文逗号+空格分隔） */
         for (i = 0; i < hits->len; i++)
         {
             CalFestivalItem *item = g_ptr_array_index (hits, i);
 
-            g_string_append_c (out, '\n');
+            if (i > 0)
+                g_string_append (out, ", ");
             g_string_append (out, item->name);
         }
         g_ptr_array_unref (hits);

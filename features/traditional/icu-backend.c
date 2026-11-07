@@ -342,14 +342,6 @@ cal_trad_icu_convert_buddhist (GDateTime *day, CalTradDate *out)
     return icu_convert (cal_buddhist, ICU_YEAR_FIELD_YEAR, day, out);
 }
 
-static gchar *
-icu_format_day (const CalTradDate *date)
-{
-    g_return_val_if_fail (date != NULL, NULL);
-    /* 副行 = 传统日号数字（design.md §3.16） */
-    return g_strdup_printf ("%d", date->day);
-}
-
 /* CalTradDate → 该历法日期字段 → 毫秒 → udat 本地化完整日期文本 */
 static gchar *
 icu_format_detail (UCalendar *cal, UDateFormat *fmt, const CalTradDate *date)
@@ -420,8 +412,14 @@ backend_format_day_buddhist (const CalTradBackend *self, const CalTradDate *date
 {
     g_return_val_if_fail (date != NULL, NULL);
     (void) self;
-    /* 佛历为太阳历，无农历日名概念 → 保留传统日号数字（design.md §3.16） */
-    return icu_format_day (date);
+
+    /* 2026-11-07 佛历显示规则（用户定义）：佛历月/日与公历一致、仅年份
+     * 体系不同（换年点非公历 12/31→1/1）。副行仅在换年前后 2 天
+     * （12/31、1/1）显示对应年份以消歧，其余日期副行留空 */
+    if ((date->month == 12 && date->day == 31) ||
+        (date->month == 1 && date->day == 1))
+        return g_strdup_printf ("佛历 %d", date->year);
+    return NULL;
 }
 
 static gchar *
@@ -435,7 +433,13 @@ static gchar *
 backend_format_detail_buddhist (const CalTradBackend *self, const CalTradDate *date)
 {
     (void) self;
-    return icu_format_detail (cal_buddhist, fmt_buddhist, date);
+
+    /* 2026-11-07 佛历显示规则（用户定义）：详情为固定格式
+     * "佛历 XXXX年XX月XX日"（BE 年 = 公历年 + 543；月/日与公历一致） */
+    if (date == NULL)
+        return NULL;
+    return g_strdup_printf ("佛历 %d年%02d月%02d日",
+                            date->year, date->month, date->day);
 }
 
 static const CalTradBackend icu_chinese_backend =

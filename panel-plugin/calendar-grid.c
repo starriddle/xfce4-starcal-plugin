@@ -243,10 +243,12 @@ static void
 apply_radius_css (gint radius)
 {
     gchar *css = g_strdup_printf (
+        "#calendar-popup { border-radius: %dpx; }\n"
         "#calendar-popup paned { border-radius: %dpx; }\n"
+        "#calendar-popup button { border-radius: %dpx; }\n"
         "popover { border-radius: %dpx; }\n"
         ".cal-today, .cal-selected { border-radius: %dpx; }\n",
-        radius, radius, radius);
+        radius, radius, radius, radius, radius);
 
     if (radius_provider == NULL)
     {
@@ -656,8 +658,9 @@ cal_calendar_grid_new (CalSettingsStore *store)
     nav = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 4);
     gtk_box_set_homogeneous (GTK_BOX (nav), FALSE);
 
-    prev_btn = gtk_button_new_with_label ("‹");
-    next_btn = gtk_button_new_with_label ("›");
+    /* 2026-11-07 用户反馈：‹› 字形过小，换普通字号实心三角 */
+    prev_btn = gtk_button_new_with_label ("◀");
+    next_btn = gtk_button_new_with_label ("▶");
     month_event = gtk_event_box_new ();
     grid->label_month = gtk_label_new (NULL);
     gtk_widget_set_hexpand (grid->label_month, TRUE);
