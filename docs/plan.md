@@ -64,9 +64,9 @@ docs/
 - [x] gettext：meson i18n、`po/LINGUAS`（zh_CN）、`POTFILES.in`、desktop 本地化（msgfmt --desktop）
 - [x] 修复记录：g_signal_connect_object 误用（notify 链路断）、store 默认值缺失、对话框悬空指针
 
-### 阶段 3：传统历法（**编码完成 2026-11-07，待用户人工验收**——批次 A–F 见下表与 docs/manual-test-checklist.md）
+### 阶段 3：传统历法（**编码+人工验收完成 2026-11-07**——批次 A–F 见下表与 docs/manual-test-checklist-stage3.md）
 
-**实施批次（子阶段 A–F，每批通用流程：开工前确认上一批已提交 → 编码 → 编译零警告 → 自动验证 → 提交；推送按需）。流程调整（用户确认 2026-11-07）：各批人工验证统一推迟到全部批次完成后依次进行；批次 D/E 的手测以自动化替代验证（无头/离屏测试 + 截图自查），人工验收项逐批记入 docs/manual-test-checklist.md**：
+**实施批次（子阶段 A–F，每批通用流程：开工前确认上一批已提交 → 编码 → 编译零警告 → 自动验证 → 提交；推送按需）。流程调整（用户确认 2026-11-07）：各批人工验证统一推迟到全部批次完成后依次进行；批次 D/E 的手测以自动化替代验证（无头/离屏测试 + 截图自查），人工验收项逐批记入 docs/manual-test-checklist-stage3.md**：
 
 | 批次 | 内容（对应任务） | 验证方式 |
 |------|------------------|---------|
@@ -90,7 +90,7 @@ docs/
 - [x] 3.9 store：traditional-calendar（默认 none，开关与选择合一）、week-start（**0–6 任意一天，7 项下拉**）、**day-text-priority**、**popup-layout / paned-position**；设置对话框加"传统历法"区块（合并下拉，ICU 项按探测可用性显示，类型列表含用户自建类型）、"周起始"、**副行优先级列表（双列表+四按钮：上下排序/左右启停）**、**"日历布局"区块（左右列表 + 移动/排序按钮）**
 - [x] 3.10 meson：插件仅含 ICU 头文件（partial_dependency 不链接，运行时 dlopen，ldd 验证零 ICU 直链）；`tools/gen-lunar-table.c` 全链接 icu-i18n；`tests/test-lunar-icu.c` 一致性测试（meson test，全链接，5171 采样日全绿）
 - [x] 3.11 i18n 新增串（节日/历法名/区块标题）+ po 更新（N_ 关键字修正后 pot 全量提取，zh_CN 25 条全翻）
-- [x] 3.12 验证（一致性测试全绿 + 权威历表抽查 + UI 手测清单）→ 提交（自动化部分完成；真面板手测清单见 docs/manual-test-checklist.md，待用户验收）
+- [x] 3.12 验证（一致性测试全绿 + 权威历表抽查 + UI 手测清单）→ 提交（自动化部分完成；真面板手测清单见 docs/manual-test-checklist-stage3.md，待用户验收）
 
 ### 阶段 3 后补（人工验收反馈中的功能调整/新需求，2026-11-07 起累积，统一实施）
 > 用户确认：验收中属于功能调整或新需求的项不随验收即时改，统一记入本节，
@@ -99,7 +99,7 @@ docs/
 - [x] ~~**两栏等宽收尾**~~（**已解决，批次 J**）：分隔条禁拖设计调整后
   两栏恒等分（垫片方案），存量 paned-position 值不再恢复——真实面板中
   未生效的根因（旧版程序性位置被持久化 + connect_object 静默跳过）一并
-  消除。见 docs/manual-test-checklist.md 批次 J。
+  消除。见 docs/manual-test-checklist-stage3.md 批次 J。
 - [ ] **弹窗/选择器圆角设置项（用户 2026-11-07 提出，复杂则继续推迟）**：
   应用内统一设置所有边框圆角内径（默认 0 = 直角），覆盖年月选择器
   popover（当前主题圆角过大、内容贴角）等；实现形态 = 设置项 + CSS。
@@ -138,6 +138,11 @@ docs/
 **本轮交付 = 阶段 0–2（完整基础版）**；阶段 3/4 为后续里程碑。
 
 ## 5. 验证清单
+
+> **人工验证清单命名约定（2026-11-07）**：每个阶段一份
+> `docs/manual-test-checklist-stage<N>.md`（阶段 3 =
+> manual-test-checklist-stage3.md），阶段验收完成后冻结归档；验证状态
+> 跟踪规则（打勾/承接链接）见 stage3 文件头，后续阶段沿用。
 
 - `meson setup --prefix=$HOME/.local build && meson install -C build`
 - `xfce4-panel -r` 重载 → "添加插件"列表出现 Calendar
