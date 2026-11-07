@@ -369,7 +369,25 @@ cal_settings_dialog_build_month_format (CalSettingsDialog *dialog)
     return row;
 }
 
-/* ── 日历布局区块 ──────────────────────────────────────────────── */
+/* ── 日历布局区块（阶段 4 v2：行复选框 + 未实现占位，design.md §3.19）── */
+
+static void cal_settings_dialog_layout_commit (CalLayoutState *state);
+
+/* 布局条目（模块 id + 显示开关；未列出模块默认 enabled=TRUE） */
+typedef struct
+{
+    gchar *id;
+    gboolean enabled;
+} CalLayoutEntry;
+
+static void
+cal_layout_entry_free (gpointer data)
+{
+    CalLayoutEntry *e = data;
+
+    g_free (e->id);
+    g_slice_free (CalLayoutEntry, e);
+}
 
 static void
 cal_layout_state_free (gpointer data)
@@ -379,9 +397,9 @@ cal_layout_state_free (gpointer data)
 
 /* 当前布局放置：解析 store 布局串 + 注册表默认位置（与 build_panel 同规则） */
 static void
-cal_settings_dialog_layout_ids (CalSettingsStore *store,
-                                GPtrArray *left_ids,    /* gchar* */
-                                GPtrArray *right_ids)
+cal_settings_dialog_layout_entries (CalSettingsStore *store,
+                                    GPtrArray *left,     /* CalLayoutEntry* */
+                                    GPtrArray *right)
 {
     const CalPopupModule * const *modules;
     gsize n, i;
@@ -395,6 +413,8 @@ cal_settings_dialog_layout_ids (CalSettingsStore *store,
     {
         const CalPopupModule *m = modules[i];
         gchar column = (g_strcmp0 (m->default_column, "right") == 0) ? 'R' : 'L';
+        gboolean enabled = TRUE;
+        CalLayoutEntry *e;
 
         for (j = 0; j < layout->len; j++)
         {
@@ -403,11 +423,14 @@ cal_settings_dialog_layout_ids (CalSettingsStore *store,
             if (g_strcmp0 (li->module_id, m->module_id) == 0)
             {
                 column = li->column;
+                enabled = li->enabled;
                 break;
             }
         }
-        g_ptr_array_add (column == 'L' ? left_ids : right_ids,
-                         g_strdup (m->module_id));
+        e = g_slice_new0 (CalLayoutEntry);
+        e->id = g_strdup (m->module_id);
+        e->enabled = enabled;
+        g_ptr_array_add (column == 'L' ? left : right, e);
     }
     g_ptr_array_unref (layout);
 }
@@ -428,31 +451,65 @@ cal_settings_dialog_module_display (const gchar *module_id)
     return module_id;
 }
 
+/* 复选框切换：提交即可（行内状态即布局状态；move 等路径共用 commit） */
+static void
+on_layout_check_toggled (GtkToggleButton *check, CalLayoutState *state)
+{
+    (void) check;
+    cal_settings_dialog_layout_commit (state);
+}
+
+/* 布局行：复选框（显示开关）+ 模块显示名。placeholder = 未实现占位
+ * （复选框置灰不可选、行不可选中、不写入布局串） */
 static GtkWidget *
-cal_settings_dialog_layout_row_new (const gchar *module_id)
+cal_settings_dialog_layout_row_new (CalLayoutState *state,
+                                    const gchar *module_id,
+                                    gboolean enabled,
+                                    gboolean placeholder)
 {
     GtkWidget *row = gtk_list_box_row_new ();
+    GtkWidget *hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *check = gtk_check_button_new ();
     GtkWidget *label = gtk_label_new (
-        cal_settings_dialog_module_display (module_id));
+        placeholder ? _ ("Weather")
+                    : cal_settings_dialog_module_display (module_id));
 
     g_object_set_data_full (G_OBJECT (row), "cal-module-id",
                             g_strdup (module_id), g_free);
+    gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (check), enabled);
+    if (placeholder)
+    {
+        gtk_widget_set_sensitive (check, FALSE);
+        gtk_widget_set_sensitive (label, FALSE);
+        gtk_list_box_row_set_selectable (GTK_LIST_BOX_ROW (row), FALSE);
+        g_object_set_data (G_OBJECT (row), "cal-placeholder",
+                           GINT_TO_POINTER (TRUE));
+    }
+    else
+    {
+        g_object_set_data (G_OBJECT (row), "cal-check", check);
+        g_signal_connect (G_OBJECT (check), "toggled",
+                          G_CALLBACK (on_layout_check_toggled), state);
+    }
+    gtk_widget_set_valign (check, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign (label, GTK_ALIGN_CENTER);
     gtk_widget_set_halign (label, GTK_ALIGN_START);
-    gtk_widget_set_margin_start (label, 6);
-    gtk_container_add (GTK_CONTAINER (row), label);
+    gtk_box_pack_start (GTK_BOX (hbox), check, FALSE, FALSE, 0);
+    gtk_box_pack_start (GTK_BOX (hbox), label, TRUE, TRUE, 0);
+    gtk_container_add (GTK_CONTAINER (row), hbox);
     return row;
 }
 
 static void
 cal_settings_dialog_layout_refresh (CalLayoutState *state)
 {
-    GPtrArray *left = g_ptr_array_new_with_free_func (g_free);
-    GPtrArray *right = g_ptr_array_new_with_free_func (g_free);
+    GPtrArray *left = g_ptr_array_new_with_free_func (cal_layout_entry_free);
+    GPtrArray *right = g_ptr_array_new_with_free_func (cal_layout_entry_free);
     GList *children, *iter;
     guint i;
 
     state->syncing = TRUE;
-    cal_settings_dialog_layout_ids (state->store, left, right);
+    cal_settings_dialog_layout_entries (state->store, left, right);
 
     children = gtk_container_get_children (GTK_CONTAINER (state->left_list));
     for (iter = children; iter != NULL; iter = iter->next)
@@ -466,13 +523,29 @@ cal_settings_dialog_layout_refresh (CalLayoutState *state)
     g_list_free (children);
 
     for (i = 0; i < left->len; i++)
+    {
+        CalLayoutEntry *e = g_ptr_array_index (left, i);
+
         gtk_list_box_insert (GTK_LIST_BOX (state->left_list),
-                             cal_settings_dialog_layout_row_new (
-                                 g_ptr_array_index (left, i)), -1);
+                             cal_settings_dialog_layout_row_new (state,
+                                                                 e->id,
+                                                                 e->enabled,
+                                                                 FALSE), -1);
+    }
     for (i = 0; i < right->len; i++)
+    {
+        CalLayoutEntry *e = g_ptr_array_index (right, i);
+
         gtk_list_box_insert (GTK_LIST_BOX (state->right_list),
-                             cal_settings_dialog_layout_row_new (
-                                 g_ptr_array_index (right, i)), -1);
+                             cal_settings_dialog_layout_row_new (state,
+                                                                 e->id,
+                                                                 e->enabled,
+                                                                 FALSE), -1);
+    }
+    /* 未实现模块占位：置灰追加右栏末尾（不写布局串，将来注册后自动转正常） */
+    gtk_list_box_insert (GTK_LIST_BOX (state->right_list),
+                         cal_settings_dialog_layout_row_new (state, "weather",
+                                                             FALSE, TRUE), -1);
 
     g_ptr_array_unref (left);
     g_ptr_array_unref (right);
@@ -481,7 +554,8 @@ cal_settings_dialog_layout_refresh (CalLayoutState *state)
     state->syncing = FALSE;
 }
 
-/* 提交：按两栏列表行序编码为布局串（栏内序 = 行序） */
+/* 提交（v2 编码）：按两栏列表行序编码为布局串（栏内序 = 行序）；
+ * 占位行跳过；enabled 取行复选框 */
 static void
 cal_settings_dialog_layout_commit (CalLayoutState *state)
 {
@@ -492,24 +566,38 @@ cal_settings_dialog_layout_commit (CalLayoutState *state)
     children = gtk_container_get_children (GTK_CONTAINER (state->left_list));
     for (iter = children; iter != NULL; iter = iter->next, pos++)
     {
-        const gchar *id = g_object_get_data (G_OBJECT (iter->data),
-                                             "cal-module-id");
+        GtkWidget *row = GTK_WIDGET (iter->data);
+        const gchar *id;
+        GtkWidget *check;
 
+        if (g_object_get_data (G_OBJECT (row), "cal-placeholder") != NULL)
+            continue;
+        id = g_object_get_data (G_OBJECT (row), "cal-module-id");
+        check = g_object_get_data (G_OBJECT (row), "cal-check");
         if (out->len > 0)
             g_string_append_c (out, ',');
-        g_string_append_printf (out, "L:%d:%s", pos, id);
+        g_string_append_printf (out, "L:%d:%s:%d", pos, id,
+                                gtk_toggle_button_get_active (
+                                    GTK_TOGGLE_BUTTON (check)) ? 1 : 0);
     }
     g_list_free (children);
     pos = 0;
     children = gtk_container_get_children (GTK_CONTAINER (state->right_list));
     for (iter = children; iter != NULL; iter = iter->next, pos++)
     {
-        const gchar *id = g_object_get_data (G_OBJECT (iter->data),
-                                             "cal-module-id");
+        GtkWidget *row = GTK_WIDGET (iter->data);
+        const gchar *id;
+        GtkWidget *check;
 
+        if (g_object_get_data (G_OBJECT (row), "cal-placeholder") != NULL)
+            continue;
+        id = g_object_get_data (G_OBJECT (row), "cal-module-id");
+        check = g_object_get_data (G_OBJECT (row), "cal-check");
         if (out->len > 0)
             g_string_append_c (out, ',');
-        g_string_append_printf (out, "R:%d:%s", pos, id);
+        g_string_append_printf (out, "R:%d:%s:%d", pos, id,
+                                gtk_toggle_button_get_active (
+                                    GTK_TOGGLE_BUTTON (check)) ? 1 : 0);
     }
     g_list_free (children);
     cal_settings_store_set_popup_layout (state->store, out->str);
@@ -581,7 +669,7 @@ cal_settings_dialog_layout_buttons_update (CalLayoutState *state)
     GtkListBoxRow *row = gtk_list_box_get_selected_row (
         GTK_LIST_BOX (state->left_list));
     gboolean in_left = row != NULL;
-    gint pos, n;
+    gint pos;
 
     if (row == NULL)
         row = gtk_list_box_get_selected_row (
@@ -597,13 +685,30 @@ cal_settings_dialog_layout_buttons_update (CalLayoutState *state)
     }
 
     pos = gtk_list_box_row_get_index (row);
-    n = g_list_length (gtk_container_get_children (GTK_CONTAINER (
-        in_left ? state->left_list : state->right_list)));
+    /* 端点计算排除不可选中的占位行（v2：右栏末尾固定有 weather 占位） */
+    {
+        GList *children, *iter;
+        gint real = 0, real_index = 0, i = 0;
 
-    gtk_widget_set_sensitive (state->btn_left, !in_left);
-    gtk_widget_set_sensitive (state->btn_right, in_left);
-    gtk_widget_set_sensitive (state->btn_up, pos > 0);
-    gtk_widget_set_sensitive (state->btn_down, pos < n - 1);
+        children = gtk_container_get_children (GTK_CONTAINER (
+            in_left ? state->left_list : state->right_list));
+        for (iter = children; iter != NULL; iter = iter->next, i++)
+        {
+            if (g_object_get_data (G_OBJECT (iter->data),
+                                   "cal-placeholder") != NULL)
+                continue;
+            if (i < pos)
+                real_index++;
+            real++;
+        }
+        g_list_free (children);
+
+        gtk_widget_set_sensitive (state->btn_left, !in_left);
+        gtk_widget_set_sensitive (state->btn_right, in_left);
+        gtk_widget_set_sensitive (state->btn_up, real_index > 0);
+        gtk_widget_set_sensitive (state->btn_down, real_index < real - 1);
+        return;
+    }
 }
 
 /* 任一列表选中变化：清空另一列表的选中（跨列表最多一个选中）+ 刷按钮 */
