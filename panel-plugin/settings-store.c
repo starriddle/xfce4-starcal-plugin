@@ -286,9 +286,25 @@ cal_settings_store_new (XfcePanelPlugin *plugin)
 
     /* 2026-11-08 迁移（design.md §3.7）：面板标准频道 xfce4-panel + property
      * base——面板移除插件时递归 reset 该子树（含字符串数组）并删 rc 文件，
-     * 实例配置自动清除、重新添加即默认设置；原专属频道配置不迁移 */
+     * 实例配置自动清除、重新添加即默认设置 */
     store->channel = xfconf_channel_new_with_property_base ("xfce4-panel",
                                                             xfce_panel_plugin_get_property_base (plugin));
+
+    /* 旧专属频道一次性清空（批次 F 验收反馈"旧频道数据还在"）：该频道
+     * 仅本插件使用、设计为不迁移（重新自定义），残留键属垃圾——递归
+     * reset 全部清除；此后每次构造均为无键 no-op */
+    {
+        XfconfChannel *legacy = xfconf_channel_get ("xfce4-calendar-plugin");
+        GHashTable *props = xfconf_channel_get_properties (legacy, "/");
+
+        if (props != NULL && g_hash_table_size (props) > 0)
+        {
+            g_message ("清理旧频道 xfce4-calendar-plugin 的全部残留配置");
+            xfconf_channel_reset_property (legacy, "/", TRUE);
+        }
+        if (props != NULL)
+            g_hash_table_unref (props);
+    }
 
     /* 双向绑定：bind 时将 xfconf 现值写入 GObject 属性（无现值则保持默认），
      * 此后任一侧变化实时同步 */

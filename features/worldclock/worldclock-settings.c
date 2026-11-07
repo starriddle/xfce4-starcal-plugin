@@ -323,6 +323,10 @@ wc_add_region_changed (GtkComboBox *combo, gpointer user_data)
     }
     g_free (region);
 
+    /* 区域已定 → 城市下拉启用（批次 F 修复：选区域后仍禁用的回归）；
+     * 清除选择（回"无"）则重新禁用 */
+    gtk_widget_set_sensitive (dlg->city_combo, region != NULL);
+
     gtk_entry_set_text (GTK_ENTRY (dlg->utc_entry), "");
     gtk_label_set_text (GTK_LABEL (dlg->hint_label), "");
 

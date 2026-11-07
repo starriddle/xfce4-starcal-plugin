@@ -1281,7 +1281,12 @@ cal_festival_data_new (void)
     gchar *usr_dir = default_user_dir ();
     gchar *old_dir = legacy_user_dir ();
 
-    cal_festival_data_migrate_user_dir (old_dir, usr_dir);
+    /* 开发前缀下旧用户目录与系统数据目录同路径（prefix=$HOME/.local 时
+     * FESTIVAL_DATADIR 即旧目录）：迁移会把内置数据整体搬进用户目录，
+     * 形成对系统文件的永久同 id 覆盖（批次 F 验收发现）——此布局跳过
+     * 迁移，旧目录继续兼任系统级；生产前缀（两路径不同）正常迁移 */
+    if (g_strcmp0 (old_dir, sys_dir) != 0)
+        cal_festival_data_migrate_user_dir (old_dir, usr_dir);
     init_common (data, sys_dir, usr_dir);
     g_free (sys_dir);
     g_free (usr_dir);
