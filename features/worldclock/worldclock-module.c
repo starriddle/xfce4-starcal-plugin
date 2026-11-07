@@ -320,7 +320,7 @@ static const CalFeature worldclock_feature =
     N_ ("World Time"),
     worldclock_get_popup_modules,
     NULL,                       /* 网格副行与世界时间无关 */
-    NULL,                       /* 设置区块（批次 D 补） */
+    cal_worldclock_create_settings_block,
 };
 
 const CalFeature *

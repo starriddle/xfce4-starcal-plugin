@@ -10,10 +10,15 @@
 
 G_BEGIN_DECLS
 
-/* 世界时钟 feature：贡献 world-clock 弹窗模块（右栏默认第 1 位）；
- * 设置区块由设置对话框侧批次 D 补充 */
+/* 世界时钟 feature：贡献 world-clock 弹窗模块（右栏默认第 1 位）
+ * 与"世界时间"设置区块 */
 const CalFeature *
 cal_feature_worldclock (void);
+
+/* 设置区块工厂（feature.create_settings_block）：
+ * 三列列表 + 符号按钮 + 添加对话框（worldclock-settings.c） */
+GtkWidget *
+cal_worldclock_create_settings_block (CalSettingsStore *store);
 
 G_END_DECLS
 

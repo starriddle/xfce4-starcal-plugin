@@ -98,6 +98,7 @@ plugin_sources = files(
     'features/traditional/icu-backend.c',
     'features/worldclock/worldclock.c',
     'features/worldclock/worldclock-module.c',
+    'features/worldclock/worldclock-settings.c',
 )
 
 shared_module(
@@ -170,6 +171,7 @@ test_popup_ui = executable(
         'features/traditional/icu-backend.c',
         'features/worldclock/worldclock.c',
         'features/worldclock/worldclock-module.c',
+        'features/worldclock/worldclock-settings.c',
     ],
     include_directories: inc,
     dependencies: plugin_deps + [glib_dep, gmodule_dep],
