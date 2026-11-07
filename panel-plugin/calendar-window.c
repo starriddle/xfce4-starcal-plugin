@@ -25,8 +25,11 @@ struct _CalCalendarWindow
     CalSettingsStore *store;
     GDateTime *selected;  /* 当前选中日 */
     guint recenter_scheduled;   /* 居中 idle 去重标记 */
+    guint autoclose_id;         /* 自动关闭轮询定时器（弹窗可见期间） */
     GtkWidget *grid;      /* 月历网格（弹窗隐藏前收起其选择器用） */
 };
+
+static gboolean cal_calendar_window_autoclose_tick (gpointer data);
 
 static void
 cal_calendar_window_refresh (CalCalendarWindow *window)
@@ -48,15 +51,23 @@ cal_calendar_window_on_show (GtkWidget *widget,
         g_date_time_unref (window->selected);
     window->selected = now;
     cal_calendar_window_refresh (window);
+    if (window->autoclose_id == 0)
+        window->autoclose_id = g_timeout_add (250,
+            cal_calendar_window_autoclose_tick, window);
 }
 
 static void
 cal_calendar_window_on_hide (GtkWidget *widget,
                              CalCalendarWindow *window)
 {
-    /* 弹窗隐藏（Esc/外点/二次点击均经此）时复位锚定按钮，并先收起
-     * 年月选择器（popover grab 残留会冻结设置对话框） */
+    /* 弹窗隐藏（Esc/外点/二次点击/自愈轮询均经此）时复位锚定按钮、
+     * 停表，并先收起年月选择器 */
     (void) widget;
+    if (window->autoclose_id != 0)
+    {
+        g_source_remove (window->autoclose_id);
+        window->autoclose_id = 0;
+    }
     if (window->grid != NULL)
         cal_calendar_grid_close_picker (CAL_CALENDAR_GRID (window->grid));
     gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (window->button), FALSE);
@@ -72,6 +83,7 @@ static void cal_calendar_window_recenter_now (CalCalendarWindow *window);
 static gboolean cal_calendar_window_on_key_press (GtkWidget *widget,
                                                   GdkEventKey *event,
                                                   CalCalendarWindow *window);
+static gboolean cal_calendar_window_autoclose_tick (gpointer data);
 
 /* 面板（重）建后挂接面板内信号：网格选中日 → 右栏联动。
  * 分隔条已禁拖（2026-11-07），paned-position 持久化随之移除 */
@@ -368,6 +380,7 @@ cal_calendar_window_on_key_press (GtkWidget *widget,
                                   GdkEventKey *event,
                                   CalCalendarWindow *window)
 {
+    (void) widget;
     if (event->keyval == GDK_KEY_Escape && window->grid != NULL &&
         cal_calendar_grid_picker_visible (CAL_CALENDAR_GRID (window->grid)))
     {
@@ -375,6 +388,36 @@ cal_calendar_window_on_key_press (GtkWidget *widget,
         return TRUE;
     }
     return FALSE;
+}
+
+/* 自动关闭自愈轮询（批次 P）：面板的自动关闭依赖 popup_window 的设备
+ * 抓取；实测同进程设置对话框/选择器交互后抓取可能失效（点击别处弹窗
+ * 不消失）。轮询：指针按着按键且位于弹窗与插件按钮之外 → 主动关闭
+ * （与面板抓取期行为一致；两者并存时先到先关，重复隐藏无害） */
+static gboolean
+cal_calendar_window_autoclose_tick (gpointer data)
+{
+    CalCalendarWindow *window = data;
+    GdkDevice *pointer;
+    GdkWindow *under, *top, *popup_gdk, *plug_gdk;
+    GdkModifierType mask = 0;
+
+    if (window->window == NULL || !gtk_widget_get_visible (window->window))
+        return FALSE;               /* 弹窗已关，停表 */
+
+    pointer = gdk_seat_get_pointer (gdk_display_get_default_seat (
+        gdk_display_get_default ()));
+    under = gdk_window_get_device_position (
+        gdk_get_default_root_window (), pointer, NULL, NULL, &mask);
+    popup_gdk = gtk_widget_get_window (window->window);
+    plug_gdk = gtk_widget_get_window (window->button);
+
+    top = (under != NULL) ? gdk_window_get_effective_toplevel (under) : NULL;
+    if (top != popup_gdk && top != plug_gdk &&
+        (mask & (GDK_BUTTON1_MASK | GDK_BUTTON2_MASK | GDK_BUTTON3_MASK)))
+        gtk_widget_hide (window->window);
+
+    return TRUE;
 }
 
 /* store 变化即时刷新右栏（历法切换/节日启停排序；网格自身另有重建
@@ -408,6 +451,11 @@ cal_calendar_window_free (CalCalendarWindow *window)
         gtk_widget_destroy (window->window);
         window->window = NULL;
         window->panel = NULL;
+    }
+    if (window->autoclose_id != 0)
+    {
+        g_source_remove (window->autoclose_id);
+        window->autoclose_id = 0;
     }
     if (window->selected != NULL)
     {
