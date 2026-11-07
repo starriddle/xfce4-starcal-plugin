@@ -90,16 +90,14 @@
         [批次 J](#批次-j-批次-i-验证反馈修复2026-11-07)）
   - [x] 副行文本源链：按"副行优先级"设置显示（如停用传统节日后 2026-09-25
         显示法定"中秋节"，再停用法定显示兜底农历日名）
-  - [ ] ICU 不可用环境：下拉隐藏 ICU 项、已存 ICU 选择自动回写 `none`
-        （**保留待验证**；机制已无头实测：stub 环境下
-        `cal_trad_icu_available()=0`。正确操作步骤——注意 `xfce4-panel -r`
-        是让旧面板进程自带环境重启，**不会带上你的 LD_LIBRARY_PATH**，必须
-        先退出再带环境启动：
-        1. `xfce4-panel -q`
-        2. `LD_LIBRARY_PATH=/tmp/icu-stub setsid xfce4-panel >/dev/null 2>&1 &`
-        3. 验证后恢复：`xfce4-panel -q` 再 `setsid xfce4-panel >/dev/null 2>&1 &`
-        （/tmp/icu-stub/ 内为无符号空库，需同时含 libicui18n.so.78 与
-        libicui18n.so——探测表末位的无版本号名会绕过单名遮蔽））
+  - [x] ICU 不可用环境：下拉隐藏 ICU 项、已存 ICU 选择自动回写 `none`
+        （用户确认通过：stub 环境下 `LD_LIBRARY_PATH=/tmp/icu-stub setsid
+        xfce4-panel` 启动，下拉无 ICU 项、降级正常。补充实测"系统完全没有
+        ICU 库文件"的情形——bwrap 遮蔽真实库文件（其余候选名本就不存在）
+        后 `cal_trad_icu_available()=0`、进程正常退出、无任何报错输出：
+        每个 `g_module_open` 失败仅 `continue`，全部失败置 FALSE + 一条
+        仅调试模式的 g_debug；插件 .so 零 ICU 链接（ldd 核查），库文件缺失
+        不影响插件加载。"文件缺失/文件损坏/符号缺失"三种情形同一处理路径）
   - [x] "副行优先级"双列表 + 四按钮（上下排序/左右启停），实时生效
         （选中交互 bug 由批次 I 修复、按钮置灰规格批次 I 实现，待 J 轮复验）
   - [x] "周起始"7 项下拉，变更即时重建打开中的弹窗网格
@@ -247,8 +245,8 @@ docs/plan.md "阶段 3 后补"统一实施：
   - [ ] 弹窗无模块标题；右栏两模块间分割线；弹窗四周有边框线（**J 轮复验**）
   - [ ] 日期详情两行：公历日期+星期 / 传统历法（选历法时；未选留空），
         无时间显示（**J 轮复验**）
-  - [ ] ICU 不可用环境验证项：**保留待验证**（方法见批次 E 对应项的
-        stub 说明；逻辑层降级注入已由 tests/test-icu-backend 覆盖）
+  - [x] ICU 不可用环境验证项（批次 E 对应项，J-3 轮通过；含"库文件完全
+        缺失"模拟——逻辑层另有 tests/test-icu-backend 注入覆盖）
 
 ## 批次 J 批次 I 验证反馈修复（2026-11-07）
 
