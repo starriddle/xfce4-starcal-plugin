@@ -282,9 +282,8 @@ day = 1
 count = -1
 
 # 简称键 sname（可选，支持 locale，如 sname[zh_CN]）：月历网格副行与网格 tooltip
-# 节日行显示，缺省回退 name。适合名称较长的节日（如国际日——为"缅怀大屠杀
-# 受难者国际日"配 sname = 大屠杀纪念日）；festival-info 模块仍显示全名 name
-#sname = 大屠杀纪念日
+# 节日行显示，缺省回退 name。适合名称较长的节日（如国际性节日数据文件中的
+# sname = 🌿、sname[zh_CN] = 湿地日）；festival-info 模块仍显示全名 name
 
 # ── 文件二：年度安排（年度文件命名 = <类型id>-<年份>.conf，同类型多文件自动合并；year 为条目缺省继承）
 [general]
@@ -381,7 +380,7 @@ enable = false
   - 未录入安排的年份 → 该源静默返回 NULL，不视为错误。
   - 渲染细节：`rest=false` 的调休日若落在周末，网格不做红色周末处理（避免红字"班"）。
   - **数据已就位**：2026/2027 两年安排由用户提供（2026-11-06，星期自洽已校验），落盘为 `data/festivals/chinese-statutory-holidays-2026.conf`、`chinese-statutory-holidays-2027.conf`（task 3.5 直接安装）；2027 清明正日暂按 4/4（**待用户确认 4/4 或 4/5**）；后续年份按同格式增补新文件即可。
-- **国际性节日**（id：international-days，**2026-11-08 用户新增内置类别**）：34 项联合国国际日/世界日，全部公历固定条目（`data/festivals/international-days.conf`，英文名 = 官方名称，如文明对话国际日 = International Day for Dialogue among Civilizations；国际科学与和平周因每年准确时段浮动，**经用户决定不收录**）。
+- **国际性节日**（id：international-days，**2026-11-08 用户新增内置类别**）：联合国国际日/世界日中的 **8 项**（用户自选：国际妇女节、国际劳动节、国际儿童节、世界卫生日、世界环境日、世界粮食日、世界水日、世界湿地日），全部公历固定条目（`data/festivals/international-days.conf`，英文名 = 官方名称）；**每项均配 sname 简称**（英文 locale = emoji、zh_CN = 纯文字短名，2026-11-08 用户定）；其余 UN 国际日不收录（含国际科学与和平周——每年准确时段浮动，用户决定）。
 - 其他国家/地区的节日类别（如 us-holiday、korean-…）将来以同样方式注册，框架不变。
 
 通用规则：
