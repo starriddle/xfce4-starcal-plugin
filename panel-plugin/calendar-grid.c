@@ -245,7 +245,12 @@ static const gchar grid_css[] =
     ".cal-today { background: alpha(@theme_selected_bg_color, 0.25); }\n"
     ".cal-selected { background: alpha(@theme_selected_bg_color, 0.45); }\n"
     ".cal-sub { font-size: 80%; opacity: 0.8; }\n"
-    ".cal-header { font-weight: bold; opacity: 0.75; }\n";
+    ".cal-header { font-weight: bold; opacity: 0.75; }\n"
+    /* 弹窗内全部直角（2026-11-07 用户要求；Yaru 等主题按钮默认圆角），
+     * .cal-nav-btn 清零主题 min-width 以配合正方形导航按钮 */
+    "#calendar-popup button, #calendar-popup combobox { border-radius: 0; }\n"
+    "#calendar-popup popover, popover { border-radius: 0; }\n"
+    ".cal-nav-btn { min-width: 0; }\n";
 
 static void
 ensure_grid_css (void)
@@ -783,6 +788,18 @@ cal_calendar_grid_refresh (CalCalendarGrid *grid)
     g_return_if_fail (CAL_IS_CALENDAR_GRID (grid));
     if (gtk_widget_get_realized (GTK_WIDGET (grid)))
         rebuild_grid (grid);
+}
+
+/* 收起年月选择器（弹窗隐藏前调用）——popover 打开时会挂 widget 级
+ * grab，若随弹窗直接隐藏而不 popdown，grab 残留在已隐藏控件上，会
+ * 冻结同进程其他窗口（如设置对话框），直至选择器再次开关 */
+void
+cal_calendar_grid_popdown (CalCalendarGrid *grid)
+{
+    g_return_if_fail (CAL_IS_CALENDAR_GRID (grid));
+    if (grid->popover != NULL &&
+        gtk_widget_get_visible (grid->popover))
+        gtk_popover_popdown (GTK_POPOVER (grid->popover));
 }
 
 GDateTime *

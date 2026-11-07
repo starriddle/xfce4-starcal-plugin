@@ -376,13 +376,11 @@ backend_format_day_buddhist (const CalTradBackend *self, const CalTradDate *date
 {
     g_return_val_if_fail (date != NULL, NULL);
     (void) self;
+    (void) date;
 
-    /* 2026-11-07 佛历显示规则（用户定义）：佛历月/日与公历一致、仅年份
-     * 体系不同（换年点非公历 12/31→1/1）。副行仅在换年前后 2 天
-     * （12/31、1/1）显示对应年份以消歧，其余日期副行留空 */
-    if ((date->month == 12 && date->day == 31) ||
-        (date->month == 1 && date->day == 1))
-        return g_strdup_printf ("佛历 %d", date->year);
+    /* 2026-11-07 佛历显示规则定稿（用户确认官方规则）：ICU 佛历月/日与
+     * 公历一致、换年点同为 1/1（实测 12/31→2568、1/1→2569）——副行无
+     * 额外信息，恒为空（年份等详情见日期详情"佛历 XXXX年XX月XX日"） */
     return NULL;
 }
 

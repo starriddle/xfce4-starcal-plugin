@@ -25,6 +25,7 @@ struct _CalCalendarWindow
     CalSettingsStore *store;
     GDateTime *selected;  /* 当前选中日 */
     guint recenter_scheduled;   /* 居中 idle 去重标记 */
+    GtkWidget *grid;      /* 月历网格（弹窗隐藏前收起其选择器用） */
 };
 
 static void
@@ -53,8 +54,11 @@ static void
 cal_calendar_window_on_hide (GtkWidget *widget,
                              CalCalendarWindow *window)
 {
-    /* 弹窗隐藏（Esc/外点/二次点击均经此）时复位锚定按钮 */
+    /* 弹窗隐藏（Esc/外点/二次点击均经此）时复位锚定按钮，并先收起
+     * 年月选择器（popover grab 残留会冻结设置对话框） */
     (void) widget;
+    if (window->grid != NULL)
+        cal_calendar_grid_popdown (CAL_CALENDAR_GRID (window->grid));
     gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (window->button), FALSE);
 }
 
@@ -64,6 +68,7 @@ static void cal_calendar_window_on_day_selected (GtkWidget *grid,
 static gboolean cal_calendar_window_on_configure (GtkWidget *widget,
                                                   GdkEventConfigure *event,
                                                   CalCalendarWindow *window);
+static void cal_calendar_window_recenter_now (CalCalendarWindow *window);
 
 /* 面板（重）建后挂接面板内信号：网格选中日 → 右栏联动。
  * 分隔条已禁拖（2026-11-07），paned-position 持久化随之移除 */
@@ -74,6 +79,7 @@ cal_calendar_window_connect_panel (CalCalendarWindow *window)
                                       "cal-left-box");
     GList *children, *iter;
 
+    window->grid = NULL;    /* 重建后重找（旧面板已销毁） */
     if (lbox == NULL)
         return;
     children = gtk_container_get_children (GTK_CONTAINER (lbox));
@@ -88,6 +94,7 @@ cal_calendar_window_connect_panel (CalCalendarWindow *window)
                               CAL_CALENDAR_GRID_SIGNAL_DAY_SELECTED,
                               G_CALLBACK (cal_calendar_window_on_day_selected),
                               window);
+            window->grid = content;
         }
     }
     g_list_free (children);
@@ -218,6 +225,26 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
 
     gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (window->button), TRUE);
     xfce_panel_plugin_popup_window (window->plugin, GTK_WINDOW (window->window), NULL);
+
+    /* 面板 popup_window 排队了一个 idle 重定位（左对齐按钮右侧），会在
+     * 映射后再挪一次（首次打开"闪一下"并覆盖居中的根因）。摘除该 idle，
+     * 并在进入主循环前同步完成居中（窗口未映射时 move 即存储值，映射
+     * 直接出现在居中位，无闪烁）；此后的位置扰动由 configure-event
+     * 自愈式居中接管。idle id 经面板公开的数据键读取（Xfce 4.20 pin） */
+    {
+        guint rid = GPOINTER_TO_UINT (
+            g_object_get_data (G_OBJECT (window->plugin),
+                               "window-reposition-id"));
+
+        if (rid != 0)
+        {
+            g_source_remove (rid);
+            g_object_set_data (G_OBJECT (window->plugin),
+                               "window-reposition-id",
+                               GUINT_TO_POINTER (0));
+        }
+    }
+    cal_calendar_window_recenter_now (window);
 }
 
 /* 弹窗居中（2026-11-07 用户要求，批次 L 重做）：水平/垂直中点对齐锚定
@@ -230,21 +257,19 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
  * 位置一致则不再移动（无循环）。
  * Wayland layer-shell 下无 configure/move 语义，居中仅在 X11 生效
  * （局限记录于 design.md）。 */
-static gboolean
-cal_calendar_window_recenter_idle (gpointer data)
+static void
+cal_calendar_window_recenter_now (CalCalendarWindow *window)
 {
-    CalCalendarWindow *window = data;
     GdkRectangle geo;
     GdkMonitor *monitor;
+    GtkRequisition nat;
     gint x, y, wx, wy, bx, by, bw, bh, ww, wh;
-
-    window->recenter_scheduled = FALSE;
 
     if (window->window == NULL ||
         !gtk_widget_get_visible (window->window) ||
         !gtk_widget_get_realized (window->button) ||
         !gtk_widget_get_realized (window->window))
-        return FALSE;
+        return;
 
     /* 面板基准位（含箭头方向偏移 + 显示器钳制） */
     xfce_panel_plugin_position_widget (window->plugin,
@@ -255,12 +280,14 @@ cal_calendar_window_recenter_idle (gpointer data)
     gdk_window_get_origin (gtk_widget_get_window (window->window), &wx, &wy);
     bw = gtk_widget_get_allocated_width (window->button);
     bh = gtk_widget_get_allocated_height (window->button);
-    /* 弹窗尺寸取 gdk 真实几何——首个 configure 时 gtk allocation 尚未
-     * 更新（首开失效根因），idle 延迟后 gdk 几何已定 */
-    gdk_window_get_geometry (gtk_widget_get_window (window->window),
-                             NULL, NULL, &ww, &wh);
+    /* 弹窗尺寸取首选尺寸——映射前后均有效（窗口不可调尺寸，
+     * 分配值 = 首选值）；首个 configure 时 gtk allocation 未定的
+     * 首开失效根因亦由此消除 */
+    gtk_widget_get_preferred_size (window->window, NULL, &nat);
+    ww = nat.width;
+    wh = nat.height;
     if (bw <= 0 || ww <= 0)
-        return FALSE;
+        return;
 
     switch (xfce_panel_plugin_arrow_type (window->plugin))
     {
@@ -291,6 +318,15 @@ cal_calendar_window_recenter_idle (gpointer data)
 
     if (x != wx || y != wy)
         gtk_window_move (GTK_WINDOW (window->window), x, y);
+}
+
+static gboolean
+cal_calendar_window_recenter_idle (gpointer data)
+{
+    CalCalendarWindow *window = data;
+
+    window->recenter_scheduled = FALSE;
+    cal_calendar_window_recenter_now (window);
     return FALSE;
 }
 

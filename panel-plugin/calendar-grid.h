@@ -35,6 +35,11 @@ cal_calendar_grid_set_week_start (CalCalendarGrid *grid, gint week_start);
 void
 cal_calendar_grid_refresh (CalCalendarGrid *grid);
 
+/* 收起年月选择器（弹窗隐藏前调用，避免 popover grab 残留冻结
+ * 同进程其他窗口） */
+void
+cal_calendar_grid_popdown (CalCalendarGrid *grid);
+
 GDateTime *
 cal_calendar_grid_get_selected (CalCalendarGrid *grid);
 
