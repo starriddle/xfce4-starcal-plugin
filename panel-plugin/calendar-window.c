@@ -7,8 +7,8 @@
  *   全部由 xfce_panel_plugin_popup_window()（libxfce4panel 4.19+）负责；
  * - 内容 = 弹窗两栏模块框架（popup-modules）构建的 GtkPaned 面板，
  *   替换阶段 1 的 GtkCalendar（design.md §3.19）；
- * - 显示时选中今天并广播各模块 update；主时钟 tick 经 cal_calendar_window_tick
- *   驱动 gregorian-detail 的实时时间（弹窗可见期间）。
+ * - 显示时选中今天并广播各模块 update；store 变化（历法/优先级/布局）
+ *   与节日数据热重载即时刷新弹窗。分隔条禁拖，两栏等宽由框架保证。
  */
 
 #include "calendar-window.h"
@@ -57,18 +57,36 @@ cal_calendar_window_on_hide (GtkWidget *widget,
     gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (window->button), FALSE);
 }
 
-/* 分隔条拖动 → 持久化（design.md §3.19）；框架内部等分/恢复设置的位置
- * （cal-internal-position 标记）不落盘，auto 等分保持语义 */
+static void cal_calendar_window_on_day_selected (GtkWidget *grid,
+                                                 GDateTime *day,
+                                                 CalCalendarWindow *window);
+
+/* 面板（重）建后挂接面板内信号：网格选中日 → 右栏联动。
+ * 分隔条已禁拖（2026-11-07），paned-position 持久化随之移除 */
 static void
-cal_calendar_window_on_paned_position (GObject *paned, GParamSpec *pspec,
-                                       CalCalendarWindow *window)
+cal_calendar_window_connect_panel (CalCalendarWindow *window)
 {
-    (void) pspec;
-    if (window->store != NULL
-        && !GPOINTER_TO_INT (g_object_get_data (paned,
-                                                "cal-internal-position")))
-        cal_settings_store_set_paned_position (window->store,
-            gtk_paned_get_position (GTK_PANED (paned)));
+    GtkBox *lbox = g_object_get_data (G_OBJECT (window->panel),
+                                      "cal-left-box");
+    GList *children, *iter;
+
+    if (lbox == NULL)
+        return;
+    children = gtk_container_get_children (GTK_CONTAINER (lbox));
+    for (iter = children; iter != NULL; iter = iter->next)
+    {
+        GtkWidget *content = g_object_get_data (G_OBJECT (iter->data),
+                                                "cal-module-content");
+
+        if (content != NULL && CAL_IS_CALENDAR_GRID (content))
+        {
+            g_signal_connect (G_OBJECT (content),
+                              CAL_CALENDAR_GRID_SIGNAL_DAY_SELECTED,
+                              G_CALLBACK (cal_calendar_window_on_day_selected),
+                              window);
+        }
+    }
+    g_list_free (children);
 }
 
 /* popup-layout 设置变化 → 整面板重建（廉价，模块少） */
@@ -76,21 +94,10 @@ static void
 cal_calendar_window_on_layout_changed (GObject *store, GParamSpec *pspec,
                                        CalCalendarWindow *window)
 {
-    GtkWidget *lbox;
-    GtkWidget *paned;
-    gint pos = -1;
-    gint saved;
-
     (void) pspec;
     if (window->window == NULL || window->panel == NULL)
         return;
 
-    lbox = g_object_get_data (G_OBJECT (window->panel), "cal-left-box");
-    if (lbox != NULL)
-    {
-        paned = gtk_widget_get_parent (lbox);
-        pos = gtk_paned_get_position (GTK_PANED (paned));
-    }
     gtk_container_remove (GTK_CONTAINER (window->window), window->panel);
     window->panel = cal_popup_modules_build_panel (
         window->store,
@@ -98,11 +105,7 @@ cal_calendar_window_on_layout_changed (GObject *store, GParamSpec *pspec,
         NULL, NULL);
     gtk_container_add (GTK_CONTAINER (window->window), window->panel);
     gtk_widget_show_all (window->panel);    /* 重建后同样要级联显示 */
-    /* 仅在"已持久化"状态下保留拖动位置；auto 等分（saved < 0）保持
-     * 语义，由重建面板重新等分 */
-    saved = cal_settings_store_get_paned_position (window->store);
-    if (saved >= 0 && pos > 0)
-        cal_settings_store_set_paned_position (window->store, pos);
+    cal_calendar_window_connect_panel (window);
     if (window->selected != NULL)
         cal_calendar_window_refresh (window);
 }
@@ -113,25 +116,27 @@ static void cal_calendar_window_on_sources_changed (GObject *store,
 static void cal_calendar_window_on_data_reloaded (CalFestivalData *data,
                                                   CalCalendarWindow *window);
 
+/* 注意：window 是普通 g_slice 结构（非 GObject），此处必须用
+ * g_signal_connect —— g_signal_connect_object 的第 4 参数要求 GObject，
+ * 传结构体指针会断言失败并被静默跳过（批次 D/I 两轮布局/即时刷新失效
+ * 的共同根因）；生命周期以 free 中按数据断开保证 */
 static void
 cal_calendar_window_connect_store (CalCalendarWindow *window)
 {
-    g_signal_connect_object (G_OBJECT (window->store), "notify::popup-layout",
-                             G_CALLBACK (cal_calendar_window_on_layout_changed),
-                             window, 0);
-    g_signal_connect_object (G_OBJECT (window->store),
-                             "notify::traditional-calendar",
-                             G_CALLBACK (cal_calendar_window_on_sources_changed),
-                             window, 0);
-    g_signal_connect_object (G_OBJECT (window->store),
-                             "notify::day-text-priority",
-                             G_CALLBACK (cal_calendar_window_on_sources_changed),
-                             window, 0);
+    g_signal_connect (G_OBJECT (window->store), "notify::popup-layout",
+                      G_CALLBACK (cal_calendar_window_on_layout_changed),
+                      window);
+    g_signal_connect (G_OBJECT (window->store), "notify::traditional-calendar",
+                      G_CALLBACK (cal_calendar_window_on_sources_changed),
+                      window);
+    g_signal_connect (G_OBJECT (window->store), "notify::day-text-priority",
+                      G_CALLBACK (cal_calendar_window_on_sources_changed),
+                      window);
     /* 节日数据热重载 → 右栏即时刷新（网格模块已自行接线重建） */
-    g_signal_connect_object (cal_festival_data_get_default (),
-                             CAL_FESTIVAL_DATA_SIGNAL_RELOADED,
-                             G_CALLBACK (cal_calendar_window_on_data_reloaded),
-                             window, 0);
+    g_signal_connect (cal_festival_data_get_default (),
+                      CAL_FESTIVAL_DATA_SIGNAL_RELOADED,
+                      G_CALLBACK (cal_calendar_window_on_data_reloaded),
+                      window);
 }
 
 /* 网格选中日变化 → 广播各模块 */
@@ -196,44 +201,7 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
         gtk_container_add (GTK_CONTAINER (window->window), window->panel);
         gtk_widget_show_all (window->panel);
 
-        /* 拖动持久化（-1 = 自动等分；内部设置经标记跳过落盘） */
-        {
-            GtkWidget *lbox = g_object_get_data (G_OBJECT (window->panel),
-                                                 "cal-left-box");
-
-            if (lbox != NULL)
-            {
-                GtkWidget *paned = gtk_widget_get_parent (lbox);
-
-                g_signal_connect (G_OBJECT (paned), "notify::position",
-                                  G_CALLBACK (cal_calendar_window_on_paned_position),
-                                  window);
-            }
-        }
-
-        /* 网格选中日信号：面板内 month-grid → 找到 grid 挂接。
-         * 框架把 content 挂在行上，这里经左栏定位 month-grid widget */
-        {
-            GtkBox *lbox = g_object_get_data (G_OBJECT (window->panel),
-                                              "cal-left-box");
-            GList *children, *iter;
-
-            children = gtk_container_get_children (GTK_CONTAINER (lbox));
-            for (iter = children; iter != NULL; iter = iter->next)
-            {
-                GtkWidget *content = g_object_get_data (G_OBJECT (iter->data),
-                                                        "cal-module-content");
-
-                if (content != NULL && CAL_IS_CALENDAR_GRID (content))
-                {
-                    g_signal_connect (G_OBJECT (content),
-                                      CAL_CALENDAR_GRID_SIGNAL_DAY_SELECTED,
-                                      G_CALLBACK (cal_calendar_window_on_day_selected),
-                                      window);
-                }
-            }
-            g_list_free (children);
-        }
+        cal_calendar_window_connect_panel (window);
 
         g_signal_connect (G_OBJECT (window->window), "show",
                           G_CALLBACK (cal_calendar_window_on_show), window);
@@ -282,6 +250,12 @@ cal_calendar_window_free (CalCalendarWindow *window)
         g_date_time_unref (window->selected);
         window->selected = NULL;
     }
+    /* 连接以 window 结构为 user_data（非 GObject 挂靠），显式按数据断开 */
+    if (window->store != NULL)
+        g_signal_handlers_disconnect_by_data (G_OBJECT (window->store),
+                                              window);
+    g_signal_handlers_disconnect_by_data (
+        G_OBJECT (cal_festival_data_get_default ()), window);
     g_clear_object (&window->store);
     g_slice_free (CalCalendarWindow, window);
 }

@@ -225,24 +225,12 @@ free_placement (gpointer data, gpointer user_data)
 
 /* ── 分隔条位置（等分 / 持久化恢复） ────────────────────────────── */
 
-/* 框架内部设置位置（恢复持久值）经此打标，弹窗侧持久化处理器
- * 看到 "cal-internal-position" 即跳过落盘 */
-static void
-paned_set_position_internal (GtkPaned *paned, gint position)
-{
-    g_object_set_data (G_OBJECT (paned), "cal-internal-position",
-                       GINT_TO_POINTER (TRUE));
-    gtk_paned_set_position (paned, position);
-    g_object_set_data (G_OBJECT (paned), "cal-internal-position",
-                       GINT_TO_POINTER (FALSE));
-}
-
-/* 两栏等宽：GtkPaned 未设置位置时按两栏 natural 宽"比例"分配
+/* 两栏等宽（唯一布局语义，2026-11-07 起分隔条禁拖、不再恢复持久位置）：
+ * GtkPaned 未设置位置时按两栏 natural 宽"比例"分配
  * （gtk_paned_compute_position 未设置分支）。set_size_request 的下限
  * 在 GtkPaned 的 for-height 查询路径不生效，故用内容级垫片——两栏各
  * 放一个 1px 高、宽 = max(两栏 natural) 的透明 pixbuf GtkImage，使两栏
- * natural 恒相等、比例恰为 1:1，分隔条恒在正中且随窗口按比例缩放。
- * 用户拖动后 position 持久化，此后按用户位置比例缩放 */
+ * natural 恒相等、比例恰为 1:1，分隔条恒在正中且随窗口按比例缩放 */
 static void
 paned_equalize_natural (GtkWidget *lbox, GtkWidget *rbox)
 {
@@ -295,6 +283,19 @@ paned_equalize_on_map (GtkWidget *paned, gpointer user_data)
 {
     (void) user_data;
     g_idle_add (paned_equalize_on_idle, paned);
+}
+
+/* 分隔条禁拖（2026-11-07 用户决定：弹窗尺寸布局由设计固定，等分即最终
+ * 布局；paned-position 持久化随之移除）。拦截手柄上的按键即阻断拖拽，
+ * 子件交互不受影响 */
+static gboolean
+paned_block_handle_press (GtkWidget *widget, GdkEventButton *event,
+                          gpointer user_data)
+{
+    GtkPaned *paned = GTK_PANED (widget);
+
+    (void) user_data;
+    return event->window == gtk_paned_get_handle_window (paned);
 }
 
 GtkWidget *
@@ -363,14 +364,10 @@ cal_popup_modules_build_panel (CalSettingsStore *store,
     gtk_widget_set_margin_top (rbox, 8);
     gtk_widget_set_margin_bottom (rbox, 8);
 
-    /* 分隔条位置：持久值优先（拖动过的用户位置）；否则两栏等宽 */
-    {
-        gint pos = (store != NULL)
-            ? cal_settings_store_get_paned_position (store) : -1;
-
-        if (pos >= 0)
-            paned_set_position_internal (GTK_PANED (paned), pos);
-    }
+    /* 分隔条禁拖 + 两栏恒等分（存量 paned-position 值不再恢复，
+     * 2026-11-07 用户决定） */
+    g_signal_connect (paned, "button-press-event",
+                      G_CALLBACK (paned_block_handle_press), NULL);
 
     /* 左右两栏分别按 (order, 注册序) 装箱 */
     for (j = 0; j < 2; j++)
@@ -419,15 +416,9 @@ cal_popup_modules_build_panel (CalSettingsStore *store,
     g_ptr_array_foreach (placements, free_placement, NULL);
     g_ptr_array_unref (placements);
 
-    /* 未持久化位置时两栏等宽：子件 show 后（首次 map）量宽补垫片 */
-    {
-        gint pos = (store != NULL)
-            ? cal_settings_store_get_paned_position (store) : -1;
-
-        if (pos < 0)
-            g_signal_connect (paned, "map",
-                              G_CALLBACK (paned_equalize_on_map), NULL);
-    }
+    /* 两栏等宽：子件 show 后（首次 map）量宽补垫片 */
+    g_signal_connect (paned, "map",
+                      G_CALLBACK (paned_equalize_on_map), NULL);
 
     if (left_box != NULL)
         *left_box = lbox;

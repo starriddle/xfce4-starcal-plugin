@@ -1525,6 +1525,34 @@ cal_festival_data_get_hits (CalFestivalData    *data,
         if (item_matches_day (data, item, day))
             g_ptr_array_add (hits, item);
     }
+
+    /* 按启用顺序排序（稳定：custom 源链优先，其余按 enabled_order 类别序、
+     * 同类别保持注册序）——special-days 的展示序与详情"最优命中"都依赖它；
+     * NULL/空顺序 = 注册默认序（custom 已在收集时居前） */
+    if (enabled_order != NULL && enabled_order[0] != NULL && hits->len > 1)
+    {
+        GPtrArray *ordered = g_ptr_array_sized_new (hits->len);
+        guint j;
+
+        for (i = 0; i < hits->len; i++)
+        {
+            CalFestivalItem *item = g_ptr_array_index (hits, i);
+
+            if (item->is_custom)
+                g_ptr_array_add (ordered, item);
+        }
+        for (j = 0; enabled_order[j] != NULL; j++)
+            for (i = 0; i < hits->len; i++)
+            {
+                CalFestivalItem *item = g_ptr_array_index (hits, i);
+
+                if (!item->is_custom &&
+                    g_strcmp0 (item->type_id, enabled_order[j]) == 0)
+                    g_ptr_array_add (ordered, item);
+            }
+        g_ptr_array_unref (hits);
+        hits = ordered;
+    }
     return hits;
 }
 
