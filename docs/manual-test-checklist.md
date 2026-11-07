@@ -91,10 +91,15 @@
   - [x] 副行文本源链：按"副行优先级"设置显示（如停用传统节日后 2026-09-25
         显示法定"中秋节"，再停用法定显示兜底农历日名）
   - [ ] ICU 不可用环境：下拉隐藏 ICU 项、已存 ICU 选择自动回写 `none`
-        （**保留待验证**；本机验证方法——用 stub 库遮蔽真实 ICU 后重启面板：
-        `LD_LIBRARY_PATH=/tmp/icu-stub xfce4-panel -r`，其中
-        /tmp/icu-stub/libicui18n.so.78 为无符号空库，插件 dlopen 打开它后
-        符号探测全失败 → 走降级路径；验完 `xfce4-panel -r` 恢复）
+        （**保留待验证**；机制已无头实测：stub 环境下
+        `cal_trad_icu_available()=0`。正确操作步骤——注意 `xfce4-panel -r`
+        是让旧面板进程自带环境重启，**不会带上你的 LD_LIBRARY_PATH**，必须
+        先退出再带环境启动：
+        1. `xfce4-panel -q`
+        2. `LD_LIBRARY_PATH=/tmp/icu-stub setsid xfce4-panel >/dev/null 2>&1 &`
+        3. 验证后恢复：`xfce4-panel -q` 再 `setsid xfce4-panel >/dev/null 2>&1 &`
+        （/tmp/icu-stub/ 内为无符号空库，需同时含 libicui18n.so.78 与
+        libicui18n.so——探测表末位的无版本号名会绕过单名遮蔽））
   - [x] "副行优先级"双列表 + 四按钮（上下排序/左右启停），实时生效
         （选中交互 bug 由批次 I 修复、按钮置灰规格批次 I 实现，待 J 轮复验）
   - [x] "周起始"7 项下拉，变更即时重建打开中的弹窗网格
@@ -123,7 +128,9 @@
   - [x] 上述批次 D/E 手测项逐条执行（H/I 轮完成，见批次 D/E 小节勾选状态）
   - [x] 系统主题亮/暗切换：弹窗内容颜色随主题变化（批次 G 新增，H 轮确认）
   - [x] `LANG=zh_CN` 全界面中文复查（E 轮确认；批次 I 新增串待 J 轮复核）
-  - [ ] 移除插件、崩溃隔离（面板不随插件退出）
+  - [x] 移除插件、崩溃隔离（面板不随插件退出）（J 轮确认：移除/重加正常；
+        kill 插件进程后面板静默自动重启一次、60 秒内再次 kill 才弹"多次
+        重启"提示——这是 xfce4-panel 对外部插件的既定行为，隔离判定通过）
 - 提交记录（阶段 3 全批次）：eb07dd7、5ea7efd、f9a7d0c、6e1c37d（A）、
   6cd5535、77087fc、55032cb、4362ac0（B）、a62ccaa、d044d07（C）、
   25635df、99db332（D）、bbe9136、5fadf6f（E）、84522a7（F）。
