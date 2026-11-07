@@ -1,0 +1,330 @@
+/*
+ * features/worldclock/worldclock-module.c - 世界时钟弹窗模块（design.md §3.20）
+ *
+ * 右栏第 1 位（world-clock）：第 1 行固定"本地 yyyy-mm-dd HH:MM:SS"
+ * （1s CalClock 秒级刷新），其后按设置列表顺序显示各城市
+ * "名称 mm-dd HH:mm"（分钟与本地对齐刷新——分钟值只在本地分界翻动，
+ * 每秒 tick 内仅本地分钟变化时才重渲染城市行）。每行城市数 1|2 由
+ * worldclock-per-row 设置；store 变化实时重建。
+ *
+ * 等宽数字经 Pango tnum 字体特性（避免 GTK3 CSS 兼容性问题）；
+ * 跟随主题 fg/bg，零硬编码色。
+ */
+
+#include "worldclock.h"
+#include "worldclock-module.h"
+#include "../../core/clock.h"
+#include <gtk/gtk.h>
+#include <glib/gi18n.h>
+
+/* ── 行构建 ─────────────────────────────────────────────────────── */
+
+/* 城市行部件集（重建时整体替换；tz 随行销毁） */
+typedef struct
+{
+    GTimeZone *tz;          /* g_time_zone_new_identifier 一次，随行复用 */
+    GtkWidget *time_label;
+} WcRow;
+
+static void
+wc_rows_free (gpointer data)
+{
+    GPtrArray *rows = data;
+    guint i;
+
+    for (i = 0; i < rows->len; i++)
+    {
+        WcRow *row = g_ptr_array_index (rows, i);
+
+        g_time_zone_unref (row->tz);
+        g_slice_free (WcRow, row);
+    }
+    g_ptr_array_unref (rows);
+}
+
+static GPtrArray *
+wc_rows_get (GtkWidget *rows_box)
+{
+    GPtrArray *rows = g_object_get_data (G_OBJECT (rows_box), "cal-wc-rows");
+
+    if (rows == NULL)
+    {
+        rows = g_ptr_array_new ();
+        g_object_set_data_full (G_OBJECT (rows_box), "cal-wc-rows", rows,
+                                wc_rows_free);
+    }
+    return rows;
+}
+
+/* 时间标签：tabular-nums 防跳宽（Pango font-features，CSS 免解析风险） */
+static void
+label_set_tnum (GtkWidget *label)
+{
+    PangoAttrList *attrs = pango_attr_list_new ();
+
+    pango_attr_list_insert (attrs, pango_attr_font_features_new ("tnum"));
+    gtk_label_set_attributes (GTK_LABEL (label), attrs);
+    pango_attr_list_unref (attrs);
+}
+
+/* 单个城市格：名称（左，ellipsize）+ 时间（右，tnum） */
+static GtkWidget *
+wc_city_cell_new (const gchar *name, GtkWidget **time_label_out)
+{
+    GtkWidget *cell = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *name_label = gtk_label_new (name);
+    GtkWidget *time_label = gtk_label_new (NULL);
+
+    gtk_label_set_ellipsize (GTK_LABEL (name_label), PANGO_ELLIPSIZE_END);
+    gtk_label_set_xalign (GTK_LABEL (name_label), 0.0);
+    gtk_widget_set_halign (name_label, GTK_ALIGN_FILL);
+    gtk_widget_set_hexpand (name_label, TRUE);
+    gtk_widget_set_valign (time_label, GTK_ALIGN_START);
+    gtk_widget_set_halign (time_label, GTK_ALIGN_END);
+    label_set_tnum (time_label);
+    gtk_box_pack_start (GTK_BOX (cell), name_label, TRUE, TRUE, 0);
+    gtk_box_pack_start (GTK_BOX (cell), time_label, FALSE, FALSE, 0);
+    *time_label_out = time_label;
+    return cell;
+}
+
+/* ── 城市行重建（store 驱动） ───────────────────────────────────── */
+
+static void
+wc_rebuild_rows (CalSettingsStore *store, GtkWidget *rows_box)
+{
+    GtkContainer *box = GTK_CONTAINER (rows_box);
+    GPtrArray *rows = wc_rows_get (rows_box);
+    const gchar * const *encoded;
+    GPtrArray *entries;
+    GPtrArray *cells;           /* 顺序与 rows 对齐的城市格 */
+    gint per_row;
+    GtkWidget *current_row_box = NULL;
+    gint in_row = 0;
+    guint i;
+    GList *children, *iter;
+
+    /* 清空旧行与其 tz 缓存 */
+    children = gtk_container_get_children (box);
+    for (iter = children; iter != NULL; iter = iter->next)
+        gtk_container_remove (box, GTK_WIDGET (iter->data));
+    g_list_free (children);
+    g_ptr_array_set_size (rows, 0);
+
+    if (store == NULL)
+        return;
+
+    per_row = cal_settings_store_get_worldclock_per_row (store);
+    if (per_row < 1)
+        per_row = 1;
+    if (per_row > 2)
+        per_row = 2;
+
+    encoded = cal_settings_store_get_worldclock_entries (store);
+    entries = cal_worldclock_entries_parse (encoded);
+    cells = g_ptr_array_new ();
+    for (i = 0; i < entries->len; i++)
+    {
+        CalWorldclockEntry *entry = g_ptr_array_index (entries, i);
+        GtkWidget *cell, *time_label;
+        WcRow *row;
+        GTimeZone *tz = g_time_zone_new_identifier (entry->tz_id);
+
+        /* parse 已校验时区；异常（tzdata 变动）退 UTC 占位 */
+        if (tz == NULL)
+            tz = g_time_zone_new_identifier ("UTC");
+
+        cell = wc_city_cell_new (entry->name, &time_label);
+        g_ptr_array_add (cells, cell);
+
+        row = g_slice_new0 (WcRow);
+        row->tz = tz;
+        row->time_label = time_label;
+        g_ptr_array_add (rows, row);
+    }
+    g_ptr_array_unref (entries);
+
+    /* 按每行城市数分组装箱（2 = 同行并排两城，格内名称 hexpand 均分） */
+    for (i = 0; i < cells->len; i++)
+    {
+        GtkWidget *cell = g_ptr_array_index (cells, i);
+
+        if (current_row_box == NULL || in_row >= per_row)
+        {
+            current_row_box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 12);
+            gtk_box_pack_start (GTK_BOX (rows_box), current_row_box,
+                                FALSE, FALSE, 0);
+            in_row = 0;
+        }
+        gtk_box_pack_start (GTK_BOX (current_row_box), cell, TRUE, TRUE, 0);
+        in_row++;
+    }
+    g_ptr_array_unref (cells);
+}
+
+/* store 变化（connect_object 到模块 widget，widget 销毁自动断开） */
+static void
+wc_on_entries_changed (GObject *store, GParamSpec *pspec, GtkWidget *rows_box)
+{
+    (void) pspec;
+    wc_rebuild_rows (CAL_SETTINGS_STORE (store), rows_box);
+}
+
+/* ── 时间刷新 ───────────────────────────────────────────────────── */
+
+/* 模块状态（挂在外层内容 box 上） */
+typedef struct
+{
+    CalClock *clock;            /* 1s，模块随弹窗销毁（"弹窗未打开不订阅"自动成立） */
+    GtkWidget *local_time_label;
+    GtkWidget *rows_box;
+    gint64 last_minute;         /* 本地分钟序号（unix/60）；变化才重渲染城市行 */
+} WcState;
+
+static void
+wc_state_free (gpointer data)
+{
+    WcState *state = data;
+
+    g_clear_object (&state->clock);
+    g_slice_free (WcState, state);
+}
+
+static void
+wc_update_times (WcState *state, GDateTime *now)
+{
+    gchar *local_text;
+    gint64 minute;
+    guint i;
+
+    /* 行 1：本地 yyyy-mm-dd HH:MM:SS（每秒） */
+    local_text = g_date_time_format (now, "%Y-%m-%d %H:%M:%S");
+    gtk_label_set_text (GTK_LABEL (state->local_time_label), local_text);
+    g_free (local_text);
+
+    /* 城市行：分钟对齐（IANA 现代偏移均为整分，本地分界即所有城市分界） */
+    minute = g_date_time_to_unix (now) / 60;
+    if (minute == state->last_minute)
+        return;
+    state->last_minute = minute;
+
+    {
+        GPtrArray *rows = wc_rows_get (state->rows_box);
+        gint64 unix_time = g_date_time_to_unix (now);
+
+        for (i = 0; i < rows->len; i++)
+        {
+            WcRow *row = g_ptr_array_index (rows, i);
+            GDateTime *utc = g_date_time_new_from_unix_utc (unix_time);
+            GDateTime *city = g_date_time_to_timezone (utc, row->tz);
+            gchar *text = g_date_time_format (city, "%m-%d %H:%M");
+
+            gtk_label_set_text (GTK_LABEL (row->time_label), text);
+            g_free (text);
+            g_date_time_unref (city);
+            g_date_time_unref (utc);
+        }
+    }
+}
+
+static void
+wc_on_tick (CalClock *clock, GDateTime *now, gpointer user_data)
+{
+    (void) clock;
+    wc_update_times (user_data, now);
+}
+
+/* 网格选中日变化等触发的模块广播 update：时间照常刷新（不依赖 selected） */
+static void
+wc_module_update (CalSettingsStore *store, GtkWidget *widget, GDateTime *selected)
+{
+    WcState *state = g_object_get_data (G_OBJECT (widget), "cal-worldclock");
+    GDateTime *now = g_date_time_new_now_local ();
+
+    (void) store;
+    (void) selected;
+    if (state != NULL)
+        wc_update_times (state, now);
+    g_date_time_unref (now);
+}
+
+/* ── 模块 create ───────────────────────────────────────────────── */
+
+static GtkWidget *
+wc_module_create (CalSettingsStore *store)
+{
+    GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 2);
+    GtkWidget *local_cell, *time_label;
+    WcState *state = g_slice_new0 (WcState);
+
+    /* 行 1：固定"本地"（不存配置、不可删、恒最前） */
+    local_cell = wc_city_cell_new (_ ("Local"), &time_label);
+    state->local_time_label = time_label;
+    state->rows_box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 2);
+    state->last_minute = -1;
+    gtk_box_pack_start (GTK_BOX (box), local_cell, FALSE, FALSE, 0);
+    gtk_box_pack_start (GTK_BOX (box), state->rows_box, FALSE, FALSE, 0);
+
+    /* 城市行（store 驱动重建；NULL store = 测试环境） */
+    wc_rebuild_rows (store, state->rows_box);
+    if (store != NULL)
+    {
+        g_signal_connect_object (store, "notify::worldclock-entries",
+                                 G_CALLBACK (wc_on_entries_changed),
+                                 state->rows_box, 0);
+        g_signal_connect_object (store, "notify::worldclock-per-row",
+                                 G_CALLBACK (wc_on_entries_changed),
+                                 state->rows_box, 0);
+    }
+
+    /* 1s CalClock：模块 widget 随弹窗创建/销毁 → 时钟随之生灭 */
+    state->clock = cal_clock_new (1000);
+    g_signal_connect (state->clock, CAL_CLOCK_SIGNAL_TICK,
+                      G_CALLBACK (wc_on_tick), state);
+    {
+        GDateTime *now = g_date_time_new_now_local ();
+
+        wc_update_times (state, now);
+        g_date_time_unref (now);
+    }
+
+    g_object_set_data_full (G_OBJECT (box), "cal-worldclock", state,
+                            wc_state_free);
+    return box;
+}
+
+/* ── 模块表与 feature ─────────────────────────────────────────── */
+
+static const CalPopupModule worldclock_modules[] =
+{
+    {
+        "world-clock",
+        N_ ("World Time"),
+        "right", 0,             /* 默认布局 R:0（用户定稿 2026-11-08） */
+        wc_module_create,
+        wc_module_update,
+    },
+};
+
+static const CalPopupModule *
+worldclock_get_popup_modules (gsize *n)
+{
+    if (n != NULL)
+        *n = G_N_ELEMENTS (worldclock_modules);
+    return worldclock_modules;
+}
+
+static const CalFeature worldclock_feature =
+{
+    "worldclock",
+    N_ ("World Time"),
+    worldclock_get_popup_modules,
+    NULL,                       /* 网格副行与世界时间无关 */
+    NULL,                       /* 设置区块（批次 D 补） */
+};
+
+const CalFeature *
+cal_feature_worldclock (void)
+{
+    return &worldclock_feature;
+}

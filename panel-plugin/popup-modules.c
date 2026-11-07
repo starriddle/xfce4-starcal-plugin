@@ -69,7 +69,7 @@ static const CalPopupModule date_detail_module =
 {
     "date-detail",
     N_ ("Date details"),
-    "right", 0,
+    "right", 1,             /* 默认布局 R:1（R:0 = world-clock，2026-11-08 用户定稿） */
     date_detail_create,
     date_detail_update,
 };
@@ -92,7 +92,7 @@ cal_popup_modules_get_registered (gsize *n)
         gsize n_features, i;
 
         modules[count++] = cal_month_grid_module ();          /* 左 0 */
-        modules[count++] = &date_detail_module;               /* 右 0 */
+        modules[count++] = &date_detail_module;               /* 右 1 */
 
         features = cal_features_get_all (&n_features);
         for (i = 0; i < n_features; i++)

@@ -97,6 +97,7 @@ plugin_sources = files(
     'features/traditional/traditional.c',
     'features/traditional/icu-backend.c',
     'features/worldclock/worldclock.c',
+    'features/worldclock/worldclock-module.c',
 )
 
 shared_module(
@@ -161,11 +162,14 @@ test_popup_ui = executable(
         'panel-plugin/popup-modules.c',
         'panel-plugin/calendar-window.c',
         'panel-plugin/settings-store.c',
+        'core/clock.c',
         'features/features.c',
         'features/traditional/chinese-lunar.c',
         'features/traditional/festival-data.c',
         'features/traditional/traditional.c',
         'features/traditional/icu-backend.c',
+        'features/worldclock/worldclock.c',
+        'features/worldclock/worldclock-module.c',
     ],
     include_directories: inc,
     dependencies: plugin_deps + [glib_dep, gmodule_dep],

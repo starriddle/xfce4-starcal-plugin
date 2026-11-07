@@ -622,13 +622,13 @@ test_real_installed_data (void)
     g_ptr_array_unref (hits);
     g_date_time_unref (day);
 
-    /* 2026-03-22 世界水日：副行/tooltip 简称 = sname（批次 A：emoji 为
-     * 国际日文件裸键值） */
+    /* 2026-03-22 世界水日：副行/tooltip 简称 = sname（批次 A；zh locale 取
+     * [zh_CN] 文字简称，C locale 取裸键 emoji） */
     day = g_date_time_new_local (2026, 3, 22, 12, 0, 0);
     {
         gchar *text = cal_festival_data_resolve_day_text (data, day, NULL, NULL);
 
-        g_assert_cmpstr (text, ==, "💧");
+        g_assert_cmpstr (text, ==, expect_name ("水日", "💧"));
         g_free (text);
     }
     g_date_time_unref (day);

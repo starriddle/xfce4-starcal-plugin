@@ -186,16 +186,16 @@ test_build_panel (void)
     GtkWidget *paned, *lbox, *rbox;
     GtkWidget *grid;
 
-    /* 默认布局：左 1（month-grid），右 2（2026-11-07 合并调整：
-     * date-detail → festival-info，原 special-days） */
+    /* 默认布局（2026-11-08 用户定稿）：左 1（month-grid），右 3
+     * （world-clock → date-detail → festival-info） */
     paned = cal_popup_modules_build_panel (NULL, NULL, &lbox, &rbox);
     g_assert_true (GTK_IS_PANED (paned));
     g_assert_cmpuint (column_module_count (GTK_BOX (lbox)), ==, 1);
-    g_assert_cmpuint (column_module_count (GTK_BOX (rbox)), ==, 2);
+    g_assert_cmpuint (column_module_count (GTK_BOX (rbox)), ==, 3);
     {
         GList *children = gtk_container_get_children (GTK_CONTAINER (rbox));
         GList *iter;
-        const gchar *ids[2];
+        const gchar *ids[3];
         gint i = 0;
 
         for (iter = children; iter != NULL; iter = iter->next)
@@ -206,26 +206,28 @@ test_build_panel (void)
             if (m != NULL)
                 ids[i++] = m->module_id;
         }
-        g_assert_cmpstr (ids[0], ==, "date-detail");
-        g_assert_cmpstr (ids[1], ==, "festival-info");
+        g_assert_cmpstr (ids[0], ==, "world-clock");
+        g_assert_cmpstr (ids[1], ==, "date-detail");
+        g_assert_cmpstr (ids[2], ==, "festival-info");
         g_list_free (children);
     }
 
     /* v2 布局（批次 A）：enabled=FALSE 的模块不构建（§3.19 复选框语义）；
-     * 布局串未列出的 festival-info 仍按默认位置追加 */
+     * 禁用 world-clock 后右栏 = 未列出的 date-detail/festival-info 按默认
+     * 位置追加 */
     {
         GtkWidget *p2, *l2, *r2;
 
-        p2 = cal_popup_modules_build_panel (NULL, "R:0:date-detail:0",
+        p2 = cal_popup_modules_build_panel (NULL, "R:0:world-clock:0",
                                             &l2, &r2);
         g_assert_cmpuint (column_module_count (GTK_BOX (l2)), ==, 1);
-        g_assert_cmpuint (column_module_count (GTK_BOX (r2)), ==, 1);
+        g_assert_cmpuint (column_module_count (GTK_BOX (r2)), ==, 2);
         {
             GList *children = gtk_container_get_children (GTK_CONTAINER (r2));
             const CalPopupModule *m = g_object_get_data (G_OBJECT (children->data),
                                                          "cal-module");
 
-            g_assert_cmpstr (m->module_id, ==, "festival-info");
+            g_assert_cmpstr (m->module_id, ==, "date-detail");
             g_list_free (children);
         }
         gtk_widget_destroy (p2);
@@ -243,12 +245,12 @@ test_build_panel (void)
     }
 
     /* 用户布局：date-detail 移到左栏（未知 id 忽略；未列出模块按默认
-     * 位置追加） */
+     * 位置追加——右栏 = world-clock + festival-info） */
     g_object_unref (paned);
     paned = cal_popup_modules_build_panel (NULL,
         "L:0:month-grid,L:1:date-detail,L:9:nonexistent", &lbox, &rbox);
     g_assert_cmpuint (column_module_count (GTK_BOX (lbox)), ==, 2);
-    g_assert_cmpuint (column_module_count (GTK_BOX (rbox)), ==, 1);
+    g_assert_cmpuint (column_module_count (GTK_BOX (rbox)), ==, 2);
     g_object_unref (paned);
 }
 
