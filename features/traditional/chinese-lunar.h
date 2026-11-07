@@ -13,6 +13,11 @@
 
 G_BEGIN_DECLS
 
+/* 副行定制名（静态表内字符串）：初一 → 月名（正月…腊月/闰月），其余 →
+ * 中文日名；内置农历与 ICU 农历后端的 format_day 共用（2026-11-07） */
+const gchar *
+cal_lunar_sub_name (gint month, gint day, gboolean leap_month);
+
 /* 内置农历后端单例（id: "lunar-zh"）；display_name 为 msgid，使用处经 _() 翻译 */
 const CalTradBackend *
 cal_trad_backend_lunar_zh (void);

@@ -15,6 +15,7 @@
  */
 
 #include "icu-backend.h"
+#include "features/traditional/chinese-lunar.h"
 #include "festival-data.h"
 #include <glib/gi18n.h>
 #include <gmodule.h>
@@ -404,9 +405,22 @@ backend_convert_buddhist (const CalTradBackend *self,
 }
 
 static gchar *
-backend_format_day (const CalTradBackend *self, const CalTradDate *date)
+backend_format_day_chinese (const CalTradBackend *self, const CalTradDate *date)
 {
+    g_return_val_if_fail (date != NULL, NULL);
     (void) self;
+    /* 2026-11-07 副行定制（农历类）：初一 → 中文月名，其余 → 中文日名；
+     * 与内置农历共用 chinese-lunar.c 的名称表 */
+    return g_strdup (cal_lunar_sub_name (date->month, date->day,
+                                         date->leap_month));
+}
+
+static gchar *
+backend_format_day_buddhist (const CalTradBackend *self, const CalTradDate *date)
+{
+    g_return_val_if_fail (date != NULL, NULL);
+    (void) self;
+    /* 佛历为太阳历，无农历日名概念 → 保留传统日号数字（design.md §3.16） */
     return icu_format_day (date);
 }
 
@@ -429,7 +443,7 @@ static const CalTradBackend icu_chinese_backend =
     "icu:chinese",
     N_ ("Lunar (ICU)"),
     backend_convert_chinese,
-    backend_format_day,
+    backend_format_day_chinese,
     backend_format_detail_chinese,
 };
 
@@ -438,7 +452,7 @@ static const CalTradBackend icu_buddhist_backend =
     "icu:buddhist",
     N_ ("Buddhist (ICU)"),
     backend_convert_buddhist,
-    backend_format_day,
+    backend_format_day_buddhist,
     backend_format_detail_buddhist,
 };
 

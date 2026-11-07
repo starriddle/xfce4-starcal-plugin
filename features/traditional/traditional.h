@@ -24,6 +24,11 @@ cal_feature_traditional (void);
 gchar *
 cal_traditional_build_detail_text (CalSettingsStore *store, GDateTime *day);
 
+/* 每格 tooltip 文本（2026-11-07 规格）：公历行 + 传统历法行（如适用）+
+ * 命中节日（每条一行）；返回值由调用方 g_free */
+gchar *
+cal_traditional_build_tooltip_text (CalSettingsStore *store, GDateTime *day);
+
 /* ICU 可用性策略（design.md §3.12）：store 的 traditional-calendar 指向
  * icu:* 而运行时不可用 → 自动回写 "none"。插件 construct 后调用一次。 */
 void

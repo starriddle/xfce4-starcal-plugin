@@ -15,6 +15,8 @@
 #define XFCONF_PROP_DAY_TEXT_PRIORITY "/day-text-priority"
 #define XFCONF_PROP_POPUP_LAYOUT    "/popup-layout"
 #define XFCONF_PROP_PANED_POSITION  "/paned-position"
+#define XFCONF_PROP_POPUP_RADIUS    "/popup-radius"
+#define XFCONF_PROP_MONTH_LABEL_FORMAT "/month-label-format"
 
 static const gchar *DEFAULT_FORMAT = "%H:%M";
 static const gchar *DEFAULT_TOOLTIP_FORMAT = "%Y-%m-%d %A %H:%M:%S";
@@ -32,6 +34,8 @@ struct _CalSettingsStore
     gchar *day_text_priority;
     gchar *popup_layout;
     gint paned_position;
+    gint popup_radius;          /* 弹窗圆角内径 px（0=直角，批次 K） */
+    gchar *month_label_format;  /* 月历年月标签格式（空=locale %B %Y） */
 };
 
 enum
@@ -45,6 +49,8 @@ enum
     PROP_DAY_TEXT_PRIORITY,
     PROP_POPUP_LAYOUT,
     PROP_PANED_POSITION,
+    PROP_POPUP_RADIUS,
+    PROP_MONTH_LABEL_FORMAT,
     N_PROPS
 };
 
@@ -57,6 +63,7 @@ cal_settings_store_finalize (GObject *object)
 {
     CalSettingsStore *store = CAL_SETTINGS_STORE (object);
 
+    g_clear_pointer (&store->month_label_format, g_free);
     g_clear_pointer (&store->format, g_free);
     g_clear_pointer (&store->tooltip_format, g_free);
     g_clear_pointer (&store->traditional_calendar, g_free);
@@ -107,6 +114,14 @@ cal_settings_store_get_property (GObject *object,
 
         case PROP_PANED_POSITION:
             g_value_set_int (value, store->paned_position);
+            break;
+
+        case PROP_POPUP_RADIUS:
+            g_value_set_int (value, store->popup_radius);
+            break;
+
+        case PROP_MONTH_LABEL_FORMAT:
+            g_value_set_string (value, store->month_label_format);
             break;
 
         default:
@@ -162,6 +177,15 @@ cal_settings_store_set_property (GObject *object,
             store->paned_position = g_value_get_int (value);
             break;
 
+        case PROP_POPUP_RADIUS:
+            store->popup_radius = g_value_get_int (value);
+            break;
+
+        case PROP_MONTH_LABEL_FORMAT:
+            g_clear_pointer (&store->month_label_format, g_free);
+            store->month_label_format = g_value_dup_string (value);
+            break;
+
         default:
             G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
             break;
@@ -201,6 +225,12 @@ cal_settings_store_class_init (CalSettingsStoreClass *klass)
     cal_settings_store_props[PROP_PANED_POSITION] =
         g_param_spec_int ("paned-position", NULL, NULL, -1, G_MAXINT, -1,
                           G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_POPUP_RADIUS] =
+        g_param_spec_int ("popup-radius", NULL, NULL, 0, 48, 0,
+                          G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_MONTH_LABEL_FORMAT] =
+        g_param_spec_string ("month-label-format", NULL, NULL, "",
+                             G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
     g_object_class_install_properties (object_class, N_PROPS, cal_settings_store_props);
 }
@@ -218,6 +248,8 @@ cal_settings_store_init (CalSettingsStore *store)
     store->day_text_priority = g_strdup ("");
     store->popup_layout = g_strdup ("");
     store->paned_position = -1;
+    store->popup_radius = 0;
+    store->month_label_format = g_strdup ("");
 }
 
 CalSettingsStore *
@@ -250,6 +282,10 @@ cal_settings_store_new (XfcePanelPlugin *plugin)
                             G_TYPE_STRING, G_OBJECT (store), "popup-layout");
     xfconf_g_property_bind (store->channel, XFCONF_PROP_PANED_POSITION,
                             G_TYPE_INT, G_OBJECT (store), "paned-position");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_POPUP_RADIUS,
+                            G_TYPE_INT, G_OBJECT (store), "popup-radius");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_MONTH_LABEL_FORMAT,
+                            G_TYPE_STRING, G_OBJECT (store), "month-label-format");
 
     return store;
 }
@@ -346,4 +382,35 @@ cal_settings_store_set_paned_position (CalSettingsStore *store, gint value)
 {
     g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
     g_object_set (store, "paned-position", value, NULL);
+}
+
+/* 弹窗圆角内径（px，0 = 直角；批次 K） */
+void
+cal_settings_store_set_popup_radius (CalSettingsStore *store, gint value)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "popup-radius", value, NULL);
+}
+
+gint
+cal_settings_store_get_popup_radius (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), 0);
+    return store->popup_radius;
+}
+
+/* 月历年月标签格式（空 = locale 默认 %B %Y；批次 K） */
+void
+cal_settings_store_set_month_label_format (CalSettingsStore *store,
+                                           const gchar      *value)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "month-label-format", value != NULL ? value : "", NULL);
+}
+
+const gchar *
+cal_settings_store_get_month_label_format (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
+    return store->month_label_format;
 }

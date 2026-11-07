@@ -164,10 +164,11 @@ main (void)
             g_free (text);
 
             text = backend->format_day (backend, &out);
-            if (g_strcmp0 (text, "正月初一") != 0)
+            /* 2026-11-07 副行定制：初一 → 中文月名 */
+            if (g_strcmp0 (text, "正月") != 0)
             {
                 failures++;
-                g_printerr ("副行文本不符: 2026-02-17 → %s（期望 正月初一）\n", text);
+                g_printerr ("副行文本不符: 2026-02-17 → %s（期望 正月）\n", text);
             }
             g_free (text);
         }

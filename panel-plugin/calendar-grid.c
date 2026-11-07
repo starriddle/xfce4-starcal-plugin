@@ -234,6 +234,43 @@ apply_cell_style (GtkWidget *day_label, GtkWidget *cell_box,
     }
 }
 
+/* 圆角动态 CSS（批次 K）：独立 provider，覆盖静态表中 today/selected 的
+ * 4px 与窗口/popover 框角；后加入的同优先级 provider 生效。无 store 的
+ * 构建（测试/探针）保持默认直角 */
+static GtkCssProvider *radius_provider = NULL;
+
+static void
+apply_radius_css (gint radius)
+{
+    gchar *css = g_strdup_printf (
+        "#calendar-popup paned { border-radius: %dpx; }\n"
+        "popover { border-radius: %dpx; }\n"
+        ".cal-today, .cal-selected { border-radius: %dpx; }\n",
+        radius, radius, radius);
+
+    if (radius_provider == NULL)
+    {
+        radius_provider = gtk_css_provider_new ();
+        gtk_style_context_add_provider_for_screen (
+            gdk_screen_get_default (),
+            GTK_STYLE_PROVIDER (radius_provider),
+            GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+        g_object_unref (radius_provider);   /* screen 持有引用 */
+    }
+    gtk_css_provider_load_from_data (radius_provider, css, -1, NULL);
+    g_free (css);
+}
+
+static void
+cal_calendar_grid_on_radius_changed (GObject *store, GParamSpec *pspec,
+                                     CalCalendarGrid *grid)
+{
+    (void) store;
+    (void) pspec;
+    if (grid->store != NULL)
+        apply_radius_css (cal_settings_store_get_popup_radius (grid->store));
+}
+
 static const gchar grid_css[] =
     /* 弹窗边框线：同色背景下可辨窗口分界（主题自适应） */
     "#calendar-popup { border: 1px solid @borders; }\n"
@@ -274,11 +311,28 @@ update_month_label (CalCalendarGrid *grid)
 {
     GDateTime *month = g_date_time_new_local (grid->shown_year,
                                               grid->shown_month, 1, 12, 0, 0);
-    gchar *text = g_date_time_format (month, "%B %Y");  /* locale 月名 */
+    const gchar *fmt = (grid->store != NULL)
+        ? cal_settings_store_get_month_label_format (grid->store) : NULL;
+    gchar *text;
+
+    /* 空 = locale 默认 "%B %Y"（zh_CN 显示"十一月 2026"） */
+    text = g_date_time_format (month, (fmt != NULL && *fmt != '\0')
+                                         ? fmt : "%B %Y");
 
     gtk_label_set_text (GTK_LABEL (grid->label_month), text);
     g_free (text);
     g_date_time_unref (month);
+}
+
+/* 年月标签格式变更 → 仅刷新标签（2026-11-07 设置项，批次 K） */
+static void
+cal_calendar_grid_on_month_format_changed (GObject *store,
+                                           GParamSpec *pspec,
+                                           CalCalendarGrid *grid)
+{
+    (void) store;
+    (void) pspec;
+    update_month_label (grid);
 }
 
 static void
@@ -379,10 +433,11 @@ rebuild_grid (CalCalendarGrid *grid)
         apply_cell_style (day_label, cell_box, adjacent, cat,
                           is_today, is_selected);
 
-        /* 每格 tooltip = 完整传统历法描述（§3.14） */
+        /* 每格 tooltip（2026-11-07 规格）：公历行 + 传统历法行（如适用）
+         * + 命中节日（每条一行） */
         {
             GDateTime *day = g_date_time_new_local (y, m, d, 12, 0, 0);
-            gchar *tip = cal_traditional_build_detail_text (grid->store, day);
+            gchar *tip = cal_traditional_build_tooltip_text (grid->store, day);
 
             gtk_widget_set_tooltip_text (cell_event, tip);
             g_free (tip);
@@ -472,6 +527,14 @@ cal_calendar_grid_on_scroll (GtkWidget      *widget,
         }
     }
     return TRUE;
+}
+
+/* "今日"：切回当前月并选中当天（已选中当天时为无动作，无闪烁） */
+static void
+cal_calendar_grid_on_today_clicked (GtkButton *button, CalCalendarGrid *grid)
+{
+    (void) button;
+    cal_calendar_grid_select_today (grid);
 }
 
 static void
@@ -588,7 +651,8 @@ cal_calendar_grid_new (CalSettingsStore *store)
 
     grid->store = (store != NULL) ? g_object_ref (store) : NULL;
 
-    /* 顶部导航：‹ 年月 › */
+    /* 顶部导航：< 年月 > 靠左，"今日"靠右（2026-11-07 用户方案）：
+     * 点击今日 = 切回当前月并选中当天 */
     nav = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 4);
     gtk_box_set_homogeneous (GTK_BOX (nav), FALSE);
 
@@ -603,6 +667,14 @@ cal_calendar_grid_new (CalSettingsStore *store)
     gtk_box_pack_start (GTK_BOX (nav), prev_btn, FALSE, FALSE, 0);
     gtk_box_pack_start (GTK_BOX (nav), month_event, TRUE, TRUE, 0);
     gtk_box_pack_start (GTK_BOX (nav), next_btn, FALSE, FALSE, 0);
+    {
+        GtkWidget *today_btn = gtk_button_new_with_label (_ ("Today"));
+
+        gtk_box_pack_start (GTK_BOX (nav), today_btn, FALSE, FALSE, 0);
+        g_signal_connect (G_OBJECT (today_btn), "clicked",
+                          G_CALLBACK (cal_calendar_grid_on_today_clicked),
+                          grid);
+    }
     gtk_box_pack_start (GTK_BOX (grid), nav, FALSE, FALSE, 2);
 
     /* 年月选择器（popover：双下拉 + 确定/取消；Esc 原生关闭） */
@@ -691,6 +763,14 @@ cal_calendar_grid_new (CalSettingsStore *store)
                                  grid, 0);
         g_signal_connect_object (G_OBJECT (store), "notify::day-text-priority",
                                  G_CALLBACK (cal_calendar_grid_on_sources_changed),
+                                 grid, 0);
+        g_signal_connect_object (G_OBJECT (store), "notify::month-label-format",
+                                 G_CALLBACK (cal_calendar_grid_on_month_format_changed),
+                                 grid, 0);
+        /* 圆角设置即时应用（批次 K） */
+        apply_radius_css (cal_settings_store_get_popup_radius (store));
+        g_signal_connect_object (G_OBJECT (store), "notify::popup-radius",
+                                 G_CALLBACK (cal_calendar_grid_on_radius_changed),
                                  grid, 0);
     }
 

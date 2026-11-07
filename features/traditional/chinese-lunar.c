@@ -177,10 +177,9 @@ backend_format_day (const CalTradBackend *self, const CalTradDate *date)
     g_return_val_if_fail (date != NULL, NULL);
     (void) self;
 
-    return g_strdup_printf ("%s%s月%s",
-                            date->leap_month ? "闰" : "",
-                            MONTH_NAMES[date->month - 1],
-                            DAY_NAMES[date->day - 1]);
+    /* 2026-11-07 副行定制：初一显示月名，其余显示日名 */
+    return g_strdup (cal_lunar_sub_name (date->month, date->day,
+                                         date->leap_month));
 }
 
 static gchar *
@@ -203,6 +202,26 @@ backend_format_detail (const CalTradBackend *self, const CalTradDate *date)
                             date->leap_month ? "闰" : "",
                             MONTH_NAMES[date->month - 1],
                             DAY_NAMES[date->day - 1]);
+}
+
+/* 副行定制名（2026-11-07 用户规则）：初一 → 中文月名（正月…腊月，闰月
+ * 加"闰"前缀）；其余 → 中文日名（初二…三十）。静态表内字符串，无需释放；
+ * 供内置农历与 ICU 农历后端共用（icu-backend.c 引用） */
+const gchar *
+cal_lunar_sub_name (gint month, gint day, gboolean leap_month)
+{
+    static gchar buf[16];   /* GTK 主线程单线程使用（同 weekday_name 模式） */
+
+    g_return_val_if_fail (month >= 1 && month <= 12, "");
+    g_return_val_if_fail (day >= 1 && day <= 30, "");
+
+    if (day == 1)
+    {
+        g_snprintf (buf, sizeof (buf), "%s%s月",
+                    leap_month ? "闰" : "", MONTH_NAMES[month - 1]);
+        return buf;
+    }
+    return DAY_NAMES[day - 1];
 }
 
 /* ---- 后端单例 ---- */

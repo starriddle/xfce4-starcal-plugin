@@ -60,6 +60,8 @@ cal_calendar_window_on_hide (GtkWidget *widget,
 static void cal_calendar_window_on_day_selected (GtkWidget *grid,
                                                  GDateTime *day,
                                                  CalCalendarWindow *window);
+static void cal_calendar_window_on_map_recenter (GtkWidget *widget,
+                                                 CalCalendarWindow *window);
 
 /* 面板（重）建后挂接面板内信号：网格选中日 → 右栏联动。
  * 分隔条已禁拖（2026-11-07），paned-position 持久化随之移除 */
@@ -202,6 +204,9 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
         gtk_widget_show_all (window->panel);
 
         cal_calendar_window_connect_panel (window);
+        g_signal_connect (G_OBJECT (window->window), "map",
+                          G_CALLBACK (cal_calendar_window_on_map_recenter),
+                          window);
 
         g_signal_connect (G_OBJECT (window->window), "show",
                           G_CALLBACK (cal_calendar_window_on_show), window);
@@ -211,6 +216,44 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
 
     gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (window->button), TRUE);
     xfce_panel_plugin_popup_window (window->plugin, GTK_WINDOW (window->window), NULL);
+}
+
+/* 弹窗水平居中（2026-11-07 用户要求）：水平中点对齐锚定按钮在面板上
+ * 显示区域的中点。panel 侧定位先左对齐按钮，这里在其定位 idle 之后
+ * 微调 X（Y 不动）。Wayland layer-shell 下 gtk_window_move 无效果，
+ * 居中仅在 X11 后端生效（局限记录于 design.md） */
+static gboolean
+cal_calendar_window_recenter (gpointer data)
+{
+    CalCalendarWindow *window = data;
+    gint bx, by, wx, wy, bw, ww;
+
+    if (window->window == NULL ||
+        !gtk_widget_get_visible (window->window) ||
+        !gtk_widget_get_realized (window->button))
+        return FALSE;
+
+    gdk_window_get_origin (gtk_widget_get_window (window->window), &wx, &wy);
+    gdk_window_get_origin (gtk_widget_get_window (window->button), &bx, &by);
+    bw = gtk_widget_get_allocated_width (window->button);
+    ww = gtk_widget_get_allocated_width (window->window);
+
+    if (bw > 0 && ww > 0)
+    {
+        gint want = bx + (bw - ww) / 2;
+
+        if (want != wx)
+            gtk_window_move (GTK_WINDOW (window->window), want, wy);
+    }
+    return FALSE;
+}
+
+/* 每次弹出（map）后延迟一拍执行居中——避开 panel 侧定位 idle 的竞争 */
+static void
+cal_calendar_window_on_map_recenter (GtkWidget *widget, CalCalendarWindow *window)
+{
+    (void) widget;
+    g_timeout_add (60, cal_calendar_window_recenter, window);
 }
 
 /* store 变化即时刷新右栏（历法切换/节日启停排序；网格自身另有重建

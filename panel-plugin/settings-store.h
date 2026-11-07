@@ -70,6 +70,19 @@ cal_settings_store_set_popup_layout (CalSettingsStore *store,
 gint
 cal_settings_store_get_paned_position (CalSettingsStore *store);
 
+/* 弹窗圆角内径（px，0 = 直角；作用于弹窗内容卡/单元格高亮/年月选择器） */
+void
+cal_settings_store_set_popup_radius (CalSettingsStore *store, gint value);
+gint
+cal_settings_store_get_popup_radius (CalSettingsStore *store);
+
+/* 月历年月标签 strftime 格式（空 = locale 默认 %B %Y） */
+void
+cal_settings_store_set_month_label_format (CalSettingsStore *store,
+                                           const gchar      *value);
+const gchar *
+cal_settings_store_get_month_label_format (CalSettingsStore *store);
+
 void
 cal_settings_store_set_paned_position (CalSettingsStore *store, gint value);
 

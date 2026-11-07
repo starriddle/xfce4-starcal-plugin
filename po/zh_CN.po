@@ -90,6 +90,22 @@ msgstr "左栏"
 msgid "Right column"
 msgstr "右栏"
 
+#: panel-plugin/settings-dialog.c
+msgid "Border radius:"
+msgstr "边框圆角："
+
+#: panel-plugin/settings-dialog.c
+msgid "px"
+msgstr "px"
+
+#: panel-plugin/settings-dialog.c
+msgid "Month label format:"
+msgstr "年月格式："
+
+#: panel-plugin/calendar-grid.c
+msgid "Today"
+msgstr "今日"
+
 #: panel-plugin/calendar-grid.c:600
 msgid "OK"
 msgstr "确定"

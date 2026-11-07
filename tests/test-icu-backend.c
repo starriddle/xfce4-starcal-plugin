@@ -103,7 +103,8 @@ test_available_path (void)
 
         g_assert_true (chinese->convert (chinese, day, &ld));
         text = chinese->format_day (chinese, &ld);
-        g_assert_cmpstr (text, ==, "1");
+        /* 2026-11-07 副行定制：初一 → 中文月名（与内置农历共用名称表） */
+        g_assert_cmpstr (text, ==, "正月");
         g_free (text);
         text = chinese->format_detail (chinese, &ld);
         g_assert_nonnull (text);

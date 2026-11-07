@@ -86,31 +86,17 @@ static gchar *
 build_detail_text (CalSettingsStore *store, GDateTime *selected)
 {
     const CalTradBackend *backend = cal_traditional_backend_from_setting (store);
-    CalFestivalData *data = cal_festival_data_get_default ();
     CalTradDate ld = { 0, };
     gchar *detail = NULL;
-    gchar **enabled_order = enabled_order_from_store (store);
-    GPtrArray *hits;
 
+    /* 2026-11-07 起为"纯历法描述"（无节日后缀）——节日命中归
+     * special-days 模块与 tooltip 单独成行 */
     if (backend == NULL)
         detail = g_strdup ("—");            /* 未启用传统历法 */
     else if (backend->convert (backend, selected, &ld))
         detail = backend->format_detail (backend, &ld);
     else
         detail = g_strdup (_ ("Out of supported range (1900-2100)"));
-
-    hits = cal_festival_data_get_hits (data, selected,
-                                       (const gchar * const *) enabled_order);
-    if (hits->len > 0)
-    {
-        CalFestivalItem *first = g_ptr_array_index (hits, 0);
-        gchar *joined = g_strconcat (detail, " · ", first->name, NULL);
-
-        g_free (detail);
-        detail = joined;
-    }
-    g_ptr_array_unref (hits);
-    g_strfreev (enabled_order);
 
     return detail;
 }
@@ -119,6 +105,58 @@ gchar *
 cal_traditional_build_detail_text (CalSettingsStore *store, GDateTime *day)
 {
     return build_detail_text (store, day);
+}
+
+/* 每格 tooltip（2026-11-07 用户规格）：每项一行——①完整公历（日期+星期）
+ * ②完整传统历法（干支（生肖）年月名日名；未启用/超范围则整行省略）
+ * ③命中的节日（按优先级序，每条一行）；②③无则不显示 */
+gchar *
+cal_traditional_build_tooltip_text (CalSettingsStore *store, GDateTime *day)
+{
+    const CalTradBackend *backend = cal_traditional_backend_from_setting (store);
+    CalFestivalData *data = cal_festival_data_get_default ();
+    gchar **enabled_order = enabled_order_from_store (store);
+    GString *out = g_string_new (NULL);
+    gchar *gregorian = g_date_time_format (day, "%Y-%m-%d %A");
+
+    g_string_append (out, gregorian);
+
+    if (backend != NULL)
+    {
+        CalTradDate ld = { 0, };
+
+        if (backend->convert (backend, day, &ld))
+        {
+            gchar *detail = backend->format_detail (backend, &ld);
+
+            if (detail != NULL && *detail != '\0')
+            {
+                g_string_append_c (out, '\n');
+                g_string_append (out, detail);
+            }
+            g_free (detail);
+        }
+        /* 转换失败（超出支持范围）→ 传统历法行整行省略 */
+    }
+
+    {
+        GPtrArray *hits = cal_festival_data_get_hits (
+            data, day, (const gchar * const *) enabled_order);
+        guint i;
+
+        for (i = 0; i < hits->len; i++)
+        {
+            CalFestivalItem *item = g_ptr_array_index (hits, i);
+
+            g_string_append_c (out, '\n');
+            g_string_append (out, item->name);
+        }
+        g_ptr_array_unref (hits);
+    }
+
+    g_strfreev (enabled_order);
+    g_free (gregorian);
+    return g_string_free (out, FALSE);
 }
 
 /* ── special-days 渲染 ────────────────────────────────────────── */
