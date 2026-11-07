@@ -18,12 +18,14 @@
 
 G_BEGIN_DECLS
 
-/* 布局串中的一项 */
+/* 布局串中的一项（阶段 4 v2 编码：末段为显示开关） */
 typedef struct
 {
     gchar *module_id;
     gchar  column;      /* 'L' / 'R' */
     gint   order;
+    gboolean enabled;   /* 2026-11-08 复选框语义：FALSE = 弹窗不构建该模块
+                         * （仅弹窗模块层；设置区块等不受影响，design.md §3.19） */
 } CalPopupLayoutItem;
 
 /* 解析布局串（非法片段警告并跳过）；返回 GPtrArray(CalPopupLayoutItem*)，
@@ -41,8 +43,9 @@ cal_popup_modules_get_registered (gsize *n);
 
 /*
  * 构建两栏面板：返回 GtkPaned；左右 GtkBox 分别经 left_box/right_box
- * 返回（可为 NULL）。layout_encoded 为 NULL/空 = 默认布局。
- * paned-position 等持久化由调用方（批次 E 接 store）处理。
+ * 返回（可为 NULL）。layout_encoded 为 NULL/空 = 默认布局；布局中
+ * enabled=FALSE 的模块不构建（§3.19 v2）。paned-position 等持久化由
+ * 调用方处理。
  */
 GtkWidget *
 cal_popup_modules_build_panel (CalSettingsStore *store,

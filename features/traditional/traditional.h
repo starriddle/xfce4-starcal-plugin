@@ -1,7 +1,8 @@
 /*
  * features/traditional/traditional.h - 传统历法 feature（design.md §3.6/§3.10）
  *
- * 贡献一个弹窗模块（右栏）：special-days（全部节日命中按优先序列出）。
+ * 贡献一个弹窗模块（右栏）：festival-info（原 special-days，2026-11-08
+ * 更名；全部节日命中按优先序列出，显示 name 全名）。
  * （2026-11-07 用户调整：traditional-detail 已并入核心 date-detail 模块，
  * 本文件 build_detail_text API 由其复用。）
  * 日文本源链（副行）由 festival-data.c 的 resolve_day_text 提供。

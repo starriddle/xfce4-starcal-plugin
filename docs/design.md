@@ -446,7 +446,7 @@ enable = false
 - 元素编码 `名称|时区 id`；解析按**最后一个 `|`** 切分——IANA 时区 id 不含 `|`，名称可含 `|`，无需转义。空数组 = 仅本地行。
 - 不采用 xfconf 子树属性：每条目 2 键、重排/删除需额外键清理；数组整体读写即所见即所得，加载容错简单（非法元素跳过 + warning）。
 - Store 新增 `worldclock-entries` 属性（G_TYPE_STRV）、`worldclock-per-row`（int 1|2，默认 1）；xfconf 侧走 `xfconf_channel_get_string_list` / `set_string_list`。
-- **时区校验**：`g_time_zone_new(id)` 后与 `g_time_zone_get_identifier()` 往返比对——GLib 对未知 id 静默回退 `UTC`，往返不一致即无效（加载旧配置时跳过该条 + warning）。
+- **时区校验**：`g_time_zone_new_identifier(id)`（GLib 2.68+，未知 id 返回 NULL、不回退不告警）非 NULL 即有效（实现批次 A 由弃用告警改入此 API）。加载旧配置遇无效 id → 跳过该条 + warning。
 
 **时区候选数据**（添加对话框用）
 - 解析 `/usr/share/zoneinfo/zone.tab` 的 canonical zone 列（缺失则 `zone1970.tab`；tzdata 为 GTimeZone 既有运行时依赖，**无新增系统包**）；两者皆缺 → 内置常用表（本地/UTC/主要城市十余项）。

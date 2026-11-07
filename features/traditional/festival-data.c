@@ -13,7 +13,9 @@
 #include "festival-data.h"
 #include "chinese-lunar.h"
 #include <glib/gi18n.h>
+#include <glib/gstdio.h>
 #include <string.h>
+#include <errno.h>
 #include "config.h"
 
 /* ── 内部数据结构 ─────────────────────────────────────────────── */
@@ -27,6 +29,7 @@ free_festival_item (CalFestivalItem *item)
     g_free (item->item_id);
     g_free (item->type_id);
     g_free (item->name);
+    g_free (item->sname);
     g_free (item->icu_calendar);
     g_slice_free (CalFestivalItem, item);
 }
@@ -47,6 +50,7 @@ festival_item_copy (const CalFestivalItem *src)
     dst->item_id = g_strdup (src->item_id);
     dst->type_id = g_strdup (src->type_id);
     dst->name = g_strdup (src->name);
+    dst->sname = g_strdup (src->sname);
     dst->calendar = src->calendar;
     dst->icu_calendar = g_strdup (src->icu_calendar);
     dst->year = src->year;
@@ -229,16 +233,18 @@ free_file_content (FileContent *fc)
     g_slice_free (FileContent, fc);
 }
 
-/* 名称解析：g_key_file_get_locale_string 原生支持 name[zh_CN] 并回退裸键 */
+/* 名称/简称解析：g_key_file_get_locale_string 原生支持 name[zh_CN] 等本地化
+ * 键并回退裸键（key = "name" / "sname"） */
 static gchar *
 parse_locale_name (GKeyFile    *kf,
                    const gchar *group,
+                   const gchar *key,
                    gboolean    *found)
 {
     GError *error = NULL;
     gchar  *name;
 
-    name = g_key_file_get_locale_string (kf, group, "name", NULL, &error);
+    name = g_key_file_get_locale_string (kf, group, key, NULL, &error);
     if (error != NULL)
     {
         g_error_free (error);
@@ -421,7 +427,7 @@ parse_item (FileContent *fc,
     item->is_custom = fc->is_custom;
     item->rest = -1;                /* 缺省：未指定休/班 */
 
-    item->name = parse_locale_name (kf, group, &name_found);
+    item->name = parse_locale_name (kf, group, "name", &name_found);
     if (!name_found || item->name == NULL || *item->name == '\0')
     {
         g_warning ("节日数据 %s: 条目 [%s] 缺少 name 键，条目被跳过", path, group);
@@ -430,6 +436,19 @@ parse_item (FileContent *fc,
         g_free (item->name);
         g_slice_free (CalFestivalItem, item);
         return NULL;
+    }
+
+    /* 简称（可选，locale 同 name；缺键/空值 → 回退 name，恒非空；
+     * 副行与 tooltip 用，design.md §3.15） */
+    {
+        gboolean sname_found = FALSE;
+
+        item->sname = parse_locale_name (kf, group, "sname", &sname_found);
+        if (!sname_found || item->sname == NULL || *item->sname == '\0')
+        {
+            g_free (item->sname);
+            item->sname = g_strdup (item->name);
+        }
     }
 
     /* enabled（默认 true；custom 条目无 enabled 键——删除即移除） */
@@ -661,6 +680,7 @@ fail:
     g_free (item->item_id);
     g_free (item->type_id);
     g_free (item->name);
+    g_free (item->sname);
     g_free (item->icu_calendar);
     g_slice_free (CalFestivalItem, item);
     return NULL;
@@ -719,7 +739,7 @@ parse_file (const gchar *path,
                 return fc;
             }
             fc->type_id = id;
-            fc->display_name = parse_locale_name (kf, "general", &name_found);
+            fc->display_name = parse_locale_name (kf, "general", "name", &name_found);
             if (!name_found)
             {
                 g_warning ("节日数据 %s: [general] 缺少 name 键，文件被跳过", path);
@@ -1207,6 +1227,16 @@ default_system_dir (void)
 static gchar *
 default_user_dir (void)
 {
+    /* 2026-11-08 迁移（design.md §3.15）：手工编辑的节日数据属配置，
+     * 归 XDG 配置目录；末层 festivals 与内置数据目录同名 */
+    return g_build_filename (g_get_user_config_dir (),
+                             "xfce4-calendar-plugin", "festivals", NULL);
+}
+
+/* 旧版用户目录（XDG_DATA_HOME 下；一次性迁移的来源） */
+static gchar *
+legacy_user_dir (void)
+{
     const gchar *data_home = g_getenv ("XDG_DATA_HOME");
 
     if (data_home != NULL && *data_home != '\0')
@@ -1215,16 +1245,47 @@ default_user_dir (void)
                              "xfce4-calendar-plugin", "festivals", NULL);
 }
 
+gboolean
+cal_festival_data_migrate_user_dir (const gchar *old_dir,
+                                    const gchar *new_dir)
+{
+    gchar *parent;
+
+    if (old_dir == NULL || new_dir == NULL ||
+        g_strcmp0 (old_dir, new_dir) == 0)
+        return FALSE;
+    if (!g_file_test (old_dir, G_FILE_TEST_IS_DIR))
+        return FALSE;                       /* 无旧目录：无需迁移 */
+    if (g_file_test (new_dir, G_FILE_TEST_EXISTS))
+        return FALSE;                       /* 新目录已在用：绝不覆盖 */
+
+    parent = g_path_get_dirname (new_dir);
+    g_mkdir_with_parents (parent, 0755);
+    g_free (parent);
+
+    if (g_rename (old_dir, new_dir) != 0)
+    {
+        g_warning ("节日数据目录迁移失败（沿用新目录）: %s → %s: %s",
+                   old_dir, new_dir, g_strerror (errno));
+        return FALSE;
+    }
+    g_message ("节日数据目录已迁移: %s → %s", old_dir, new_dir);
+    return TRUE;
+}
+
 CalFestivalData *
 cal_festival_data_new (void)
 {
     CalFestivalData *data = g_object_new (CAL_TYPE_FESTIVAL_DATA, NULL);
     gchar *sys_dir = default_system_dir ();
     gchar *usr_dir = default_user_dir ();
+    gchar *old_dir = legacy_user_dir ();
 
+    cal_festival_data_migrate_user_dir (old_dir, usr_dir);
     init_common (data, sys_dir, usr_dir);
     g_free (sys_dir);
     g_free (usr_dir);
+    g_free (old_dir);
     return data;
 }
 
@@ -1527,7 +1588,7 @@ cal_festival_data_get_hits (CalFestivalData    *data,
     }
 
     /* 按启用顺序排序（稳定：custom 源链优先，其余按 enabled_order 类别序、
-     * 同类别保持注册序）——special-days 的展示序与详情"最优命中"都依赖它；
+     * 同类别保持注册序）——festival-info 的展示序与详情"最优命中"都依赖它；
      * NULL/空顺序 = 注册默认序（custom 已在收集时居前） */
     if (enabled_order != NULL && enabled_order[0] != NULL && hits->len > 1)
     {
@@ -1573,7 +1634,8 @@ cal_festival_data_resolve_day_text (CalFestivalData      *data,
     {
         CalFestivalItem *first = g_ptr_array_index (hits, 0);
 
-        text = g_strdup (first->name);
+        /* 副行 = 条目简称（无 sname 键已在加载期回退 name，§3.15） */
+        text = g_strdup (first->sname);
     }
     g_ptr_array_unref (hits);
 

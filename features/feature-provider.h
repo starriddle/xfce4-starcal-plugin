@@ -23,7 +23,7 @@ G_BEGIN_DECLS
  */
 typedef struct
 {
-    const gchar *module_id;       /* "month-grid" / "gregorian-detail" / "traditional-detail" / "special-days" / "world-clock" / ... */
+    const gchar *module_id;       /* "month-grid" / "date-detail" / "festival-info"（原 special-days） / "world-clock" / ... */
     const gchar *title;           /* 模块标题（N_ 标记 msgid，NULL=无标题，如月历） */
     const gchar *default_column;  /* "left" / "right"：未出现在用户布局时的默认栏 */
     gint         default_order;   /* 同列默认顺序（未出现在用户布局时追加到同序模块之后） */

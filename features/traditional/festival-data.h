@@ -30,6 +30,9 @@ typedef struct
     gchar *item_id;        /* 节内 id（单文件唯一；跨文件身份 = <type_id>/<item_id>） */
     gchar *type_id;        /* 所属类型 id（custom 条目为 "custom"） */
     gchar *name;           /* 按 locale 解析的显示名（数据文件 v1 不走 gettext） */
+    gchar *sname;          /* 简称（2026-11-08 新增 sname 键，locale 同 name）；
+                            * 仅月历副行与网格 tooltip 节日行使用，festival-info
+                            * 模块仍用 name；无 sname 键 = 加载期回退 name（恒非空） */
     CalFestivalCalendar calendar;
     gchar *icu_calendar;   /* calendar == ICU 时的历法名（如 "chinese"） */
     gint   year;           /* 生效年份：0 = 每年；>0 = 仅该公历年（条目 year 或 [general].year 继承） */
@@ -59,8 +62,20 @@ cal_festival_category_free (CalFestivalCategory *cat);
 G_DECLARE_FINAL_TYPE (CalFestivalData, cal_festival_data, CAL, FESTIVAL_DATA, GObject)
 
 /*
- * 常规构造：系统级 = 安装前缀 festivals 目录，用户级 = XDG_DATA_HOME
- * （首次运行创建用户目录与 .template 模板，启动 GFileMonitor 热重载）。
+ * 用户数据目录一次性迁移（2026-11-08 用户指定，design.md §3.15）：
+ * 旧目录存在且新目录不存在 → 整体移动（含模板与用户文件）。
+ * 返回 TRUE = 已迁移；new_dir 父目录自动创建；跨设备等失败警告并返回
+ * FALSE（不影响运行，用户目录随后照常创建）。
+ */
+gboolean
+cal_festival_data_migrate_user_dir (const gchar *old_dir,
+                                    const gchar *new_dir);
+
+/*
+ * 常规构造：系统级 = 安装前缀 festivals 目录，用户级 =
+ * $XDG_CONFIG_HOME/xfce4-calendar-plugin/festivals（2026-11-08 迁移；
+ * 旧 XDG_DATA_HOME 位置经 cal_festival_data_migrate_user_dir 一次性移动）。
+ * 首次运行创建用户目录与 .template 模板，启动 GFileMonitor 热重载。
  */
 CalFestivalData *
 cal_festival_data_new (void);
@@ -81,7 +96,7 @@ GPtrArray *
 cal_festival_data_get_categories (CalFestivalData *data);
 
 /*
- * 单日命中（special-days 模块全量列出用）：custom 命中恒在最前，
+ * 单日命中（festival-info 模块全量列出用）：custom 命中恒在最前，
  * 其后按 enabled_order 依次；enabled_order 为 NULL/空 = 全部类别按
  * 注册默认序。返回 GPtrArray(CalFestivalItem*)，数组由调用方
  * g_ptr_array_unref，条目归 data 所有。
@@ -94,6 +109,7 @@ cal_festival_data_get_hits (CalFestivalData    *data,
 /*
  * 源链解析（网格副行文本，首个命中者优先）：custom → 启用类别按序 →
  * 农历日名兜底（fallback_backend 为 NULL 表示未启用传统历法，无兜底）。
+ * 命中文本 = 条目简称 sname（无 sname 键回退 name，§3.15）。
  * 返回值由调用方 g_free；无任何命中返回 NULL。
  */
 gchar *

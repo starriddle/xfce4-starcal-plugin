@@ -622,6 +622,17 @@ test_real_installed_data (void)
     g_ptr_array_unref (hits);
     g_date_time_unref (day);
 
+    /* 2026-03-22 世界水日：副行/tooltip 简称 = sname（批次 A：emoji 为
+     * 国际日文件裸键值） */
+    day = g_date_time_new_local (2026, 3, 22, 12, 0, 0);
+    {
+        gchar *text = cal_festival_data_resolve_day_text (data, day, NULL, NULL);
+
+        g_assert_cmpstr (text, ==, "💧");
+        g_free (text);
+    }
+    g_date_time_unref (day);
+
     /* 2026-02-18：春节休息段（spring-rest-2 起点）；2026-02-14 调休上班 */
     day = g_date_time_new_local (2026, 2, 18, 12, 0, 0);
     hits = cal_festival_data_get_hits (data, day, NULL);
@@ -673,6 +684,144 @@ test_real_installed_data (void)
     g_object_unref (data);
 }
 
+/* ── 批次 A：sname 简称键（design.md §3.15） ──────────────────── */
+
+static void
+test_sname_resolution (void)
+{
+    gchar *base = g_dir_make_tmp ("cal-fest-sname-XXXXXX", NULL);
+    gchar *sys_dir = g_build_filename (base, "sys", NULL);
+    gchar *usr_dir = g_build_filename (base, "usr", NULL);
+    CalFestivalData *data;
+    GDateTime *day;
+    GPtrArray *hits;
+    gchar *text;
+
+    g_mkdir_with_parents (sys_dir, 0755);
+    write_file (sys_dir, "sname-type.conf",
+        "[general]\n"
+        "id = sname-type\n"
+        "name = Sname Type\n"
+        "name[zh_CN] = 简称类型\n"
+        "\n"
+        "[item/s1]\n"
+        "name = Long Name One\n"
+        "name[zh_CN] = 长名称一号\n"
+        "sname = Short One\n"
+        "sname[zh_CN] = 简一号\n"
+        "type = gregorian\n"
+        "month = 7\n"
+        "day = 1\n"
+        "\n"
+        "[item/s2]\n"
+        "name = Long Name Two\n"
+        "name[zh_CN] = 长名称二号\n"
+        "type = gregorian\n"
+        "month = 7\n"
+        "day = 2\n"
+        "\n"
+        "[item/s3]\n"
+        "name = Long Name Three\n"
+        "name[zh_CN] = 长名称三号\n"
+        "sname[zh_CN] = 简三号\n"
+        "type = gregorian\n"
+        "month = 7\n"
+        "day = 3\n");
+
+    data = cal_festival_data_new_for_dir (sys_dir, usr_dir);
+
+    /* s1：有裸键 sname 与本地化键，按 locale 取（C → 裸键，zh → [zh_CN]） */
+    day = g_date_time_new_local (2026, 7, 1, 12, 0, 0);
+    hits = cal_festival_data_get_hits (data, day, NULL);
+    g_assert_cmpuint (hits->len, ==, 1);
+    {
+        CalFestivalItem *item = g_ptr_array_index (hits, 0);
+
+        g_assert_cmpstr (item->sname, ==, expect_name ("简一号", "Short One"));
+        /* festival-info 模块仍用 name 全名：不受 sname 影响 */
+        g_assert_cmpstr (item->name, ==, expect_name ("长名称一号", "Long Name One"));
+    }
+    g_ptr_array_unref (hits);
+    /* 副行解析 = 简称 */
+    text = cal_festival_data_resolve_day_text (data, day, NULL, NULL);
+    g_assert_cmpstr (text, ==, expect_name ("简一号", "Short One"));
+    g_free (text);
+    g_date_time_unref (day);
+
+    /* s2：无 sname 键 → 回退 name */
+    day = g_date_time_new_local (2026, 7, 2, 12, 0, 0);
+    hits = cal_festival_data_get_hits (data, day, NULL);
+    g_assert_cmpuint (hits->len, ==, 1);
+    g_assert_cmpstr (((CalFestivalItem *) g_ptr_array_index (hits, 0))->sname,
+                     ==, expect_name ("长名称二号", "Long Name Two"));
+    g_ptr_array_unref (hits);
+    g_date_time_unref (day);
+
+    /* s3：仅有 sname[zh_CN]——zh 取本地化值；C 无裸键 → 回退 name */
+    day = g_date_time_new_local (2026, 7, 3, 12, 0, 0);
+    hits = cal_festival_data_get_hits (data, day, NULL);
+    g_assert_cmpuint (hits->len, ==, 1);
+    g_assert_cmpstr (((CalFestivalItem *) g_ptr_array_index (hits, 0))->sname,
+                     ==, expect_name ("简三号", "Long Name Three"));
+    g_ptr_array_unref (hits);
+    g_date_time_unref (day);
+
+    g_object_unref (data);
+    g_free (sys_dir);
+    g_free (usr_dir);
+    g_free (base);
+}
+
+/* ── 批次 A：用户数据目录一次性迁移（design.md §3.15） ────────── */
+
+static void
+test_user_dir_migration (void)
+{
+    gchar *base = g_dir_make_tmp ("cal-fest-mig-XXXXXX", NULL);
+    gchar *old_dir = g_build_filename (base, "old", "festivals", NULL);
+    gchar *new_dir = g_build_filename (base, "new", "festivals", NULL);
+    gchar *src;
+
+    /* 旧目录不存在：不迁移 */
+    g_assert_false (cal_festival_data_migrate_user_dir (old_dir, new_dir));
+
+    /* 旧目录存在 + 新目录缺失：整体移动（含用户文件） */
+    g_mkdir_with_parents (old_dir, 0755);
+    write_file (old_dir, "my.conf",
+        "[general]\n"
+        "id = my\n"
+        "name = My\n"
+        "\n"
+        "[item/x1]\n"
+        "name = X1\n"
+        "name[zh_CN] = 某条\n"
+        "type = gregorian\n"
+        "month = 5\n"
+        "day = 1\n");
+    g_assert_true (cal_festival_data_migrate_user_dir (old_dir, new_dir));
+    g_assert_false (g_file_test (old_dir, G_FILE_TEST_EXISTS));
+    g_assert_true (g_file_test (new_dir, G_FILE_TEST_IS_DIR));
+    src = g_build_filename (new_dir, "my.conf", NULL);
+    g_assert_true (g_file_test (src, G_FILE_TEST_IS_REGULAR));
+    g_free (src);
+
+    /* 新目录已存在：绝不覆盖，旧目录原样保留 */
+    write_file (new_dir, "keep.conf", "# 保留\n");
+    g_mkdir_with_parents (old_dir, 0755);
+    write_file (old_dir, "other.conf", "# other\n");
+    g_assert_false (cal_festival_data_migrate_user_dir (old_dir, new_dir));
+    src = g_build_filename (old_dir, "other.conf", NULL);
+    g_assert_true (g_file_test (src, G_FILE_TEST_IS_REGULAR));
+    g_free (src);
+    src = g_build_filename (new_dir, "keep.conf", NULL);
+    g_assert_true (g_file_test (src, G_FILE_TEST_IS_REGULAR));
+    g_free (src);
+
+    g_free (old_dir);
+    g_free (new_dir);
+    g_free (base);
+}
+
 int
 main (void)
 {
@@ -699,6 +848,8 @@ main (void)
     test_reload_and_templates (data);
 
     g_object_unref (data);
+    test_sname_resolution ();
+    test_user_dir_migration ();
     test_real_installed_data ();
 
     g_print ("OK: festival-data 全部用例通过（locale %s）\n",

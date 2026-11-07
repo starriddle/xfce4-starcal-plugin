@@ -87,16 +87,16 @@ test_layout_parse (void)
     g_assert_cmpuint (items->len, ==, 0);
     g_ptr_array_unref (items);
 
-    /* 正常解析 */
+    /* 正常解析（旧三段式编码；重编码升级为 v2 四段式） */
     items = cal_popup_layout_parse (
-        "L:0:month-grid,R:0:date-detail,R:1:special-days");
+        "L:0:month-grid,R:0:date-detail,R:1:festival-info");
     g_assert_cmpuint (items->len, ==, 3);
     g_assert_cmpstr (((CalPopupLayoutItem *) g_ptr_array_index (items, 0))->module_id, ==, "month-grid");
     g_assert_cmpint (((CalPopupLayoutItem *) g_ptr_array_index (items, 0))->column, ==, 'L');
     g_assert_cmpint (((CalPopupLayoutItem *) g_ptr_array_index (items, 2))->order, ==, 1);
     encoded = cal_popup_layout_encode (items);
     g_assert_cmpstr (encoded, ==,
-        "L:0:month-grid,R:0:date-detail,R:1:special-days");
+        "L:0:month-grid:1,R:0:date-detail:1,R:1:festival-info:1");
     g_free (encoded);
     g_ptr_array_unref (items);
 
@@ -104,6 +104,42 @@ test_layout_parse (void)
     items = cal_popup_layout_parse ("X:0:foo,5:bar,L:9999:baz,L:1:month-grid");
     g_assert_cmpuint (items->len, ==, 1);       /* 仅 L:1:month-grid 合法 */
     g_assert_cmpstr (((CalPopupLayoutItem *) g_ptr_array_index (items, 0))->module_id, ==, "month-grid");
+    g_ptr_array_unref (items);
+}
+
+/* ── 阶段 4 批次 A：v2 编码（末段 enabled 开关） ───────────────── */
+
+static void
+test_layout_parse_v2 (void)
+{
+    GPtrArray *items;
+    gchar *encoded;
+
+    /* v2 四段式：解析 enabled 位 */
+    items = cal_popup_layout_parse (
+        "L:0:month-grid:1,R:0:date-detail:0,R:1:festival-info:1");
+    g_assert_cmpuint (items->len, ==, 3);
+    g_assert_true (((CalPopupLayoutItem *) g_ptr_array_index (items, 0))->enabled);
+    g_assert_false (((CalPopupLayoutItem *) g_ptr_array_index (items, 1))->enabled);
+    g_assert_true (((CalPopupLayoutItem *) g_ptr_array_index (items, 2))->enabled);
+    encoded = cal_popup_layout_encode (items);
+    g_assert_cmpstr (encoded, ==,
+        "L:0:month-grid:1,R:0:date-detail:0,R:1:festival-info:1");
+    g_free (encoded);
+    g_ptr_array_unref (items);
+
+    /* 旧三段式 → enabled=TRUE；重编码为 v2 */
+    items = cal_popup_layout_parse ("L:0:month-grid");
+    g_assert_cmpuint (items->len, ==, 1);
+    g_assert_true (((CalPopupLayoutItem *) g_ptr_array_index (items, 0))->enabled);
+    encoded = cal_popup_layout_encode (items);
+    g_assert_cmpstr (encoded, ==, "L:0:month-grid:1");
+    g_free (encoded);
+    g_ptr_array_unref (items);
+
+    /* 开关位非法（非 0/1、多字符）→ 片段忽略 */
+    items = cal_popup_layout_parse ("L:0:foo:x,L:0:month-grid:10,L:1:month-grid");
+    g_assert_cmpuint (items->len, ==, 1);
     g_ptr_array_unref (items);
 }
 
@@ -151,7 +187,7 @@ test_build_panel (void)
     GtkWidget *grid;
 
     /* 默认布局：左 1（month-grid），右 2（2026-11-07 合并调整：
-     * date-detail → special-days） */
+     * date-detail → festival-info，原 special-days） */
     paned = cal_popup_modules_build_panel (NULL, NULL, &lbox, &rbox);
     g_assert_true (GTK_IS_PANED (paned));
     g_assert_cmpuint (column_module_count (GTK_BOX (lbox)), ==, 1);
@@ -171,8 +207,28 @@ test_build_panel (void)
                 ids[i++] = m->module_id;
         }
         g_assert_cmpstr (ids[0], ==, "date-detail");
-        g_assert_cmpstr (ids[1], ==, "special-days");
+        g_assert_cmpstr (ids[1], ==, "festival-info");
         g_list_free (children);
+    }
+
+    /* v2 布局（批次 A）：enabled=FALSE 的模块不构建（§3.19 复选框语义）；
+     * 布局串未列出的 festival-info 仍按默认位置追加 */
+    {
+        GtkWidget *p2, *l2, *r2;
+
+        p2 = cal_popup_modules_build_panel (NULL, "R:0:date-detail:0",
+                                            &l2, &r2);
+        g_assert_cmpuint (column_module_count (GTK_BOX (l2)), ==, 1);
+        g_assert_cmpuint (column_module_count (GTK_BOX (r2)), ==, 1);
+        {
+            GList *children = gtk_container_get_children (GTK_CONTAINER (r2));
+            const CalPopupModule *m = g_object_get_data (G_OBJECT (children->data),
+                                                         "cal-module");
+
+            g_assert_cmpstr (m->module_id, ==, "festival-info");
+            g_list_free (children);
+        }
+        gtk_widget_destroy (p2);
     }
 
     /* 网格结构：表头 7 + 42 格 = 49 子件 */
@@ -344,6 +400,7 @@ main (int argc, char *argv[])
 
     test_grid_math ();
     test_layout_parse ();
+    test_layout_parse_v2 ();
 
     if (gtk_init_check (&argc, &argv))    /* --show 亦需先初始化显示 */
     {

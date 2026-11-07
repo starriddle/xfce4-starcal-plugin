@@ -96,6 +96,7 @@ plugin_sources = files(
     'features/traditional/festival-data.c',
     'features/traditional/traditional.c',
     'features/traditional/icu-backend.c',
+    'features/worldclock/worldclock.c',
 )
 
 shared_module(
@@ -171,6 +172,20 @@ test_popup_ui = executable(
     install: false,
 )
 test('popup-ui', test_popup_ui)
+
+# 世界时钟数据层单测（阶段 4 批次 A，design.md §3.20）：条目编解码/时区校验/
+# UTC 偏移量/zone.tab 候选表
+test_worldclock = executable(
+    'test-worldclock',
+    [
+        'tests/test-worldclock.c',
+        'features/worldclock/worldclock.c',
+    ],
+    include_directories: inc,
+    dependencies: [glib_dep, dependency('gio-2.0')],
+    install: false,
+)
+test('worldclock', test_worldclock)
 
 # 翻译定义见 po/meson.build
 subdir('po')

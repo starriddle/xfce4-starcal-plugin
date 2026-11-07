@@ -79,8 +79,8 @@ static const CalPopupModule date_detail_module =
 const CalPopupModule * const *
 cal_popup_modules_get_registered (gsize *n)
 {
-    /* 核心 2 个 + 各 feature 贡献（traditional 2 个；阶段 4 worldclock 在此
-     * 追加其贡献的模块集）。NULL 结尾 */
+    /* 核心 2 个 + 各 feature 贡献（traditional 1 个 = festival-info；
+     * 阶段 4 worldclock 在此追加其贡献的模块集）。NULL 结尾 */
     static const CalPopupModule *modules[8];
     static gsize module_count = 0;
     static gsize initialized = 0;
@@ -117,7 +117,7 @@ cal_popup_modules_get_registered (gsize *n)
     return modules;
 }
 
-/* ── 布局串解析 / 编码 ──────────────────────────────────────────── */
+/* ── 布局串解析 / 编码（阶段 4 v2：C:<order>:<module_id>:<0|1>）──── */
 
 static void
 free_layout_item (gpointer data)    /* GDestroyNotify */
@@ -139,12 +139,15 @@ cal_popup_layout_parse (const gchar *encoded)
     tokens = g_strsplit (encoded, ",", -1);
     for (i = 0; tokens[i] != NULL; i++)
     {
-        gchar **parts = g_strsplit (tokens[i], ":", 3);
+        /* 最多 4 段：旧三段式（无开关位）与新四段式并存解析 */
+        gchar **parts = g_strsplit (tokens[i], ":", 4);
+        gsize n_parts = g_strv_length (parts);
         CalPopupLayoutItem *item;
         gint order;
         gchar *end = NULL;
+        gboolean enabled = TRUE;
 
-        if (g_strv_length (parts) != 3
+        if (n_parts < 3
             || parts[0][0] == '\0' || parts[0][1] != '\0'
             || (parts[0][0] != 'L' && parts[0][0] != 'R')
             || parts[2][0] == '\0'
@@ -153,6 +156,18 @@ cal_popup_layout_parse (const gchar *encoded)
             g_warning ("popup-layout 片段非法，已忽略: \"%s\"", tokens[i]);
             g_strfreev (parts);
             continue;
+        }
+        if (n_parts == 4)
+        {
+            /* 开关位：仅 "0"/"1"（含旧 id 带冒号等退化情形在此被拒） */
+            if ((parts[3][0] != '0' && parts[3][0] != '1')
+                || parts[3][1] != '\0')
+            {
+                g_warning ("popup-layout 片段非法，已忽略: \"%s\"", tokens[i]);
+                g_strfreev (parts);
+                continue;
+            }
+            enabled = parts[3][0] == '1';
         }
         order = (gint) g_ascii_strtoll (parts[1], &end, 10);
         if (end == parts[1] || *end != '\0' || order < 0 || order > 999)
@@ -166,6 +181,7 @@ cal_popup_layout_parse (const gchar *encoded)
         item->module_id = g_strdup (parts[2]);
         item->column = parts[0][0];
         item->order = order;
+        item->enabled = enabled;
         g_ptr_array_add (items, item);
         g_strfreev (parts);
     }
@@ -187,8 +203,9 @@ cal_popup_layout_encode (GPtrArray *items)
 
         if (i > 0)
             g_string_append_c (out, ',');
-        g_string_append_printf (out, "%c:%d:%s",
-                                item->column, item->order, item->module_id);
+        g_string_append_printf (out, "%c:%d:%s:%d",
+                                item->column, item->order, item->module_id,
+                                item->enabled ? 1 : 0);
     }
     return g_string_free (out, FALSE);
 }
@@ -313,12 +330,14 @@ cal_popup_modules_build_panel (CalSettingsStore *store,
 
     registered = cal_popup_modules_get_registered (&n_registered);
 
-    /* 解析布局：已知模块按布局放置；未出现的按默认位置追加（前向兼容） */
+    /* 解析布局：已知模块按布局放置；未出现的按默认位置追加（前向兼容）；
+     * 布局中 enabled=FALSE 的模块不构建（§3.19 v2 复选框语义） */
     for (i = 0; i < n_registered; i++)
     {
         const CalPopupModule *m = registered[i];
-        Placement *p = g_slice_new0 (Placement);
+        Placement *p;
         gboolean in_layout = FALSE;
+        gboolean enabled = TRUE;
 
         for (j = 0; j < layout->len; j++)
         {
@@ -326,13 +345,23 @@ cal_popup_modules_build_panel (CalSettingsStore *store,
 
             if (g_strcmp0 (li->module_id, m->module_id) == 0)
             {
-                p->column = li->column;
-                p->order = li->order;
                 in_layout = TRUE;
+                enabled = li->enabled;
                 break;
             }
         }
-        if (!in_layout)
+        if (in_layout && !enabled)
+            continue;               /* 未勾选：本弹窗不构建、不刷新 */
+
+        p = g_slice_new0 (Placement);
+        if (in_layout)
+        {
+            CalPopupLayoutItem *li = g_ptr_array_index (layout, j);
+
+            p->column = li->column;
+            p->order = li->order;
+        }
+        else
         {
             p->column = (g_strcmp0 (m->default_column, "right") == 0)
                 ? 'R' : 'L';

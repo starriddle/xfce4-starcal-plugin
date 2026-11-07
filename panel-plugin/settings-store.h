@@ -15,8 +15,10 @@ G_DECLARE_FINAL_TYPE (CalSettingsStore, cal_settings_store, CAL, SETTINGS_STORE,
 
 /*
  * 设置模型：GObject 属性 ↔ xfconf 双向绑定（xfconf_g_property_bind）。
- * - Channel：xfce4-calendar-plugin；属性路径前缀 = 实例 property base
- *   （/plugins/plugin-N），多实例互不影响。
+ * - Channel（2026-11-08 迁移，design.md §3.7）：面板标准频道 xfce4-panel；
+ *   属性路径前缀 = 实例 property base（/plugins/plugin-N），多实例互不影响。
+ *   动机：面板移除插件时对该 property base 递归 reset（含数组）并删 rc 文件
+ *   → 实例配置自动清除、重新添加即默认设置。
  * - 属性变更即时写入 xfconf 并发出 notify；外部修改（xfconf-query 等）反向同步。
  * - xfconf 中无现值时保持 GObject 默认值，首次修改才落盘。
  */
@@ -80,6 +82,25 @@ cal_settings_store_get_month_label_format (CalSettingsStore *store);
 
 void
 cal_settings_store_set_paned_position (CalSettingsStore *store, gint value);
+
+/* ── 阶段 4 追加（design.md §3.20） ─────────────────────────────── */
+
+/* 世界时间城市列表：NULL = 未添加城市；元素编码 "名称|IANA时区"
+ * （features/worldclock/worldclock.c 的编解码，按末 "|" 切分）。
+ * 返回内部数组（transfer none），改动经 setter 整体替换 */
+const gchar * const *
+cal_settings_store_get_worldclock_entries (CalSettingsStore *store);
+
+void
+cal_settings_store_set_worldclock_entries (CalSettingsStore    *store,
+                                           const gchar * const *entries);
+
+/* 世界时间每行城市数：1|2（默认 1；2 = 同行并排两城） */
+gint
+cal_settings_store_get_worldclock_per_row (CalSettingsStore *store);
+
+void
+cal_settings_store_set_worldclock_per_row (CalSettingsStore *store, gint value);
 
 G_END_DECLS
 

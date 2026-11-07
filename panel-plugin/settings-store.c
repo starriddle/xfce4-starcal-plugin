@@ -16,6 +16,8 @@
 #define XFCONF_PROP_POPUP_LAYOUT    "/popup-layout"
 #define XFCONF_PROP_PANED_POSITION  "/paned-position"
 #define XFCONF_PROP_MONTH_LABEL_FORMAT "/month-label-format"
+#define XFCONF_PROP_WORLDCLOCK_ENTRIES "/worldclock-entries"
+#define XFCONF_PROP_WORLDCLOCK_PER_ROW "/worldclock-per-row"
 
 static const gchar *DEFAULT_FORMAT = "%H:%M";
 static const gchar *DEFAULT_TOOLTIP_FORMAT = "%Y-%m-%d %A %H:%M:%S";
@@ -34,6 +36,9 @@ struct _CalSettingsStore
     gchar *popup_layout;
     gint paned_position;
     gchar *month_label_format;  /* 月历年月标签格式（空=locale %B %Y） */
+    gchar **worldclock_entries; /* 世界时间城市列表（STRV，元素"名称|时区"；
+                                 * 恒非 NULL——空列表 = {NULL}） */
+    gint worldclock_per_row;    /* 每行城市数 1|2 */
 };
 
 enum
@@ -48,6 +53,8 @@ enum
     PROP_POPUP_LAYOUT,
     PROP_PANED_POSITION,
     PROP_MONTH_LABEL_FORMAT,
+    PROP_WORLDCLOCK_ENTRIES,
+    PROP_WORLDCLOCK_PER_ROW,
     N_PROPS
 };
 
@@ -66,6 +73,7 @@ cal_settings_store_finalize (GObject *object)
     g_clear_pointer (&store->traditional_calendar, g_free);
     g_clear_pointer (&store->day_text_priority, g_free);
     g_clear_pointer (&store->popup_layout, g_free);
+    g_clear_pointer (&store->worldclock_entries, g_strfreev);
     g_clear_object (&store->channel);
 
     G_OBJECT_CLASS (cal_settings_store_parent_class)->finalize (object);
@@ -115,6 +123,14 @@ cal_settings_store_get_property (GObject *object,
 
         case PROP_MONTH_LABEL_FORMAT:
             g_value_set_string (value, store->month_label_format);
+            break;
+
+        case PROP_WORLDCLOCK_ENTRIES:
+            g_value_set_boxed (value, store->worldclock_entries);
+            break;
+
+        case PROP_WORLDCLOCK_PER_ROW:
+            g_value_set_int (value, store->worldclock_per_row);
             break;
 
         default:
@@ -175,6 +191,20 @@ cal_settings_store_set_property (GObject *object,
             store->month_label_format = g_value_dup_string (value);
             break;
 
+        case PROP_WORLDCLOCK_ENTRIES:
+            /* NULL 归一为空列表：保证 getter 非 NULL，且 xfconf 侧始终
+             * 写入合法的空字符串数组而非空值 */
+            g_strfreev (store->worldclock_entries);
+            if (g_value_get_boxed (value) != NULL)
+                store->worldclock_entries = g_value_dup_boxed (value);
+            else
+                store->worldclock_entries = g_new0 (gchar *, 1);
+            break;
+
+        case PROP_WORLDCLOCK_PER_ROW:
+            store->worldclock_per_row = g_value_get_int (value);
+            break;
+
         default:
             G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
             break;
@@ -217,6 +247,12 @@ cal_settings_store_class_init (CalSettingsStoreClass *klass)
     cal_settings_store_props[PROP_MONTH_LABEL_FORMAT] =
         g_param_spec_string ("month-label-format", NULL, NULL, "",
                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_WORLDCLOCK_ENTRIES] =
+        g_param_spec_boxed ("worldclock-entries", NULL, NULL, G_TYPE_STRV,
+                            G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_WORLDCLOCK_PER_ROW] =
+        g_param_spec_int ("worldclock-per-row", NULL, NULL, 1, 2, 1,
+                          G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
     g_object_class_install_properties (object_class, N_PROPS, cal_settings_store_props);
 }
@@ -235,6 +271,8 @@ cal_settings_store_init (CalSettingsStore *store)
     store->popup_layout = g_strdup ("");
     store->paned_position = -1;
     store->month_label_format = g_strdup ("");
+    store->worldclock_entries = g_new0 (gchar *, 1);
+    store->worldclock_per_row = 1;
 }
 
 CalSettingsStore *
@@ -246,7 +284,10 @@ cal_settings_store_new (XfcePanelPlugin *plugin)
 
     store = g_object_new (CAL_TYPE_SETTINGS_STORE, NULL);
 
-    store->channel = xfconf_channel_new_with_property_base ("xfce4-calendar-plugin",
+    /* 2026-11-08 迁移（design.md §3.7）：面板标准频道 xfce4-panel + property
+     * base——面板移除插件时递归 reset 该子树（含字符串数组）并删 rc 文件，
+     * 实例配置自动清除、重新添加即默认设置；原专属频道配置不迁移 */
+    store->channel = xfconf_channel_new_with_property_base ("xfce4-panel",
                                                             xfce_panel_plugin_get_property_base (plugin));
 
     /* 双向绑定：bind 时将 xfconf 现值写入 GObject 属性（无现值则保持默认），
@@ -269,6 +310,10 @@ cal_settings_store_new (XfcePanelPlugin *plugin)
                             G_TYPE_INT, G_OBJECT (store), "paned-position");
     xfconf_g_property_bind (store->channel, XFCONF_PROP_MONTH_LABEL_FORMAT,
                             G_TYPE_STRING, G_OBJECT (store), "month-label-format");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_WORLDCLOCK_ENTRIES,
+                            G_TYPE_STRV, G_OBJECT (store), "worldclock-entries");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_WORLDCLOCK_PER_ROW,
+                            G_TYPE_INT, G_OBJECT (store), "worldclock-per-row");
 
     return store;
 }
@@ -381,4 +426,35 @@ cal_settings_store_get_month_label_format (CalSettingsStore *store)
 {
     g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
     return store->month_label_format;
+}
+
+/* ── 阶段 4：世界时间（design.md §3.20） ───────────────────────── */
+
+const gchar * const *
+cal_settings_store_get_worldclock_entries (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
+    return (const gchar * const *) store->worldclock_entries;
+}
+
+void
+cal_settings_store_set_worldclock_entries (CalSettingsStore    *store,
+                                           const gchar * const *entries)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "worldclock-entries", entries, NULL);
+}
+
+gint
+cal_settings_store_get_worldclock_per_row (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), 1);
+    return store->worldclock_per_row;
+}
+
+void
+cal_settings_store_set_worldclock_per_row (CalSettingsStore *store, gint value)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "worldclock-per-row", CLAMP (value, 1, 2), NULL);
 }

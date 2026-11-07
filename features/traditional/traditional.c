@@ -3,7 +3,7 @@
  *
  * - （2026-11-07 调整）传统历法详情并入核心 date-detail 模块；原
  *   选择后端格式化）+ 命中节日时追加"· 节日名"；未启用传统历法显示"—"。
- * - special-days（"节日信息"）：选中日全部命中逐行列出（类别标注），无命中
+ * - festival-info（"节日信息"）：选中日全部命中逐行列出（类别标注），无命中
  *   显示"—"；custom 条目标注"自定义"。
  * - 网格副行文本：festival-data 源链解析（custom → 启用类别按优先级 →
  *   所选后端日名兜底）。
@@ -90,7 +90,7 @@ build_detail_text (CalSettingsStore *store, GDateTime *selected)
     gchar *detail = NULL;
 
     /* 2026-11-07 起为"纯历法描述"（无节日后缀）——节日命中归
-     * special-days 模块与 tooltip 单独成行 */
+     * festival-info 模块与 tooltip 单独成行 */
     if (backend == NULL)
         detail = g_strdup ("—");            /* 未启用传统历法 */
     else if (backend->convert (backend, selected, &ld))
@@ -145,7 +145,9 @@ cal_traditional_build_tooltip_text (CalSettingsStore *store, GDateTime *day)
         guint i;
 
         /* 2026-11-07 用户反馈：命中节日合并为一行（英文逗号+空格分隔），
-         * 与传统历法行之间换行（L 轮回归修复：漏了行首换行） */
+         * 与传统历法行之间换行（L 轮回归修复：漏了行首换行）；
+         * 2026-11-08 起网格 tooltip 节日行用简称 sname（缺省回退 name，
+         * design.md §3.15） */
         if (hits->len > 0)
             g_string_append_c (out, '\n');
         for (i = 0; i < hits->len; i++)
@@ -154,7 +156,7 @@ cal_traditional_build_tooltip_text (CalSettingsStore *store, GDateTime *day)
 
             if (i > 0)
                 g_string_append (out, ", ");
-            g_string_append (out, item->name);
+            g_string_append (out, item->sname);
         }
         g_ptr_array_unref (hits);
     }
@@ -164,7 +166,7 @@ cal_traditional_build_tooltip_text (CalSettingsStore *store, GDateTime *day)
     return g_string_free (out, FALSE);
 }
 
-/* ── special-days 渲染 ────────────────────────────────────────── */
+/* ── festival-info 渲染 ────────────────────────────────────────── */
 
 static GtkWidget *
 special_days_line_new (const gchar *text)
@@ -256,7 +258,7 @@ fill_special_days (CalSettingsStore *store, GtkWidget *lines,
 typedef struct
 {
     CalSettingsStore *store;    /* traditional-calendar/day-text-priority 读取 */
-    GtkWidget *lines;           /* special-days：逐行命中的 GtkBox */
+    GtkWidget *lines;           /* festival-info：逐行命中的 GtkBox */
     GDateTime *last_selected;   /* 最近一次选中日（热重载刷新用，NULL=今天） */
 } TradModuleState;
 
@@ -792,11 +794,12 @@ traditional_create_settings_block (CalSettingsStore *store)
 /* ── 模块表与 feature ─────────────────────────────────────────── */
 
 /* 2026-11-07 用户调整：传统历法详情并入核心"日期详情"模块
- * （date-detail），本 feature 只贡献 special-days */
+ * （date-detail），本 feature 只贡献 festival-info（原 special-days，
+ * 2026-11-08 id 与标题"节日信息"对齐） */
 static const CalPopupModule traditional_modules[] =
 {
     {
-        "special-days",
+        "festival-info",
         N_ ("Festival Info"),
         "right", 2,
         cal_traditional_module_create_special_days,

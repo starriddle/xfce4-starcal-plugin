@@ -1,0 +1,77 @@
+/*
+ * features/worldclock/worldclock.h - 世界时钟数据层（design.md §3.20，阶段 4）
+ *
+ * 条目 = {自定义名称, IANA 时区 id}；xfconf 字符串数组元素编码 "名称|时区"，
+ * 解析按最后一个 "|" 切分（IANA id 不含 "|"，名称可含）。时区校验 =
+ * g_time_zone_new 往返比对（GLib 对未知 id 静默回退 UTC → 往返不一致即无效）。
+ * 候选表来自 /usr/share/zoneinfo/zone.tab（缺则 zone1970.tab，再缺则内置常用
+ * 表）；tzdata 为 GTimeZone 既有运行时依赖，无新增系统包。
+ */
+
+#ifndef __CAL_WORLDCLOCK_H__
+#define __CAL_WORLDCLOCK_H__
+
+#include <glib.h>
+#include <gio/gio.h>
+
+G_BEGIN_DECLS
+
+/* 世界时钟条目 */
+typedef struct
+{
+    gchar *name;        /* 自定义显示名（弹窗模块用；可含 "|"） */
+    gchar *tz_id;       /* IANA 时区 id（已通过校验） */
+} CalWorldclockEntry;
+
+/* 时区候选表条目（添加对话框的区域/城市双下拉用） */
+typedef struct
+{
+    gchar *tz_id;       /* 完整 IANA id（如 America/Argentina/Buenos_Aires） */
+    gchar *region;      /* 顶层区域（首个 '/' 之前） */
+    gchar *city;        /* 区域内显示名（去区域前缀、'_'→空格；三级 id 保留子路径） */
+} CalWorldclockZone;
+
+void
+cal_worldclock_entry_free (CalWorldclockEntry *entry);
+
+/* 空条目数组（已挂 free func；调用方 g_ptr_array_unref） */
+GPtrArray *
+cal_worldclock_entries_new (void);
+
+/*
+ * xfconf 数组元素 → 条目数组（new 出的数组挂 free func）。非法元素
+ * （缺 "|"、名称/时区为空、时区校验不过）警告并跳过，绝不中断。
+ */
+GPtrArray *
+cal_worldclock_entries_parse (const gchar *const *encoded);
+
+/* 条目数组 → xfconf 数组元素（g_strfreev 释放；空数组 → {NULL}） */
+gchar **
+cal_worldclock_entries_encode (GPtrArray *entries);
+
+/* IANA 时区 id 校验（NULL/空/未知 id → FALSE） */
+gboolean
+cal_worldclock_tz_is_valid (const gchar *tz_id);
+
+/*
+ * UTC 偏移量显示串 "UTC±HH:MM"（按 now 时刻取生效偏移，DST 感知）；
+ * now 为 NULL = 当前时刻。无效时区返回 NULL。调用方 g_free。
+ */
+gchar *
+cal_worldclock_utc_offset_string (const gchar *tz_id, GDateTime *now);
+
+/*
+ * 载入时区候选表：/usr/share/zoneinfo/zone.tab 优先（缺失则 zone1970.tab），
+ * 两者皆缺/解析为空 → 内置常用表。返回 GPtrArray(CalWorldclockZone*)，
+ * 调用方 g_ptr_array_unref；tz id 无重复。
+ */
+GPtrArray *
+cal_worldclock_load_zone_table (void);
+
+/* 候选表的区域去重列表（排序；g_strfreev 释放） */
+gchar **
+cal_worldclock_zones_regions (GPtrArray *zones);
+
+G_END_DECLS
+
+#endif /* !__CAL_WORLDCLOCK_H__ */
