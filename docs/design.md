@@ -201,10 +201,10 @@ typedef struct
 默认优先级：由已注册类别声明的默认排序生成（不硬编码于文档/代码常量之外）；
 用户在设置中调整后以用户为准
 ```
-- 每个源实现 `gchar *(*get_text) (GDateTime *day)`；命中返回文本，未命中返回 NULL。
+- 每个源实现 `gchar *(*get_text) (GDateTime *day)`；命中返回文本（= 命中条目简称 sname，缺省回退 name，§3.15），未命中返回 NULL。
 - **多国家框架**（用户要求）：节日数据按 国家/类别 组织为独立可注册单元；新增一个国家的节日类型 = 新数据模块 + 注册类别；类别可携带 region 提示，为将来"按用户区域默认收录对应国家节日"预留（策略实现时定）。
 - **新节日类型 = 新数据表 + 注册一个源（带新类别 id 与默认位置）**，优先级列表自动出现该项；阶段 5 节气落地时零迁移。
-- **同日多命中**：副行显示优先级最高者的文本；详情栏显示最优命中名称（同名命中如春节∈传统节日∩法定假日，显示不受影响）。
+- **同日多命中**：副行显示优先级最高者的**简称**（sname，缺省回退 name）；详情栏（festival-info 模块）显示最优命中名称 name（同名命中如春节∈传统节日∩法定假日，显示不受影响）。
 - **节日源与"用户选中的传统历法后端"解耦**：农历类节日始终用内置农历换算判定（即使用户副行选了其他历法）。
 - **节气**（阶段 5）：新增 `solar-terms.c` 实现 `solar_term_for_day()` 注册即可；数据选型（天文算法 vs 年度数据表）届时定。
 
@@ -252,30 +252,44 @@ typedef struct
 
 **文件格式**（KeyFile，三类节名——`[general]` 类型定义、`[item/<节日id>]` 条目、隐藏节；用户与 AI 共同设计定稿）：
 ```ini
-; ── 文件一：节日库（系统内置随插件安装；用户可仿照创建——[general] 即定义新节日类型，与内置类型同等地位）
-;    文件名推荐 = 类型 id（chinese-traditional-festival.conf），加载以 [general].id 为准、不依赖文件名
+# ── 文件一：节日库（系统内置随插件安装；用户可仿照创建——[general] 即定义新节日类型，与内置类型同等地位）
+#    文件名推荐 = 类型 id（chinese-traditional-festival.conf），加载以 [general].id 为准、不依赖文件名
+#    注意：注释仅 '#' 且须独占一行，键值行严禁尾随注释（见下方"目录与加载"）
 [general]
-id = chinese-traditional-festival ; 类型 id：约定 <region>-<type> 形式，不含 "/"（用户创建的类型同样适用）
+id = chinese-traditional-festival
+# 类型 id：约定 <region>-<type> 形式，不含 "/"（用户创建的类型同样适用）
 name = Chinese Traditional Festivals
-name[zh_CN] = 中国传统节日        ; 本地化键：g_key_file_get_locale_string 原生支持
+# 本地化键：g_key_file_get_locale_string 原生支持
+name[zh_CN] = 中国传统节日
 
-[item/chunjie-1]                 ; item/<节日id>：单文件内唯一（GKeyFile 同名组合并的硬约束）；
-name = 春节                      ;   命名约定：命名日 = <base>-N（N=序号，见下方"条目命名约定"）
+# item/<节日id>：单文件内唯一（GKeyFile 同名组合并的硬约束）
+# 命名约定：命名日 = <base>-N（N=序号，见下方"条目命名约定"）
+[item/chunjie-1]
+name = 春节
 name[zh_CN] = 春节
-type = lunar                     ; 历法 id：gregorian / lunar / 运行时注册的 icu:* 等
+# 历法 id：gregorian / lunar / 运行时注册的 icu:* 等
+type = lunar
 month = 1
-day = 1                          ; 有 day → 按日期匹配
+# 有 day → 按日期匹配
+day = 1
 
 [item/chuxi-1]
 name = 除夕
 type = lunar
 month = 1
+# 相对基准日的天数偏移（缺省 0=当天；正=向后 N 天，负=向前 N 天；跨年自动正确）→ 除夕
 day = 1
-count = -1                       ; 相对基准日的天数偏移（缺省 0=当天；正=向后 N 天，负=向前 N 天；跨年自动正确）→ 除夕
+count = -1
 
-; ── 文件二：年度安排（年度文件命名 = <类型id>-<年份>.conf，同类型多文件自动合并；year 为条目缺省继承）
+# 简称键 sname（可选，支持 locale，如 sname[zh_CN]）：仅月历网格副行显示，缺省回退 name。
+# 适合名称较长的节日（如国际日——为"缅怀大屠杀受难者国际日"配 sname = 大屠杀纪念日）；
+# festival-info 模块与 tooltip 命中行仍显示 name
+#sname = 大屠杀纪念日
+
+# ── 文件二：年度安排（年度文件命名 = <类型id>-<年份>.conf，同类型多文件自动合并；year 为条目缺省继承）
 [general]
-id = chinese-statutory-holidays             ; 类型 id 不带年份（避免类型列表逐年膨胀）；年份体现在文件名与条目 year
+id = chinese-statutory-holidays
+# 类型 id 不带年份（避免类型列表逐年膨胀）；年份体现在文件名与条目 year
 name = Chinese Statutory Holidays
 name[zh_CN] = 中国法定假日
 year = 2026
@@ -285,43 +299,55 @@ name = 休
 type = gregorian
 month = 5
 day = 2
-end-month = 5                    ; 可选：闭区间结束（一条表达多天，如连休）
+# 可选：闭区间结束（一条表达多天，如连休）
+end-month = 5
 end-day = 5
-rest = true                      ; true=休 / false=调休上班（班）；两种写法解析等价，推荐 true/false
+# true=休 / false=调休上班（班）；两种写法解析等价，推荐 true/false
+rest = true
 
-[item/mother-day]                ; 有 weekday → 按星期匹配（用户可自行添加母亲节/父亲节/感恩节等）
+[item/mother-day]
+# 有 weekday → 按星期匹配（用户可自行添加母亲节/父亲节/感恩节等）
 name = 母亲节
 type = gregorian
 month = 5
-weekday = 0                      ; 0=周日 … 6=周六
-count = 2                        ; 星期模式：第 2 个出现；缺省 0 = 每次出现；负数 = 倒数第 N 个
+# 0=周日 … 6=周六
+weekday = 0
+# 星期模式：第 2 个出现；缺省 0 = 每次出现；负数 = 倒数第 N 个
+count = 2
 
-; ── 文件三：custom.conf（用户专用，固定最高优先级，不进设置的类型列表）
-; 条目格式同上，但无 enabled 键（要删就删条目）；永不被隐藏（见隐藏机制）
+# ── 文件三：custom.conf（用户专用，固定最高优先级，不进设置的类型列表）
+# 条目格式同上，但无 enabled 键（要删就删条目）；永不被隐藏（见隐藏机制）
 [item/my-birthday]
 name = 我的生日
 type = gregorian
 month = 7
 day = 15
 
-; ── 隐藏条目（可写在任何用户数据文件中；enable 必填——缺省视为无效节并警告，强制显式防误用）
-[chinese-traditional-festival/chuxi]   ; 含 "/"：隐藏指定类型中的指定节日（含启用的用户自建类型；custom.conf 条目免疫）
-enable = false                   ; false=隐藏；true=恢复显示（撤销隐藏）
-
-[christmas]                      ; 不含 "/"：隐藏所有启用类型中的同名节日
+# ── 隐藏条目（可写在任何用户数据文件中；enable 必填——缺省视为无效节并警告，强制显式防误用）
+# 含 "/"：隐藏指定类型中的指定节日（含启用的用户自建类型；custom.conf 条目免疫）
+[chinese-traditional-festival/chuxi]
+# false=隐藏；true=恢复显示（撤销隐藏）
 enable = false
 
-[chinese-statutory-holidays/yuandan-rest]   ; 年度条目：不带 year = 隐藏所有年份的同 id 条目
+# 不含 "/"：隐藏所有启用类型中的同名节日
+[christmas]
 enable = false
 
-[chinese-statutory-holidays/yuandan-rest]   ; 带可选 year（列表）= 只隐藏指定年份的匹配条目
+# 年度条目：不带 year = 隐藏所有年份的同 id 条目
+[chinese-statutory-holidays/yuandan-rest]
+enable = false
+
+# 带可选 year（列表）= 只隐藏指定年份的匹配条目
+[chinese-statutory-holidays/yuandan-rest]
 enable = false
 year = 2023, 2025, 2026
 
-[chinese-statutory-holidays/labor-work-*]   ; 尾部通配 = 隐藏该类型下所有前缀命中条目（如各年调休日）
+# 尾部通配 = 隐藏该类型下所有前缀命中条目（如各年调休日）
+[chinese-statutory-holidays/labor-work-*]
 enable = false
 ```
-- **键速查**：通用 `name(+locale)`｜按日期（有 day）：`type` `year`(继承) `month` `day` `end-month/end-day` `count`(缺省0=当天，正=向后N天，负=向前N天) `leap` `rest`｜按星期（有 weekday）：`type` `year` `month` `weekday` `count`(缺省0=每次，正=第N个，负=倒数第N个)｜**匹配模式与 count 语义由键组合隐含**（day→日期、weekday→星期）｜**未知键忽略**（前向兼容）。
+- **键速查**：通用 `name(+locale)`、`sname(+locale，可选——仅月历副行，缺省回退 name)`｜按日期（有 day）：`type` `year`(继承) `month` `day` `end-month/end-day` `count`(缺省0=当天，正=向后N天，负=向前N天) `leap` `rest`｜按星期（有 weekday）：`type` `year` `month` `weekday` `count`(缺省0=每次，正=第N个，负=倒数第N个)｜**匹配模式与 count 语义由键组合隐含**（day→日期、weekday→星期）｜**未知键忽略**（前向兼容）。
+- **简称 sname（2026-11-08 用户要求新增）**：可选键，与 name 同样支持 locale（`g_key_file_get_locale_string`，本地化解析时机同 name）；**仅用于月历网格副行**的命中文本——festival-info 模块、tooltip 命中行等其余展示一律仍用 name；条目无 sname 键时**加载期即回退 name**（命中结构两字段均保证非空）。所有条目来源可用（内置类型/用户自建类型/custom.conf/年度法定条目）。动机：国际日等全名较长、副行空间有限；UN 无官方缩写（2026-11-08 已核实），简称由数据自行定义。
 - **id 规则**：类型 id、节日 id 均不含 "/"；节日 id 单文件内唯一（GKeyFile 同名组合并覆盖的格式硬约束——冲突仅存在于这一层）。跨文件同类型 id 自动合并为一个类别；同 `<类型id>/<节日id>` 复合键的条目共存不冲突（各按日期生效）——id 不是内存数据集的主键，仅作为隐藏匹配的标签；隐藏键同名 = "全部命中"（设计语义）。**年度条目编写约定（随年份粒度机制更新）**：同一条目跨年使用相同 id（配合隐藏节 year 键实现单年/全部年份两种粒度，见"隐藏与覆盖机制"）；id 含年份的写法亦合法（等于唯一 id 的普通条目），但不推荐。
 - **custom.conf**：仅用户目录下识别该固定文件名；其条目默认最高优先级、无 enabled 键、**免疫隐藏条目**，festival-info 模块中标注"自定义"。
 
