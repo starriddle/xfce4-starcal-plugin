@@ -182,16 +182,18 @@ backend_format_day (const CalTradBackend *self, const CalTradDate *date)
                                          date->leap_month));
 }
 
-static gchar *
-backend_format_detail (const CalTradBackend *self, const CalTradDate *date)
+/* 详情共享助手（2026-11-07 统一显示规则）：内置农历与 ICU 农历的
+ * format_detail 均经此——干支 =（年-4）mod 60 取天干地支，生肖 = 地支
+ * 对应；year 为农历年序号。返回值由调用方 g_free */
+gchar *
+cal_lunar_detail_name (gint year, gint month, gint day, gboolean leap_month)
 {
     gint cyc;
 
-    g_return_val_if_fail (date != NULL, NULL);
-    (void) self;
+    g_return_val_if_fail (month >= 1 && month <= 12, NULL);
+    g_return_val_if_fail (day >= 1 && day <= 30, NULL);
 
-    /* 干支 =（年-4）mod 60 取天干地支；生肖 = 地支对应 */
-    cyc = (date->year - 4) % 60;
+    cyc = (year - 4) % 60;
     if (cyc < 0)
         cyc += 60;
 
@@ -199,9 +201,19 @@ backend_format_detail (const CalTradBackend *self, const CalTradDate *date)
                             STEMS[cyc % 10],
                             BRANCHES[cyc % 12],
                             ZODIAC[cyc % 12],
-                            date->leap_month ? "闰" : "",
-                            MONTH_NAMES[date->month - 1],
-                            DAY_NAMES[date->day - 1]);
+                            leap_month ? "闰" : "",
+                            MONTH_NAMES[month - 1],
+                            DAY_NAMES[day - 1]);
+}
+
+static gchar *
+backend_format_detail (const CalTradBackend *self, const CalTradDate *date)
+{
+    g_return_val_if_fail (date != NULL, NULL);
+    (void) self;
+
+    return cal_lunar_detail_name (date->year, date->month, date->day,
+                                  date->leap_month);
 }
 
 /* 副行定制名（2026-11-07 用户规则）：初一 → 中文月名（正月…腊月，闰月

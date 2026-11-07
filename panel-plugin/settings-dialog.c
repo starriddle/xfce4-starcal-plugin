@@ -46,7 +46,6 @@ struct _CalSettingsDialog
     GtkWidget *format_entry;
     GtkWidget *tooltip_check;
     GtkWidget *week_start_combo;
-    GtkWidget *radius_spin;
     GtkWidget *month_format_entry;
     GtkWidget *tooltip_combo;
     GtkWidget *tooltip_entry;
@@ -197,9 +196,6 @@ cal_settings_dialog_on_notify (GObject *object,
     {
         cal_settings_dialog_sync (dialog);
         cal_settings_dialog_sync_week_start (dialog);
-        if (dialog->radius_spin != NULL)
-            gtk_spin_button_set_value (GTK_SPIN_BUTTON (dialog->radius_spin),
-                cal_settings_store_get_popup_radius (dialog->store));
         if (dialog->month_format_entry != NULL)
         {
             gtk_entry_set_text (GTK_ENTRY (dialog->month_format_entry),
@@ -341,36 +337,6 @@ cal_settings_dialog_build_week_start (CalSettingsDialog *dialog)
 
     gtk_box_pack_start (GTK_BOX (row), label, FALSE, FALSE, 0);
     gtk_box_pack_start (GTK_BOX (row), combo, FALSE, FALSE, 0);
-    return row;
-}
-
-/* 弹窗圆角内径（0 = 直角；批次 K）。CSS 侧由 calendar-grid 的动态
- * provider 应用（弹窗内容卡/单元格高亮/年月选择器） */
-static void
-cal_settings_dialog_radius_changed (GtkSpinButton *spin,
-                                    CalSettingsDialog *dialog)
-{
-    cal_settings_store_set_popup_radius (dialog->store,
-                                         gtk_spin_button_get_value_as_int (spin));
-}
-
-static GtkWidget *
-cal_settings_dialog_build_radius (CalSettingsDialog *dialog)
-{
-    GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
-    GtkWidget *label = gtk_label_new (_ ("Border radius:"));
-    GtkWidget *spin = gtk_spin_button_new_with_range (0, 48, 1);
-
-    gtk_spin_button_set_value (GTK_SPIN_BUTTON (spin),
-                               cal_settings_store_get_popup_radius (dialog->store));
-    dialog->radius_spin = spin;
-    g_signal_connect (G_OBJECT (spin), "value-changed",
-                      G_CALLBACK (cal_settings_dialog_radius_changed), dialog);
-
-    gtk_box_pack_start (GTK_BOX (row), label, FALSE, FALSE, 0);
-    gtk_box_pack_start (GTK_BOX (row), spin, FALSE, FALSE, 0);
-    gtk_box_pack_start (GTK_BOX (row),
-                        gtk_label_new (_ ("px")), FALSE, FALSE, 0);
     return row;
 }
 
@@ -855,18 +821,15 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     {
         GtkWidget *sep = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
         GtkWidget *ws_row = cal_settings_dialog_build_week_start (dialog);
-        GtkWidget *radius_row = cal_settings_dialog_build_radius (dialog);
         GtkWidget *mf_row = cal_settings_dialog_build_month_format (dialog);
         GtkWidget *layout_block = cal_settings_dialog_build_layout (dialog);
 
         gtk_box_pack_start (GTK_BOX (content), sep, FALSE, FALSE, 4);
         gtk_box_pack_start (GTK_BOX (content), ws_row, FALSE, FALSE, 0);
-        gtk_box_pack_start (GTK_BOX (content), radius_row, FALSE, FALSE, 0);
         gtk_box_pack_start (GTK_BOX (content), mf_row, FALSE, FALSE, 0);
         gtk_box_pack_start (GTK_BOX (content), layout_block, TRUE, TRUE, 0);
         gtk_widget_show_all (sep);
         gtk_widget_show_all (ws_row);
-        gtk_widget_show_all (radius_row);
         gtk_widget_show_all (mf_row);
         gtk_widget_show_all (layout_block);
     }

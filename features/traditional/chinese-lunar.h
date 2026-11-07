@@ -18,6 +18,12 @@ G_BEGIN_DECLS
 const gchar *
 cal_lunar_sub_name (gint month, gint day, gboolean leap_month);
 
+/* 详情共享助手（静态格式）："<干支>年（<生肖>）[闰]<月名><日名>"，
+ * year 为农历年序号；内置农历与 ICU 农历的 format_detail 共用。
+ * 返回值由调用方 g_free */
+gchar *
+cal_lunar_detail_name (gint year, gint month, gint day, gboolean leap_month);
+
 /* 内置农历后端单例（id: "lunar-zh"）；display_name 为 msgid，使用处经 _() 翻译 */
 const CalTradBackend *
 cal_trad_backend_lunar_zh (void);

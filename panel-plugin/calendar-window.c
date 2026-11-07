@@ -24,6 +24,7 @@ struct _CalCalendarWindow
     GtkWidget *panel;     /* 两栏模块面板（GtkPaned） */
     CalSettingsStore *store;
     GDateTime *selected;  /* 当前选中日 */
+    guint recenter_scheduled;   /* 居中 idle 去重标记 */
 };
 
 static void
@@ -229,18 +230,21 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
  * 位置一致则不再移动（无循环）。
  * Wayland layer-shell 下无 configure/move 语义，居中仅在 X11 生效
  * （局限记录于 design.md）。 */
-static void
-cal_calendar_window_recenter_now (CalCalendarWindow *window)
+static gboolean
+cal_calendar_window_recenter_idle (gpointer data)
 {
+    CalCalendarWindow *window = data;
     GdkRectangle geo;
     GdkMonitor *monitor;
     gint x, y, wx, wy, bx, by, bw, bh, ww, wh;
+
+    window->recenter_scheduled = FALSE;
 
     if (window->window == NULL ||
         !gtk_widget_get_visible (window->window) ||
         !gtk_widget_get_realized (window->button) ||
         !gtk_widget_get_realized (window->window))
-        return;
+        return FALSE;
 
     /* 面板基准位（含箭头方向偏移 + 显示器钳制） */
     xfce_panel_plugin_position_widget (window->plugin,
@@ -251,10 +255,12 @@ cal_calendar_window_recenter_now (CalCalendarWindow *window)
     gdk_window_get_origin (gtk_widget_get_window (window->window), &wx, &wy);
     bw = gtk_widget_get_allocated_width (window->button);
     bh = gtk_widget_get_allocated_height (window->button);
-    ww = gtk_widget_get_allocated_width (window->window);
-    wh = gtk_widget_get_allocated_height (window->window);
+    /* 弹窗尺寸取 gdk 真实几何——首个 configure 时 gtk allocation 尚未
+     * 更新（首开失效根因），idle 延迟后 gdk 几何已定 */
+    gdk_window_get_geometry (gtk_widget_get_window (window->window),
+                             NULL, NULL, &ww, &wh);
     if (bw <= 0 || ww <= 0)
-        return;
+        return FALSE;
 
     switch (xfce_panel_plugin_arrow_type (window->plugin))
     {
@@ -285,6 +291,19 @@ cal_calendar_window_recenter_now (CalCalendarWindow *window)
 
     if (x != wx || y != wy)
         gtk_window_move (GTK_WINDOW (window->window), x, y);
+    return FALSE;
+}
+
+/* configure 去重调度：一帧内多个 configure 合并为一次居中；
+ * idle 晚于面板自身重定位与尺寸分配，值均为终值 */
+static void
+cal_calendar_window_schedule_recenter (CalCalendarWindow *window)
+{
+    if (!window->recenter_scheduled && window->window != NULL)
+    {
+        window->recenter_scheduled = TRUE;
+        g_idle_add (cal_calendar_window_recenter_idle, window);
+    }
 }
 
 static gboolean
@@ -294,7 +313,7 @@ cal_calendar_window_on_configure (GtkWidget *widget,
 {
     (void) widget;
     (void) event;
-    cal_calendar_window_recenter_now (window);
+    cal_calendar_window_schedule_recenter (window);
     return FALSE;                   /* 不拦截，默认处理照常 */
 }
 

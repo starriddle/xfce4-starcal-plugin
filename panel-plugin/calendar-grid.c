@@ -234,45 +234,6 @@ apply_cell_style (GtkWidget *day_label, GtkWidget *cell_box,
     }
 }
 
-/* 圆角动态 CSS（批次 K）：独立 provider，覆盖静态表中 today/selected 的
- * 4px 与窗口/popover 框角；后加入的同优先级 provider 生效。无 store 的
- * 构建（测试/探针）保持默认直角 */
-static GtkCssProvider *radius_provider = NULL;
-
-static void
-apply_radius_css (gint radius)
-{
-    gchar *css = g_strdup_printf (
-        "#calendar-popup { border-radius: %dpx; }\n"
-        "#calendar-popup paned { border-radius: %dpx; }\n"
-        "#calendar-popup button { border-radius: %dpx; }\n"
-        "popover { border-radius: %dpx; }\n"
-        ".cal-today, .cal-selected { border-radius: %dpx; }\n",
-        radius, radius, radius, radius, radius);
-
-    if (radius_provider == NULL)
-    {
-        radius_provider = gtk_css_provider_new ();
-        gtk_style_context_add_provider_for_screen (
-            gdk_screen_get_default (),
-            GTK_STYLE_PROVIDER (radius_provider),
-            GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
-        g_object_unref (radius_provider);   /* screen 持有引用 */
-    }
-    gtk_css_provider_load_from_data (radius_provider, css, -1, NULL);
-    g_free (css);
-}
-
-static void
-cal_calendar_grid_on_radius_changed (GObject *store, GParamSpec *pspec,
-                                     CalCalendarGrid *grid)
-{
-    (void) store;
-    (void) pspec;
-    if (grid->store != NULL)
-        apply_radius_css (cal_settings_store_get_popup_radius (grid->store));
-}
-
 static const gchar grid_css[] =
     /* 弹窗边框线：同色背景下可辨窗口分界（主题自适应） */
     "#calendar-popup { border: 1px solid @borders; }\n"
@@ -281,8 +242,8 @@ static const gchar grid_css[] =
      * 无任何硬编码 RGB（design.md §3.14 类别→颜色映射） */
     ".cal-dim { opacity: 0.45; }\n"
     ".cal-day-num.cal-weekend { color: @error_color; }\n"
-    ".cal-today { background: alpha(@theme_selected_bg_color, 0.25); border-radius: 4px; }\n"
-    ".cal-selected { background: alpha(@theme_selected_bg_color, 0.45); border-radius: 4px; }\n"
+    ".cal-today { background: alpha(@theme_selected_bg_color, 0.25); }\n"
+    ".cal-selected { background: alpha(@theme_selected_bg_color, 0.45); }\n"
     ".cal-sub { font-size: 80%; opacity: 0.8; }\n"
     ".cal-header { font-weight: bold; opacity: 0.75; }\n";
 
@@ -531,6 +492,17 @@ cal_calendar_grid_on_scroll (GtkWidget      *widget,
     return TRUE;
 }
 
+/* 导航按钮正方形：分配后令宽 = 高（一次收敛，无循环） */
+static void
+cal_calendar_grid_on_nav_btn_size_allocate (GtkWidget *btn,
+                                            GdkRectangle *alloc,
+                                            gpointer user_data)
+{
+    (void) user_data;
+    if (alloc->height > 1 && alloc->width != alloc->height)
+        gtk_widget_set_size_request (btn, alloc->height, alloc->height);
+}
+
 /* "今日"：切回当前月并选中当天（已选中当天时为无动作，无闪烁） */
 static void
 cal_calendar_grid_on_today_clicked (GtkButton *button, CalCalendarGrid *grid)
@@ -661,6 +633,13 @@ cal_calendar_grid_new (CalSettingsStore *store)
     /* 2026-11-07 用户反馈：‹› 字形过小，换普通字号实心三角 */
     prev_btn = gtk_button_new_with_label ("◀");
     next_btn = gtk_button_new_with_label ("▶");
+    /* 导航按钮保持正方形（分配高度 = 宽度，随主题自适应） */
+    g_signal_connect (G_OBJECT (prev_btn), "size-allocate",
+                      G_CALLBACK (cal_calendar_grid_on_nav_btn_size_allocate),
+                      NULL);
+    g_signal_connect (G_OBJECT (next_btn), "size-allocate",
+                      G_CALLBACK (cal_calendar_grid_on_nav_btn_size_allocate),
+                      NULL);
     month_event = gtk_event_box_new ();
     grid->label_month = gtk_label_new (NULL);
     gtk_widget_set_hexpand (grid->label_month, TRUE);
@@ -769,11 +748,6 @@ cal_calendar_grid_new (CalSettingsStore *store)
                                  grid, 0);
         g_signal_connect_object (G_OBJECT (store), "notify::month-label-format",
                                  G_CALLBACK (cal_calendar_grid_on_month_format_changed),
-                                 grid, 0);
-        /* 圆角设置即时应用（批次 K） */
-        apply_radius_css (cal_settings_store_get_popup_radius (store));
-        g_signal_connect_object (G_OBJECT (store), "notify::popup-radius",
-                                 G_CALLBACK (cal_calendar_grid_on_radius_changed),
                                  grid, 0);
     }
 

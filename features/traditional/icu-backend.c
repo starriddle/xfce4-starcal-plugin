@@ -342,42 +342,6 @@ cal_trad_icu_convert_buddhist (GDateTime *day, CalTradDate *out)
     return icu_convert (cal_buddhist, ICU_YEAR_FIELD_YEAR, day, out);
 }
 
-/* CalTradDate → 该历法日期字段 → 毫秒 → udat 本地化完整日期文本 */
-static gchar *
-icu_format_detail (UCalendar *cal, UDateFormat *fmt, const CalTradDate *date)
-{
-    UErrorCode ec = U_ZERO_ERROR;
-    UDate ms;
-    UChar buf[256];
-    gint32 len;
-    gunichar2 *utf16;
-    glong items_read = 0, items_written = 0;
-    gchar *utf8;
-
-    if (!cal_trad_icu_available () || cal == NULL || fmt == NULL)
-        return NULL;
-
-    api.ucal_set (cal, UCAL_EXTENDED_YEAR, date->year);
-    api.ucal_set (cal, UCAL_MONTH, date->month - 1);
-    api.ucal_set (cal, UCAL_IS_LEAP_MONTH, date->leap_month ? 1 : 0);
-    api.ucal_set (cal, UCAL_DAY_OF_MONTH, date->day);
-    ms = api.ucal_getMillis (cal, &ec);
-    if (U_FAILURE (ec))
-        return NULL;
-
-    len = api.udat_format (fmt, ms, buf, (int32_t) G_N_ELEMENTS (buf),
-                           NULL, &ec);
-    if (U_FAILURE (ec) || len <= 0)
-        return NULL;
-
-    /* udat_format 返回缓冲区字符数；UTF-16 → UTF-8 走 GLib */
-    utf16 = g_new0 (gunichar2, len);
-    memcpy (utf16, buf, len * sizeof (gunichar2));
-    utf8 = g_utf16_to_utf8 (utf16, len, &items_read, &items_written, NULL);
-    g_free (utf16);
-    return utf8;
-}
-
 /* ── 后端单例 ─────────────────────────────────────────────────── */
 
 static gboolean
@@ -425,8 +389,12 @@ backend_format_day_buddhist (const CalTradBackend *self, const CalTradDate *date
 static gchar *
 backend_format_detail_chinese (const CalTradBackend *self, const CalTradDate *date)
 {
+    g_return_val_if_fail (date != NULL, NULL);
     (void) self;
-    return icu_format_detail (cal_chinese, fmt_chinese, date);
+    /* 2026-11-07 统一显示规则：ICU 农历详情与内置农历同格式
+     * （干支年（生肖）月名日名），经共享助手 chinese-lunar.c 生成 */
+    return cal_lunar_detail_name (date->year, date->month, date->day,
+                                  date->leap_month);
 }
 
 static gchar *
