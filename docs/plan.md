@@ -136,11 +136,11 @@ docs/
 
 **任务清单**：
 - [ ] 4.1 **频道迁移（用户需求：移除实例→配置清除→重新添加即默认）**：store 从专属频道 `xfce4-calendar-plugin` 迁移到面板标准频道 `xfce4-panel` + property base（clock.c 同款；面板移除插件时原生递归 reset `/plugins/plugin-N`，零插件代码；存量专属频道配置不迁移，用户重新自定义一次）
-- [ ] 4.2 **节日数据用户目录迁移（用户指定）**：`~/.local/share/xfce4-calendar-plugin/festivals/` → `~/.config/xfce4-calendar-plugin/data/`（XDG 语义：手工编辑数据属配置；面板清理范围之外，多实例共享、移除不丢；首次运行一次性自动迁移旧目录）
-- [ ] 4.3 数据层：store `worldclock-entries`（字符串数组，元素 `名称|时区 id`、末 `|` 切分）+ `worldclock-per-row`（1|2，默认 1）+ 条目编解码 + 时区校验 / zone.tab 区域-城市候选表 / UTC 偏移量工具 + popup-layout **v2 编码**（`L:<order>:<id>:<0|1>`，含显示开关位、旧三段式兼容）
+- [ ] 4.2 **节日数据用户目录迁移（用户指定）**：`~/.local/share/xfce4-calendar-plugin/festivals/` → `~/.config/xfce4-calendar-plugin/festivals/`（XDG 语义：手工编辑数据属配置；**末层与内置数据目录同名**；面板清理范围之外，多实例共享、移除不丢；首次运行一次性自动迁移旧目录）
+- [ ] 4.3 数据层：store `worldclock-entries`（字符串数组，元素 `名称|时区 id`、末 `|` 切分）+ `worldclock-per-row`（1|2，默认 1）+ 条目编解码 + 时区校验 / zone.tab 区域-城市候选表 / UTC 偏移量工具 + popup-layout **v2 编码**（`L:<order>:<id>:<0|1>`，含显示开关位、旧三段式兼容）+ **模块 id 更名 `special-days` → `festival-info`**（2026-11-08 用户要求，id 与标题"节日信息"对齐；未发布直接改，含代码/测试同步，存量布局串旧 id 忽略、新 id 默认位追加）
 - [ ] 4.4 弹窗模块 `world-clock`（右 0）：本地行 `本地 yyyy-mm-dd HH:MM:SS`（秒级刷新）+ 城市行 `名称 mm-dd HH:mm`（分钟对齐）+ 每行 1/2 城市 + store 实时联动
 - [ ] 4.5 布局设置改造：每行显示复选框（未勾选 = 弹窗不构建不刷新，仅弹窗模块层语义）+ 上下左右移动 + 未实现模块占位置灰（weather，不可勾选、不入布局串）
-- [ ] 4.6 世界时间设置区块：三列列表（名称/IANA/UTC 偏移）+ 符号按钮（+ − ↑ ↓，首行禁上移末行禁下移，无编辑按钮）+ 添加对话框（名称自动填充 / 区域+城市双下拉：手输仅筛选、只能点选候选 / UTC 只读行自动显示 UTC±HH:MM）
+- [ ] 4.6 世界时间设置区块：三列列表（名称/IANA/UTC 偏移）+ 符号按钮（+ − ↑ ↓，首行禁上移末行禁下移，无编辑按钮）+ 添加对话框（名称自动填充 / 区域+城市双下拉：**区域未确定时城市下拉禁用**，手输仅筛选、只能点选候选 / UTC 只读行自动显示 UTC±HH:MM）
 - [ ] 4.7 测试与收尾：`tests/test-worldclock.c`（编解码/校验/zone.tab/UTC 格式/离屏渲染 smoke）+ popup-layout v2 往返测试 + i18n（POTFILES/po）+ 文档回填 + `docs/manual-test-checklist-stage4.md`（含"移除实例→配置清除→重新添加恢复默认"与节日数据迁移人工验证项）
 
 **实施批次**（每批通用流程同阶段 3：开工前确认上一批已提交 → 编码 → 编译零警告 → 自动验证 → 提交；推送按需）：
