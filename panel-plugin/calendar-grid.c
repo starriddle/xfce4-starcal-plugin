@@ -38,7 +38,7 @@ struct _CalCalendarGrid
     GDateTime *selected;            /* 选中日（NULL=未选中） */
 
     GtkWidget *label_month;         /* "年月"标签（点击弹选择器） */
-    GtkWidget *picker_revealer;     /* 年月选择器容器（内嵌 Revealer） */
+    GtkWidget *popover;             /* 年月选择器 */
     GtkWidget *picker_year;         /* 年份下拉 */
     GtkWidget *picker_month;        /* 月份下拉 */
     GtkWidget *grid;                /* 7 列 GtkGrid：表头 + 42 格 */
@@ -531,14 +531,14 @@ cal_calendar_grid_on_picker_ok (GtkButton *button, CalCalendarGrid *grid)
         grid->shown_month = month + 1;
         rebuild_grid (grid);
     }
-    cal_calendar_grid_close_picker (grid);
+    gtk_popover_popdown (GTK_POPOVER (grid->popover));
 }
 
 static void
 cal_calendar_grid_on_picker_cancel (GtkButton *button, CalCalendarGrid *grid)
 {
     (void) button;
-    cal_calendar_grid_close_picker (grid);
+    gtk_popover_popdown (GTK_POPOVER (grid->popover));
 }
 
 static void
@@ -573,7 +573,7 @@ cal_calendar_grid_on_month_clicked (GtkEventBox *box, GdkEventButton *event,
     gtk_combo_box_set_active (GTK_COMBO_BOX (grid->picker_month),
                               grid->shown_month - 1);
 
-    gtk_revealer_set_reveal_child (GTK_REVEALER (grid->picker_revealer), TRUE);
+    gtk_popover_popup (GTK_POPOVER (grid->popover));
 }
 
 static void
@@ -644,8 +644,7 @@ cal_calendar_grid_new (CalSettingsStore *store)
     }
     gtk_box_pack_start (GTK_BOX (grid), nav, FALSE, FALSE, 2);
 
-    /* 年月选择器（2026-11-07 起为弹窗内嵌 Revealer：popover 的 widget
-     * grab 会与弹窗 seat grab/设置对话框互相干扰，内嵌后无独立窗口） */
+    /* 年月选择器（popover：双下拉 + 确定/取消；Esc 原生关闭） */
     {
         GtkWidget *picker_box, *btn_ok, *btn_cancel;
 
@@ -678,14 +677,8 @@ cal_calendar_grid_new (CalSettingsStore *store)
         }
         gtk_widget_show_all (picker_box);
 
-        grid->picker_revealer = gtk_revealer_new ();
-        gtk_revealer_set_transition_type (GTK_REVEALER (grid->picker_revealer),
-                                          GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN);
-        gtk_revealer_set_transition_duration (GTK_REVEALER (grid->picker_revealer),
-                                              150);
-        gtk_container_add (GTK_CONTAINER (grid->picker_revealer), picker_box);
-        gtk_box_pack_start (GTK_BOX (grid), grid->picker_revealer,
-                            FALSE, FALSE, 0);
+        grid->popover = gtk_popover_new (month_event);
+        gtk_container_add (GTK_CONTAINER (grid->popover), picker_box);
 
         g_signal_connect (G_OBJECT (btn_ok), "clicked",
                           G_CALLBACK (cal_calendar_grid_on_picker_ok), grid);
@@ -773,19 +766,12 @@ cal_calendar_grid_refresh (CalCalendarGrid *grid)
 }
 
 void
-cal_calendar_grid_close_picker (CalCalendarGrid *grid)
+cal_calendar_grid_popdown (CalCalendarGrid *grid)
 {
     g_return_if_fail (CAL_IS_CALENDAR_GRID (grid));
-    gtk_revealer_set_reveal_child (GTK_REVEALER (grid->picker_revealer),
-                                   FALSE);
-}
-
-/* 年月选择器当前是否展开 */
-gboolean
-cal_calendar_grid_picker_visible (CalCalendarGrid *grid)
-{
-    g_return_val_if_fail (CAL_IS_CALENDAR_GRID (grid), FALSE);
-    return gtk_revealer_get_reveal_child (GTK_REVEALER (grid->picker_revealer));
+    if (grid->popover != NULL &&
+        gtk_widget_get_visible (grid->popover))
+        gtk_popover_popdown (GTK_POPOVER (grid->popover));
 }
 
 GDateTime *

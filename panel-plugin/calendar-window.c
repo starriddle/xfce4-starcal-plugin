@@ -58,7 +58,7 @@ cal_calendar_window_on_hide (GtkWidget *widget,
      * 年月选择器 */
     (void) widget;
     if (window->grid != NULL)
-        cal_calendar_grid_close_picker (CAL_CALENDAR_GRID (window->grid));
+        cal_calendar_grid_popdown (CAL_CALENDAR_GRID (window->grid));
     gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (window->button), FALSE);
 }
 
@@ -69,9 +69,6 @@ static gboolean cal_calendar_window_on_configure (GtkWidget *widget,
                                                   GdkEventConfigure *event,
                                                   CalCalendarWindow *window);
 static void cal_calendar_window_recenter_now (CalCalendarWindow *window);
-static gboolean cal_calendar_window_on_key_press (GtkWidget *widget,
-                                                  GdkEventKey *event,
-                                                  CalCalendarWindow *window);
 /* 面板（重）建后挂接面板内信号：网格选中日 → 右栏联动。
  * 分隔条已禁拖（2026-11-07），paned-position 持久化随之移除 */
 static void
@@ -218,11 +215,6 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
         g_signal_connect (G_OBJECT (window->window), "configure-event",
                           G_CALLBACK (cal_calendar_window_on_configure),
                           window);
-        /* Esc 优先拦截：选择器展开时仅收起选择器（面板侧 Esc 处理会
-         * 关闭整个弹窗）；本连接早于面板 popup_window 的连接，先执行 */
-        g_signal_connect (G_OBJECT (window->window), "key-press-event",
-                          G_CALLBACK (cal_calendar_window_on_key_press),
-                          window);
 
         g_signal_connect (G_OBJECT (window->window), "show",
                           G_CALLBACK (cal_calendar_window_on_show), window);
@@ -359,22 +351,6 @@ cal_calendar_window_on_configure (GtkWidget *widget,
     (void) event;
     cal_calendar_window_schedule_recenter (window);
     return FALSE;                   /* 不拦截，默认处理照常 */
-}
-
-/* Esc：年月选择器展开时仅收起选择器，再次 Esc 才关闭弹窗 */
-static gboolean
-cal_calendar_window_on_key_press (GtkWidget *widget,
-                                  GdkEventKey *event,
-                                  CalCalendarWindow *window)
-{
-    (void) widget;
-    if (event->keyval == GDK_KEY_Escape && window->grid != NULL &&
-        cal_calendar_grid_picker_visible (CAL_CALENDAR_GRID (window->grid)))
-    {
-        cal_calendar_grid_close_picker (CAL_CALENDAR_GRID (window->grid));
-        return TRUE;
-    }
-    return FALSE;
 }
 
 /* store 变化即时刷新右栏（历法切换/节日启停排序；网格自身另有重建
