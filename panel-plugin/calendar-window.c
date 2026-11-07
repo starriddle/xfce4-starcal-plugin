@@ -58,7 +58,7 @@ cal_calendar_window_on_hide (GtkWidget *widget,
      * 年月选择器（popover grab 残留会冻结设置对话框） */
     (void) widget;
     if (window->grid != NULL)
-        cal_calendar_grid_popdown (CAL_CALENDAR_GRID (window->grid));
+        cal_calendar_grid_close_picker (CAL_CALENDAR_GRID (window->grid));
     gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (window->button), FALSE);
 }
 
@@ -69,6 +69,9 @@ static gboolean cal_calendar_window_on_configure (GtkWidget *widget,
                                                   GdkEventConfigure *event,
                                                   CalCalendarWindow *window);
 static void cal_calendar_window_recenter_now (CalCalendarWindow *window);
+static gboolean cal_calendar_window_on_key_press (GtkWidget *widget,
+                                                  GdkEventKey *event,
+                                                  CalCalendarWindow *window);
 
 /* 面板（重）建后挂接面板内信号：网格选中日 → 右栏联动。
  * 分隔条已禁拖（2026-11-07），paned-position 持久化随之移除 */
@@ -216,6 +219,11 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
         g_signal_connect (G_OBJECT (window->window), "configure-event",
                           G_CALLBACK (cal_calendar_window_on_configure),
                           window);
+        /* Esc 优先拦截：选择器展开时仅收起选择器（面板侧 Esc 处理会
+         * 关闭整个弹窗）；本连接早于面板 popup_window 的连接，先执行 */
+        g_signal_connect (G_OBJECT (window->window), "key-press-event",
+                          G_CALLBACK (cal_calendar_window_on_key_press),
+                          window);
 
         g_signal_connect (G_OBJECT (window->window), "show",
                           G_CALLBACK (cal_calendar_window_on_show), window);
@@ -244,6 +252,7 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
                                GUINT_TO_POINTER (0));
         }
     }
+    /* 同步居中：移动请求与映射同批提交，首开不闪烁 */
     cal_calendar_window_recenter_now (window);
 }
 
@@ -260,8 +269,10 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
 static void
 cal_calendar_window_recenter_now (CalCalendarWindow *window)
 {
-    GdkRectangle rect;
-    gint bx, by;
+    GdkRectangle geo;
+    GdkMonitor *monitor;
+    GtkRequisition nat;
+    gint x, y, wx, wy, bx, by, bw, bh, ww, wh;
 
     if (window->window == NULL ||
         !gtk_widget_get_visible (window->window) ||
@@ -269,34 +280,53 @@ cal_calendar_window_recenter_now (CalCalendarWindow *window)
         !gtk_widget_get_realized (window->window))
         return;
 
-    /* 锚定矩形 = 锚定按钮的屏幕区域（插件为外部进程，按钮位于 GtkPlug
-     * 内：origin + allocation 得到真实屏幕位置） */
-    gdk_window_get_origin (gtk_widget_get_window (window->button), &bx, &by);
-    gtk_widget_get_allocation (window->button, &rect);
-    rect.x += bx;
-    rect.y += by;
+    /* 面板基准位（含箭头方向偏移 + 显示器钳制；N 轮实测
+     * gdk_window_move_to_rect 对本插件弹窗在 X11 上不生效，回退到
+     * position_widget 基准 + 手写中点修正的已验证方案） */
+    xfce_panel_plugin_position_widget (window->plugin,
+                                       window->window, window->button,
+                                       &x, &y);
 
-    /* 与面板菜单同款的原生锚定原语（菜单定位的底层）：
-     * 弹窗中点对齐按钮中心；垂直面板改为左右侧弹出并垂直居中。
-     * FLIP/SLIDE 由 GDK 原生处理——空间不足自动翻转到另一侧，
-     * 仍不足则贴边滑动，永不越界（与电源管理菜单的观感一致） */
+    gdk_window_get_origin (gtk_widget_get_window (window->button), &bx, &by);
+    gdk_window_get_origin (gtk_widget_get_window (window->window), &wx, &wy);
+    bw = gtk_widget_get_allocated_width (window->button);
+    bh = gtk_widget_get_allocated_height (window->button);
+    /* 弹窗尺寸取首选尺寸——映射前后均有效（窗口不可调尺寸） */
+    gtk_widget_get_preferred_size (window->window, NULL, &nat);
+    ww = nat.width;
+    wh = nat.height;
+    if (bw <= 0 || ww <= 0)
+        return;
+
     switch (xfce_panel_plugin_arrow_type (window->plugin))
     {
         case GTK_ARROW_LEFT:
-        case GTK_ARROW_RIGHT:       /* 垂直面板：按钮右侧弹出，垂直居中 */
-            gdk_window_move_to_rect (
-                gtk_widget_get_window (window->window), &rect,
-                GDK_GRAVITY_CENTER, GDK_GRAVITY_WEST,
-                GDK_ANCHOR_FLIP_X | GDK_ANCHOR_SLIDE_Y, 0, 0);
+        case GTK_ARROW_RIGHT:       /* 垂直面板：垂直居中，X 用面板基准 */
+            if (bh > 0 && wh > 0)
+                y = by + (bh - wh) / 2;
             break;
 
-        default:                    /* 水平面板：按钮下方居中，空间不足翻上方 */
-            gdk_window_move_to_rect (
-                gtk_widget_get_window (window->window), &rect,
-                GDK_GRAVITY_CENTER, GDK_GRAVITY_NORTH,
-                GDK_ANCHOR_FLIP_Y | GDK_ANCHOR_SLIDE_X, 0, 0);
+        default:                    /* 水平面板：水平居中，Y 用面板基准 */
+            x = bx + (bw - ww) / 2;
             break;
     }
+
+    /* 中点修正后重新钳回按钮所在显示器（贴边而不越界） */
+    monitor = gdk_display_get_monitor_at_window (
+        gdk_display_get_default (),
+        gtk_widget_get_window (window->button));
+    gdk_monitor_get_geometry (monitor, &geo);
+    if (x > geo.x + geo.width - ww)
+        x = geo.x + geo.width - ww;
+    if (x < geo.x)
+        x = geo.x;
+    if (y > geo.y + geo.height - wh)
+        y = geo.y + geo.height - wh;
+    if (y < geo.y)
+        y = geo.y;
+
+    if (x != wx || y != wy)
+        gtk_window_move (GTK_WINDOW (window->window), x, y);
 }
 
 static gboolean
@@ -330,6 +360,21 @@ cal_calendar_window_on_configure (GtkWidget *widget,
     (void) event;
     cal_calendar_window_schedule_recenter (window);
     return FALSE;                   /* 不拦截，默认处理照常 */
+}
+
+/* Esc：年月选择器展开时仅收起选择器，再次 Esc 才关闭弹窗 */
+static gboolean
+cal_calendar_window_on_key_press (GtkWidget *widget,
+                                  GdkEventKey *event,
+                                  CalCalendarWindow *window)
+{
+    if (event->keyval == GDK_KEY_Escape && window->grid != NULL &&
+        cal_calendar_grid_picker_visible (CAL_CALENDAR_GRID (window->grid)))
+    {
+        cal_calendar_grid_close_picker (CAL_CALENDAR_GRID (window->grid));
+        return TRUE;
+    }
+    return FALSE;
 }
 
 /* store 变化即时刷新右栏（历法切换/节日启停排序；网格自身另有重建
