@@ -67,7 +67,7 @@ xfce4-calendar-plugin/
 - `GDateTime` 取当前时间；`g_timeout_add` 定时，**每次触发后按墙钟重新计算延迟**：秒模式对齐整秒边界、分模式对齐整分边界（自校正，不受启动相位与系统挂起影响）。
 - 间隔策略：格式串含秒字段 → 1000ms，否则 60000ms；设置强制覆盖优先。
 - **毫秒算术注意**：分钟内毫秒数必须用整数秒 `g_date_time_get_second` × 1000 + 微秒/1000；`g_date_time_get_seconds` 含小数秒，重复叠加会下溢 guint（阶段 1 已踩坑，见提交历史）。
-- 发出 `tick(GDateTime*)` 信号；PanelButton、CalendarWindow 各自订阅并重绘。
+- 发出 `tick(GDateTime*)` 信号；PanelButton 订阅重绘（弹窗侧 2026-11-07 批次 I 起无时间行；阶段 4 世界时钟模块自建分钟级 CalClock，§3.20）。
 - 弹窗未打开时不订阅 tick，避免无谓刷新。
 - 实测（2026-11-04，两实例并行 5 分钟）：每实例 PSS ≈ 8MB（外部 wrapper 进程的 GTK 基线 + 极小插件本体），CPU 累计低于 ps 的 10ms 计量粒度（tick 成本为 µs 级）；为全系统最轻的面板插件进程（对比 whiskermenu 12.4MB、docklike 32.3MB）。外部 wrapper 进程换取崩溃隔离，符合 N6。
 
@@ -93,7 +93,7 @@ xfce4-calendar-plugin/
 ### 3.5 弹窗日历（calendar-window）——两栏模块化面板
 - 窗口：`GtkWindow`（popup 式），内容为**左右两栏、栏内上下堆叠的模块面板**（用户要求，见 §3.19）：
   - **左栏默认**：月历模块（6×7 网格，§3.14）→ 世界时钟模块（阶段 4 注册）；
-  - **右栏默认**（自上而下）：公历详细日期时间 → 传统历法详细日期 → 节日信息 → （后续：天气、日程……）。
+  - **右栏默认**（自上而下）：日期详情（公历+星期 / 传统历法，合并模块 date-detail）→ 节日信息 → （后续：天气、日程……）。
   - 弹窗定位（2026-11-07 批次 N 定稿）：`gdk_window_move_to_rect` 原生
     锚定——按钮中心为锚、弹窗顶边中点对齐（垂直面板改侧弹+垂直居中），
     `FLIP/SLIDE` 由 GDK 原生处理（下方放不下翻上方、边缘贴边滑动不越界）；
@@ -131,7 +131,7 @@ struct _CalFeature
     GtkWidget *(*create_settings_block) (CalSettingsStore *store);   /* 设置对话框内容块 */
 };
 ```
-- **模块来源**：核心贡献 2 个（`month-grid` 左 0、`gregorian-detail` 右 0）；traditional 贡献 2 个（`traditional-detail` 右 1、`special-days` 右 2）；阶段 4 worldclock 贡献 `world-clock`（左 1）。
+- **模块来源**：核心贡献 2 个（`month-grid` 左 0、`date-detail` 右 0——2026-11-07 批次 I 由 gregorian-detail+traditional-detail 合并）；traditional 贡献 1 个（`special-days` 右 1）；阶段 4 worldclock 贡献 `world-clock`（左 1，§3.20）。
 - 注册表：`features/features.c`（阶段 3 注册 traditional，阶段 4 追加 worldclock）。
 - 核心只认接口：弹窗按布局把各模块 widget 装入左右两栏；网格选中日/翻月变化 → 依次调用各模块 `update`。
 - 新功能 = 新增子目录实现接口（含模块表）+ 注册一行，不修改核心；**未来天气/日程等即新 provider + 新 module_id**。
@@ -148,7 +148,7 @@ struct _CalFeature
 | `tooltip-enabled` | bool | true |
 | `tooltip-format` | string | `%Y-%m-%d %A %H:%M:%S` |
 
-- 阶段 3/4 追加：`traditional-enabled`、`traditional-calendar`、`worldclock-entries`（字符串数组，`名称|时区` 编码或改用子树属性，实现时定）。
+- 阶段 3 追加：`traditional-calendar`、`week-start`、`day-text-priority`、`popup-layout`、`paned-position`（见 §3.12；原 `traditional-enabled` 已合并入下拉取消）；阶段 4 追加：`worldclock-entries`（**已定**：字符串数组，元素 `名称|时区`，见 §3.20）。
 - SettingsStore 为 GObject，属性与 xfconf 双向同步；视图只连 store 信号，不直接碰 xfconf。
 
 ### 3.8 设置对话框
@@ -158,6 +158,7 @@ struct _CalFeature
   - **"传统历法"区块（provider 贡献）**：**单个下拉合并开关与选择**（用户要求）——第一项"无"=关闭，其余项=农历（内置）/农历（ICU）/佛历（ICU），ICU 项仅探测可用时显示；
   - **"副行优先级"列表**：类别顺序上移/下移，实时写 xfconf（农历日名兜底项不进列表）；
   - **"周起始"**：周一/周日下拉。
+- 阶段 4 追加：**"世界时钟"区块（provider 贡献，§3.20）**——城市列表 + 添加/编辑/删除/上移/下移；编辑子对话框 = 名称 + 时区自动补全。
 - 所有控件改动立即写入 SettingsStore（即时生效），对话框无独立确定/取消回滚语义（与面板插件惯例一致）。
 - **生命周期（方案 A：关闭即销毁，用户确认）**：所有者把指针槽位（`&plugin->dialog`）交给对话框对象；GTK 任意销毁路径（关闭按钮/标题栏 ×/所有者主动 destroy）统一汇入 destroy 回调——**先回置 `*owner = NULL` 再释放自身**，顺序与单次释放由单点回调保证。所有者侧 free_data 仅经 `cal_settings_dialog_free` → `gtk_widget_destroy` 触发同一回调。
 
@@ -388,15 +389,49 @@ enable = false
 - 测试不安装、不进插件 .so，仅 `meson test` 运行。
 
 ### 3.19 弹窗两栏布局框架（阶段 3；用户要求）
-- **布局模型**：每个模块一项布局记录 `{module_id, column, order}`；持久化为 xfconf 字符串 `popup-layout`（编码如 `L:0:month-grid,R:0:gregorian-detail,R:1:traditional-detail,...`，按 order 排序渲染）。
+- **布局模型**：每个模块一项布局记录 `{module_id, column, order}`；持久化为 xfconf 字符串 `popup-layout`（编码如 `L:0:month-grid,R:0:date-detail,R:1:traditional-detail,...`，按 order 排序渲染）。
 - **前向兼容双向成立**：布局串中不存在的 module_id 被忽略（模块未注册时）；未出现在布局串中的已注册模块（如未来新增的天气）追加到其 `default_column/default_order` 位置——用户不调整也能看到新模块。
 - **弹窗构建**：左右两个 GtkBox 装入 GtkPaned；按布局解析结果把各模块 `create()` 的 widget 依序装箱；网格选中日/翻月 → 广播各模块 `update()`。
 - **调整 UI**（设置对话框"日历布局"区块，v1）：左/右两个模块列表 + 按钮（移至另一栏、上移、下移），实时写 xfconf；**弹窗内直接拖拽**列为后续增强。
 - ~~分隔条位置按实例持久化~~（2026-11-07 起禁拖废弃，两栏恒等宽；
   `paned-position` 设置键保留但不再读取）。
-- 默认布局（用户要求的默认排布）：`L:0:month-grid, L:1:world-clock(阶段4), R:0:gregorian-detail, R:1:traditional-detail, R:2:special-days`。
-- **gregorian-detail 模块**（核心，右栏首块）：选中日完整公历日期 + 星期 + 当下时间（随主时钟 tick 更新）。
+- 默认布局（用户要求的默认排布）：`L:0:month-grid, L:1:world-clock, R:0:date-detail, R:1:traditional-detail, R:2:special-days`。
+- **date-detail 模块**（核心，右栏首块）：两行——选中日完整公历日期 + 星期、传统历法描述；**不含当下时间**（2026-11-07 批次 I 由 gregorian-detail/traditional-detail 合并而来并移除时间行，时间展示移交 §3.20 世界时钟模块）。
 - **special-days 模块**（traditional，右栏）：选中日命中的所有类别条目逐行列出（带类别标注），无命中显示"—"。
+
+### 3.20 世界时钟（`features/worldclock/`，阶段 4）
+
+**范围**：弹窗左栏"世界时钟"模块展示多城市当前时间；设置对话框"世界时钟"区块管理城市列表（增/删/改/排序）。面板按钮与 tooltip 仍只显示本机时间（阶段 1 行为不变）。
+
+**数据模型与持久化**
+- 条目 = `{自定义名称, IANA 时区 id}`；列表按显示顺序**整体持久化**为 xfconf 字符串数组 `worldclock-entries`（§3.7"实现时定"就此定案）。
+- 元素编码 `名称|时区`；解析按**最后一个 `|`** 切分——IANA 时区 id 不含 `|`，名称可含 `|`，无需转义。空数组 = 未添加城市。
+- 不采用 xfconf 子树属性：每条目 2 键、重排/删除需额外键清理；数组整体读写即所见即所得，加载容错简单（非法元素跳过 + warning）。
+- Store 新增 `worldclock-entries` 属性（G_TYPE_STRV）；xfconf 侧走 `xfconf_channel_get_string_list` / `set_string_list`。
+
+**时区校验与候选列表**
+- 校验：`g_time_zone_new(id)` 后与 `g_time_zone_get_identifier()` 往返比对——GLib 对未知 id 静默回退 `UTC`，往返不一致即无效（新增/编辑时拒绝；加载旧配置时跳过该条）。
+- 候选列表：启动时解析 `/usr/share/zoneinfo/zone.tab` 的 canonical zone 列（缺失则 `zone1970.tab`；tzdata 为 GTimeZone 既有运行时依赖，**无新增系统包**）；两者皆缺 → 内置常用表（本地/UTC/主要城市十余项）。候选仅辅助输入，**任何有效 IANA id 均可手输**。
+- 新增条目默认名称 = 时区 id 末段（`Asia/Shanghai` → `Shanghai`，`_` 转空格），可改。
+
+**弹窗模块 `world-clock`**（左 1，标题"世界时钟"）
+- 行结构 = 名称（左，ellipsize）+ 时间（右，`%H:%M`，等宽数字防跳宽）。**首行固定"本地"**：本机时区当前时间，不存配置、不可删除、恒最前；其后为用户城市按列表顺序。
+- **日期差标注**：城市当地日历日 ≠ 本机当日 → 时间后追加 `+1`/`-1`/`±N`（城市相对本机）；同日不标注。
+- **刷新**：模块自建 CalClock、分钟对齐 tick（§3.2 分模式同策略）；模块 widget 随弹窗创建/销毁，"弹窗未打开不订阅 tick"自动成立，模块框架零改动。v1 时间格式固定 `%H:%M`（显示秒/自定义格式列为后续增强，当前无需求）。
+- **设置联动**：监听 store `notify::worldclock-entries`，connect_object 到模块 widget（user_data 为 GObject、widget 销毁自动断开——批次 J 教训），弹窗开着时立即重建行。
+- 无城市时显示占位"—"（与 special-days 惯例一致）；城市多时模块随内容增高，不设滚动上限（弹窗高度自适应，两栏等宽不变）。
+- 样式跟随主题 fg/bg，零硬编码色（批次 G 教训）。
+
+**设置区块"世界时钟"**（provider `create_settings_block` 贡献，位置与阶段 3 的 provider 区块同列）
+- GtkTreeView 两列（名称/时区）+ 滚动 + 按钮列：**添加/编辑/删除/上移/下移**；按钮敏感态随选中（无选中仅"添加"可用）。
+- 添加/编辑 = 子 GtkDialog：名称 GtkEntry + 时区可编辑下拉（has-entry + GtkEntryCompletion 自动补全 zone.tab 候选）；确定时校验时区 id（无效 → 行内错误提示、不关闭对话框）；确定即写 store（即时生效惯例，§3.8）。
+- 上移/下移/删除/添加即时写 store；弹窗开着时立即反映。
+
+**i18n**：模块标题/按钮/占位/错误提示走 gettext，新增源文件入 `po/POTFILES.in`（批次 H 教训）；城市名称为用户自填文本、时区 id 原样显示，均不走翻译。
+
+**测试**（`tests/test-worldclock.c`，meson test）：条目编解码往返（普通/名称含 `|`/空数组/非法元素跳过）、时区校验（有效/无效/UTC）、zone.tab 解析与缺失回退、模块离屏渲染 smoke（broadwayd + `gtk_widget_draw` 截图自查，批次 H/D 惯例）。
+
+**边界**：tzdata 异常 → GTimeZone 回退 UTC 照常显示（GLib 既有行为，不算错）；多实例经每实例前缀隔离（§3.7）。
 
 ## 4. 构建与安装
 
