@@ -1110,9 +1110,12 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     gtk_box_pack_start (GTK_BOX (body), grid, FALSE, FALSE, 0);
 
     /* ② 月历面板 */
-    gtk_box_pack_start (GTK_BOX (body),
-                        cal_settings_dialog_section_header (_ ("Month calendar")),
-                        FALSE, FALSE, 0);
+    {
+        GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Month calendar"));
+
+        gtk_widget_set_margin_top (hdr, 6);   /* 板块前空行（批 R3） */
+        gtk_box_pack_start (GTK_BOX (body), hdr, FALSE, FALSE, 0);
+    }
     {
         GtkWidget *row1 = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
         GtkWidget *ws_row = cal_settings_dialog_build_week_start (dialog);
@@ -1139,9 +1142,12 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     }
 
     /* ③ 世界时钟 */
-    gtk_box_pack_start (GTK_BOX (body),
-                        cal_settings_dialog_section_header (_ ("World clock")),
-                        FALSE, FALSE, 0);
+    {
+        GtkWidget *hdr = cal_settings_dialog_section_header (_ ("World clock"));
+
+        gtk_widget_set_margin_top (hdr, 6);   /* 板块前空行（批 R3） */
+        gtk_box_pack_start (GTK_BOX (body), hdr, FALSE, FALSE, 0);
+    }
     {
         GtkWidget *block = cal_settings_dialog_feature_block ("worldclock",
                                                               store);
@@ -1151,9 +1157,12 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     }
 
     /* ④ 节日选择 */
-    gtk_box_pack_start (GTK_BOX (body),
-                        cal_settings_dialog_section_header (_ ("Festival selection")),
-                        FALSE, FALSE, 0);
+    {
+        GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Festival selection"));
+
+        gtk_widget_set_margin_top (hdr, 6);   /* 板块前空行（批 R3） */
+        gtk_box_pack_start (GTK_BOX (body), hdr, FALSE, FALSE, 0);
+    }
     {
         GtkWidget *block = cal_settings_dialog_feature_block ("traditional",
                                                               store);
@@ -1163,9 +1172,12 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     }
 
     /* ⑤ 窗口布局 */
-    gtk_box_pack_start (GTK_BOX (body),
-                        cal_settings_dialog_section_header (_ ("Window layout")),
-                        FALSE, FALSE, 0);
+    {
+        GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Window layout"));
+
+        gtk_widget_set_margin_top (hdr, 6);   /* 板块前空行（批 R3） */
+        gtk_box_pack_start (GTK_BOX (body), hdr, FALSE, FALSE, 0);
+    }
     {
         GtkWidget *layout_block = cal_settings_dialog_build_layout (dialog);
 
