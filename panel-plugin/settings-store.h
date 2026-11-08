@@ -113,10 +113,18 @@ cal_settings_store_get_worldclock_per_row (CalSettingsStore *store);
 void
 cal_settings_store_set_worldclock_per_row (CalSettingsStore *store, gint value);
 
-/* ── 阶段 6 追加（design.md §3.22） ────────────────────────────── */
+/* ── 阶段 6 追加（design.md §3.22；字体两配置 = 启用 + 选择，U-1 验收
+ * 反馈同传统历法模式） ─────────────────────────────────────────── */
 
-/* 面板字体（Pango 字体描述串，如 "Sans 12"；空 = 主题默认）。
- * 仅对面板按钮文字与提示文字有效 */
+/* 自定义字体启用开关（缺省 FALSE = 使用默认字体） */
+gboolean
+cal_settings_store_get_font_enabled (CalSettingsStore *store);
+
+void
+cal_settings_store_set_font_enabled (CalSettingsStore *store, gboolean value);
+
+/* 自定义字体（Pango 字体描述串，如 "Sans 12"）；仅 font-enabled=TRUE
+ * 时应用；只对面板按钮文字与提示文字有效 */
 const gchar *
 cal_settings_store_get_font (CalSettingsStore *store);
 

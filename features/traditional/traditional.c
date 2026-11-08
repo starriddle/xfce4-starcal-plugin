@@ -178,6 +178,21 @@ backend_is_lunar_type (const CalTradBackend *backend)
             || g_strcmp0 (backend->id, "icu:chinese") == 0);
 }
 
+/* tooltip 传统历法行轻量格式（阶段 6 验收批 O 用户定稿）：仅
+ * "生肖年[闰]月名日名"（如 马年十月十一）——无"农历"前缀与干支记法；
+ * 干支全式只保留在弹窗日期详情 */
+static gchar *
+compose_lunar_tooltip (const CalTradDate *ld)
+{
+    gchar zodiac[16];
+
+    cal_lunar_zodiac (ld->year, zodiac, sizeof zodiac);
+    return g_strdup_printf ("%s年%s%s", zodiac,
+                            cal_lunar_month_name (ld->month,
+                                                  ld->leap_month),
+                            cal_lunar_day_name (ld->day));
+}
+
 static gchar *
 build_detail_text (CalSettingsStore *store, GDateTime *selected)
 {
@@ -229,7 +244,7 @@ cal_traditional_build_tooltip_text (CalSettingsStore *store, GDateTime *day)
         if (backend->convert (backend, day, &ld))
         {
             gchar *detail = backend_is_lunar_type (backend)
-                ? compose_lunar_detail (&ld, day)
+                ? compose_lunar_tooltip (&ld)
                 : backend->format_detail (backend, &ld);
 
             if (detail != NULL && *detail != '\0')

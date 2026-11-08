@@ -70,8 +70,9 @@ cal_panel_button_render_tooltip (CalPanelButton *button,
     gtk_widget_trigger_tooltip_query (button->button);
 }
 
-/* 字体应用（阶段 6 U-1）：仅面板按钮文字与提示文字；空 = 主题默认。
- * 经 Pango 属性（gtk_widget_override_font 已弃用） */
+/* 字体应用（阶段 6 U-1；验收反馈批 O 起受 font-enabled 门控）：仅面板
+ * 按钮文字与提示文字；未启用 = 主题默认。经 Pango 属性
+ * （gtk_widget_override_font 已弃用） */
 static void
 cal_panel_button_set_label_font (GtkWidget *label, PangoFontDescription *desc)
 {
@@ -86,7 +87,9 @@ cal_panel_button_set_label_font (GtkWidget *label, PangoFontDescription *desc)
 static void
 cal_panel_button_apply_font (CalPanelButton *button)
 {
-    const gchar *font = (button->store != NULL)
+    gboolean custom = (button->store != NULL)
+        && cal_settings_store_get_font_enabled (button->store);
+    const gchar *font = custom
         ? cal_settings_store_get_font (button->store) : NULL;
     PangoFontDescription *desc =
         (font != NULL && *font != '\0')
@@ -269,8 +272,12 @@ cal_panel_button_new (XfcePanelPlugin  *plugin,
     /* 字体（阶段 6 U-1）：初值 + 设置变化即时应用 */
     cal_panel_button_apply_font (button);
     if (button->store != NULL)
+    {
         g_signal_connect (G_OBJECT (button->store), "notify::font",
                           G_CALLBACK (cal_panel_button_font_changed), button);
+        g_signal_connect (G_OBJECT (button->store), "notify::font-enabled",
+                          G_CALLBACK (cal_panel_button_font_changed), button);
+    }
 
     button->clock = cal_clock_new (60000);
     g_signal_connect (G_OBJECT (button->clock), "tick",

@@ -20,6 +20,7 @@
 #define XFCONF_PROP_WORLDCLOCK_PER_ROW "/worldclock-per-row"
 #define XFCONF_PROP_TRADITIONAL_ENABLED "/traditional-enabled"
 #define XFCONF_PROP_FONT               "/font"
+#define XFCONF_PROP_FONT_ENABLED       "/font-enabled"
 
 static const gchar *DEFAULT_FORMAT = "%H:%M";
 static const gchar *DEFAULT_TOOLTIP_FORMAT = "%Y-%m-%d %A %H:%M:%S";
@@ -44,7 +45,8 @@ struct _CalSettingsStore
                                  * "Got G_TYPE_STRV" 缺陷已弃用） */
     gint worldclock_per_row;    /* 每行城市数 1|2 */
     gboolean traditional_enabled;       /* 阶段 6 U-1：传统历法启用开关 */
-    gchar *font;                /* 面板字体（Pango 描述串；空 = 主题默认） */
+    gboolean font_enabled;              /* 阶段 6 U-1 验收反馈：自定义字体启用 */
+    gchar *font;                /* 自定义字体（Pango 描述串） */
 };
 
 enum
@@ -63,6 +65,7 @@ enum
     PROP_WORLDCLOCK_PER_ROW,
     PROP_TRADITIONAL_ENABLED,
     PROP_FONT,
+    PROP_FONT_ENABLED,
     N_PROPS
 };
 
@@ -150,6 +153,10 @@ cal_settings_store_get_property (GObject *object,
             g_value_set_string (value, store->font);
             break;
 
+        case PROP_FONT_ENABLED:
+            g_value_set_boolean (value, store->font_enabled);
+            break;
+
         default:
             G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
             break;
@@ -228,6 +235,10 @@ cal_settings_store_set_property (GObject *object,
             store->font = g_value_dup_string (value);
             break;
 
+        case PROP_FONT_ENABLED:
+            store->font_enabled = g_value_get_boolean (value);
+            break;
+
         default:
             G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
             break;
@@ -282,6 +293,9 @@ cal_settings_store_class_init (CalSettingsStoreClass *klass)
     cal_settings_store_props[PROP_FONT] =
         g_param_spec_string ("font", NULL, NULL, "",
                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_FONT_ENABLED] =
+        g_param_spec_boolean ("font-enabled", NULL, NULL, FALSE,
+                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
     g_object_class_install_properties (object_class, N_PROPS, cal_settings_store_props);
 }
@@ -303,6 +317,7 @@ cal_settings_store_init (CalSettingsStore *store)
     store->worldclock_entries = g_strdup ("");
     store->worldclock_per_row = 1;
     store->traditional_enabled = FALSE;
+    store->font_enabled = FALSE;
     store->font = g_strdup ("");
 }
 
@@ -366,6 +381,20 @@ cal_settings_store_new (XfcePanelPlugin *plugin)
                             "traditional-enabled");
     xfconf_g_property_bind (store->channel, XFCONF_PROP_FONT,
                             G_TYPE_STRING, G_OBJECT (store), "font");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_FONT_ENABLED,
+                            G_TYPE_BOOLEAN, G_OBJECT (store),
+                            "font-enabled");
+
+    /* 字体 schema 迁移（阶段 6 验收批 O）：既有自定义字体 → 启用 */
+    {
+        gchar *stored_font = xfconf_channel_get_string (
+            store->channel, XFCONF_PROP_FONT, NULL);
+
+        if (stored_font != NULL && *stored_font != '\0')
+            xfconf_channel_set_bool (store->channel,
+                                     XFCONF_PROP_FONT_ENABLED, TRUE);
+        g_free (stored_font);
+    }
 
     /* 传统历法 schema 迁移（阶段 6 U-1，design.md §3.22）：旧编码
      * traditional-calendar="none"（=关闭且丢选择）拆分为
@@ -550,6 +579,20 @@ cal_settings_store_set_traditional_enabled (CalSettingsStore *store,
 {
     g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
     g_object_set (store, "traditional-enabled", value, NULL);
+}
+
+gboolean
+cal_settings_store_get_font_enabled (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), FALSE);
+    return store->font_enabled;
+}
+
+void
+cal_settings_store_set_font_enabled (CalSettingsStore *store, gboolean value)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "font-enabled", value, NULL);
 }
 
 const gchar *

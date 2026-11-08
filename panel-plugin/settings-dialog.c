@@ -299,15 +299,60 @@ cal_settings_dialog_build_row (CalSettingsDialog *dialog,
     }
 }
 
-/* 字体行（阶段 6 U-1）：GtkFontButton（内置时钟同款）；仅对面板按钮
- * 文字与提示文字有效；空值 = 主题默认（按钮不反向表示"默认"态，
- * 用户改回即生效） */
-static void
-cal_settings_dialog_font_set (GtkFontButton *button, CalSettingsDialog *dialog)
+/* 字体行（阶段 6 U-1；验收反馈批 O 重设计）：勾选框 + 标签 + 展示件
+ * 两态——未勾选 = "默认字体：" + 默认字体名+字号（只读标签，取自面板
+ * 部件样式）；勾选 = "字体选择：" + GtkFontButton。即字体配置亦分
+ * 启用与选择两部分（同传统历法模式）。仅对面板按钮文字与提示文字
+ * 有效。 */
+typedef struct
 {
-    if (dialog->updating > 0)
+    CalSettingsStore *store;
+    GtkWidget *check;
+    GtkWidget *stack;           /* 默认字体标签 / GtkFontButton 切换 */
+    GtkWidget *default_label;   /* "Sans 11" 式默认字体展示 */
+    GtkWidget *font_button;
+    GtkWidget *state_label;     /* "默认字体：" / "字体选择：" */
+    gboolean   syncing;
+} CalFontRowState;
+
+static void
+cal_font_row_state_free (gpointer data)
+{
+    CalFontRowState *state = data;
+
+    g_clear_object (&state->store);
+    g_slice_free (CalFontRowState, state);
+}
+
+static void
+cal_font_row_update (CalFontRowState *state)
+{
+    gboolean custom = state->store != NULL
+        && cal_settings_store_get_font_enabled (state->store);
+
+    gtk_stack_set_visible_child_name (GTK_STACK (state->stack),
+                                      custom ? "custom" : "default");
+    gtk_label_set_text (GTK_LABEL (state->state_label),
+                        custom ? _ ("Selected font:") : _ ("Default font:"));
+}
+
+static void
+on_font_check_toggled (GtkToggleButton *check, CalFontRowState *state)
+{
+    (void) check;
+    if (state->syncing || state->store == NULL)
         return;
-    cal_settings_store_set_font (dialog->store,
+    cal_settings_store_set_font_enabled (
+        state->store, gtk_toggle_button_get_active (check));
+    cal_font_row_update (state);
+}
+
+static void
+on_font_button_font_set (GtkFontButton *button, CalFontRowState *state)
+{
+    if (state->syncing || state->store == NULL)
+        return;
+    cal_settings_store_set_font (state->store,
                                  gtk_font_chooser_get_font (
                                      GTK_FONT_CHOOSER (button)));
 }
@@ -315,20 +360,61 @@ cal_settings_dialog_font_set (GtkFontButton *button, CalSettingsDialog *dialog)
 static GtkWidget *
 cal_settings_dialog_build_font_row (CalSettingsDialog *dialog)
 {
+    CalFontRowState *state = g_slice_new0 (CalFontRowState);
     GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
-    GtkWidget *label = gtk_label_new (_ ("Font:"));
-    GtkWidget *button = gtk_font_button_new ();
-    const gchar *font = cal_settings_store_get_font (dialog->store);
+    const gchar *font;
+    PangoFontDescription *default_desc = NULL;
 
+    state->store = g_object_ref (dialog->store);
+
+    state->check = gtk_check_button_new ();
+    gtk_toggle_button_set_active (
+        GTK_TOGGLE_BUTTON (state->check),
+        cal_settings_store_get_font_enabled (dialog->store));
+    gtk_box_pack_start (GTK_BOX (row), state->check, FALSE, FALSE, 0);
+
+    state->state_label = gtk_label_new (_ ("Default font:"));
+    gtk_box_pack_start (GTK_BOX (row), state->state_label, FALSE, FALSE, 0);
+
+    /* 默认字体展示：取面板部件样式（面板偏好里的字体即按钮实际默认） */
+    {
+        GtkStyleContext *ctx = gtk_widget_get_style_context (
+            GTK_WIDGET (dialog->plugin));
+
+        gtk_style_context_save (ctx);
+        gtk_style_context_set_state (ctx, GTK_STATE_FLAG_NORMAL);
+        gtk_style_context_get (ctx, GTK_STATE_FLAG_NORMAL,
+                               GTK_STYLE_PROPERTY_FONT, &default_desc);
+        gtk_style_context_restore (ctx);
+    }
+    state->default_label = gtk_label_new (
+        pango_font_description_to_string (default_desc));
+    pango_font_description_free (default_desc);
+
+    state->font_button = gtk_font_button_new ();
+    gtk_font_button_set_show_size (GTK_FONT_BUTTON (state->font_button),
+                                   TRUE);
+    font = cal_settings_store_get_font (dialog->store);
     if (font != NULL && *font != '\0')
-        gtk_font_chooser_set_font (GTK_FONT_CHOOSER (button), font);
-    dialog->updating++;
-    g_signal_connect (G_OBJECT (button), "font-set",
-                      G_CALLBACK (cal_settings_dialog_font_set), dialog);
-    dialog->updating--;
+        gtk_font_chooser_set_font (GTK_FONT_CHOOSER (state->font_button),
+                                   font);
 
-    gtk_box_pack_start (GTK_BOX (row), label, FALSE, FALSE, 0);
-    gtk_box_pack_start (GTK_BOX (row), button, FALSE, FALSE, 0);
+    state->stack = gtk_stack_new ();
+    gtk_stack_set_homogeneous (GTK_STACK (state->stack), FALSE);
+    gtk_stack_add_named (GTK_STACK (state->stack), state->default_label,
+                         "default");
+    gtk_stack_add_named (GTK_STACK (state->stack), state->font_button,
+                         "custom");
+    gtk_box_pack_start (GTK_BOX (row), state->stack, FALSE, FALSE, 0);
+
+    g_signal_connect (G_OBJECT (state->check), "toggled",
+                      G_CALLBACK (on_font_check_toggled), state);
+    g_signal_connect (G_OBJECT (state->font_button), "font-set",
+                      G_CALLBACK (on_font_button_font_set), state);
+    cal_font_row_update (state);
+
+    g_object_set_data_full (G_OBJECT (row), "cal-font-row", state,
+                            cal_font_row_state_free);
     return row;
 }
 
@@ -979,6 +1065,7 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
 {
     CalSettingsDialog *dialog;
     GtkWidget *content;
+    GtkWidget *body;
     GtkWidget *grid;
 
     g_return_val_if_fail (XFCE_IS_PANEL_PLUGIN (plugin), NULL);
@@ -993,18 +1080,24 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     dialog->dialog = xfce_titled_dialog_new ();
     gtk_window_set_title (GTK_WINDOW (dialog->dialog), _("Calendar"));
     /* 阶段 6 U-1：内容区顶部"日历设置"标题与分割线删除（不再设副标题） */
-    gtk_window_set_resizable (GTK_WINDOW (dialog->dialog), FALSE);
+    /* 阶段 6 验收批 O：窗口可调高度，内容按需滚动 */
+    gtk_window_set_resizable (GTK_WINDOW (dialog->dialog), TRUE);
+    gtk_window_set_default_size (GTK_WINDOW (dialog->dialog), -1, 600);
     gtk_window_set_icon_name (GTK_WINDOW (dialog->dialog), "view-calendar");
     gtk_dialog_add_button (GTK_DIALOG (dialog->dialog), _("_Close"), GTK_RESPONSE_CLOSE);
     gtk_window_set_skip_taskbar_hint (GTK_WINDOW (dialog->dialog), TRUE);
 
     content = gtk_dialog_get_content_area (GTK_DIALOG (dialog->dialog));
-    gtk_container_set_border_width (GTK_CONTAINER (content), 12);
+
+    /* 阶段 6 验收批 O：全部分块装入 body → 滚动窗口（高度可调、按需
+     * 滚动条）；行间距统一 6 */
+    body = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
+    gtk_container_set_border_width (GTK_CONTAINER (body), 12);
 
     /* ── 五分块（阶段 6 U-1，design.md §3.22）────────────────── */
 
     /* ① 面板时间 */
-    gtk_box_pack_start (GTK_BOX (content),
+    gtk_box_pack_start (GTK_BOX (body),
                         cal_settings_dialog_section_header (_ ("Panel time")),
                         FALSE, FALSE, 0);
     grid = gtk_grid_new ();
@@ -1013,7 +1106,7 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     cal_settings_dialog_build_row (dialog, FALSE, GTK_GRID (grid), 0,
                                    _ ("Display format:"));
     cal_settings_dialog_build_row (dialog, TRUE, GTK_GRID (grid), 1,
-                                   _ ("Show tooltip:"));
+                                   _ ("Tooltip format:"));
     {
         GtkWidget *font_row = cal_settings_dialog_build_font_row (dialog);
         GtkWidget *align = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
@@ -1023,17 +1116,17 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
         gtk_grid_attach (GTK_GRID (grid), align, 1, 2, 1, 1);
         gtk_grid_attach (GTK_GRID (grid), font_row, 2, 2, 2, 1);
     }
-    gtk_box_pack_start (GTK_BOX (content), grid, FALSE, FALSE, 0);
+    gtk_box_pack_start (GTK_BOX (body), grid, FALSE, FALSE, 0);
 
     /* ② 月历面板 */
-    gtk_box_pack_start (GTK_BOX (content),
+    gtk_box_pack_start (GTK_BOX (body),
                         cal_settings_dialog_section_new_separator (),
                         FALSE, FALSE, 6);
-    gtk_box_pack_start (GTK_BOX (content),
+    gtk_box_pack_start (GTK_BOX (body),
                         cal_settings_dialog_section_header (_ ("Month calendar")),
                         FALSE, FALSE, 0);
     {
-        GtkWidget *row1 = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 8);
+        GtkWidget *row1 = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
         GtkWidget *ws_row = cal_settings_dialog_build_week_start (dialog);
         GtkWidget *mf_row = cal_settings_dialog_build_month_format (dialog);
         const CalFeature * const *features;
@@ -1041,7 +1134,7 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
 
         gtk_box_pack_start (GTK_BOX (row1), ws_row, FALSE, FALSE, 0);
         gtk_box_pack_start (GTK_BOX (row1), mf_row, TRUE, TRUE, 0);
-        gtk_box_pack_start (GTK_BOX (content), row1, FALSE, FALSE, 0);
+        gtk_box_pack_start (GTK_BOX (body), row1, FALSE, FALSE, 0);
 
         /* provider 单行控件（traditional：启用勾选框+历法下拉） */
         features = cal_features_get_all (&n);
@@ -1052,16 +1145,16 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
             if (features[i]->create_settings_row == NULL)
                 continue;
             row = features[i]->create_settings_row (store);
-            gtk_box_pack_start (GTK_BOX (content), row, FALSE, FALSE, 0);
+            gtk_box_pack_start (GTK_BOX (body), row, FALSE, FALSE, 0);
             gtk_widget_show_all (row);
         }
     }
 
     /* ③ 世界时钟 */
-    gtk_box_pack_start (GTK_BOX (content),
+    gtk_box_pack_start (GTK_BOX (body),
                         cal_settings_dialog_section_new_separator (),
                         FALSE, FALSE, 6);
-    gtk_box_pack_start (GTK_BOX (content),
+    gtk_box_pack_start (GTK_BOX (body),
                         cal_settings_dialog_section_header (_ ("World clock")),
                         FALSE, FALSE, 0);
     {
@@ -1069,14 +1162,14 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
                                                               store);
 
         if (block != NULL)
-            gtk_box_pack_start (GTK_BOX (content), block, TRUE, TRUE, 0);
+            gtk_box_pack_start (GTK_BOX (body), block, TRUE, TRUE, 0);
     }
 
     /* ④ 节日选择 */
-    gtk_box_pack_start (GTK_BOX (content),
+    gtk_box_pack_start (GTK_BOX (body),
                         cal_settings_dialog_section_new_separator (),
                         FALSE, FALSE, 6);
-    gtk_box_pack_start (GTK_BOX (content),
+    gtk_box_pack_start (GTK_BOX (body),
                         cal_settings_dialog_section_header (_ ("Festival selection")),
                         FALSE, FALSE, 0);
     {
@@ -1084,20 +1177,31 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
                                                               store);
 
         if (block != NULL)
-            gtk_box_pack_start (GTK_BOX (content), block, TRUE, TRUE, 0);
+            gtk_box_pack_start (GTK_BOX (body), block, TRUE, TRUE, 0);
     }
 
     /* ⑤ 窗口布局 */
-    gtk_box_pack_start (GTK_BOX (content),
+    gtk_box_pack_start (GTK_BOX (body),
                         cal_settings_dialog_section_new_separator (),
                         FALSE, FALSE, 6);
-    gtk_box_pack_start (GTK_BOX (content),
+    gtk_box_pack_start (GTK_BOX (body),
                         cal_settings_dialog_section_header (_ ("Window layout")),
                         FALSE, FALSE, 0);
     {
         GtkWidget *layout_block = cal_settings_dialog_build_layout (dialog);
 
-        gtk_box_pack_start (GTK_BOX (content), layout_block, TRUE, TRUE, 0);
+        gtk_box_pack_start (GTK_BOX (body), layout_block, TRUE, TRUE, 0);
+    }
+
+    {
+        GtkWidget *scroll = gtk_scrolled_window_new (NULL, NULL);
+
+        gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scroll),
+                                        GTK_POLICY_NEVER,
+                                        GTK_POLICY_AUTOMATIC);
+        gtk_container_add (GTK_CONTAINER (scroll), body);
+        gtk_widget_set_vexpand (scroll, TRUE);
+        gtk_box_pack_start (GTK_BOX (body), scroll, TRUE, TRUE, 0);
     }
 
     g_signal_connect (G_OBJECT (dialog->dialog), "response",
