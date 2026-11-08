@@ -4,6 +4,7 @@
 # [type: desktop/] 前缀，故桌面文件 msgid 在 zh_CN.po 中手工维护。
 panel-plugin/settings-dialog.c
 panel-plugin/calendar-grid.c
+panel-plugin/popup-modules.c
 core/format.c
 features/traditional/chinese-lunar.c
 features/traditional/traditional.c

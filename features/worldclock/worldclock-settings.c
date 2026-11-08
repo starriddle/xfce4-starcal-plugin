@@ -161,6 +161,11 @@ wc_settings_move (CalWcSettingsState *state, gint delta)
     }
     gtk_tree_path_free (path);
     gtk_list_store_swap (state->model, &iter, &other);
+    /* 交换后 iter 仍指向被移动行（位置已变）——恢复选中（批次 G：
+     * 验收反馈"每调整一次，被移动选项就被取消选中"） */
+    gtk_tree_selection_select_iter (
+        gtk_tree_view_get_selection (GTK_TREE_VIEW (state->treeview)),
+        &iter);
     wc_settings_commit (state);
 }
 

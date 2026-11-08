@@ -373,11 +373,14 @@ cal_settings_dialog_build_month_format (CalSettingsDialog *dialog)
 
 static void cal_settings_dialog_layout_commit (CalLayoutState *state);
 
-/* 布局条目（模块 id + 显示开关；未列出模块默认 enabled=TRUE） */
+/* 布局条目（模块 id + 显示开关 + 排序键；未列出模块默认 enabled=TRUE、
+ * order = 注册默认序） */
 typedef struct
 {
     gchar *id;
     gboolean enabled;
+    gint order;             /* 布局串中的序（未列出 = default_order） */
+    gint reg_index;         /* 注册序（同 order 稳定排序的次级键） */
 } CalLayoutEntry;
 
 static void
@@ -389,13 +392,28 @@ cal_layout_entry_free (gpointer data)
     g_slice_free (CalLayoutEntry, e);
 }
 
+/* g_ptr_array_sort 的实参是"元素指针"的指针（数组存 CalLayoutEntry*）；
+ * 与 build_panel 同规则：order 升序、注册序破平 */
+static gint
+cal_layout_entry_compare (gconstpointer a, gconstpointer b)
+{
+    const CalLayoutEntry *ea = *(CalLayoutEntry * const *) a;
+    const CalLayoutEntry *eb = *(CalLayoutEntry * const *) b;
+
+    if (ea->order != eb->order)
+        return ea->order - eb->order;
+    return ea->reg_index - eb->reg_index;
+}
+
 static void
 cal_layout_state_free (gpointer data)
 {
     g_slice_free (CalLayoutState, data);
 }
 
-/* 当前布局放置：解析 store 布局串 + 注册表默认位置（与 build_panel 同规则） */
+/* 当前布局放置：解析 store 布局串 + 注册表默认位置，按 (order, 注册序)
+ * 排序（批次 G 修复：此前按注册表顺序展示，打开设置总是固定顺序、
+ * 不反映已存储的排序） */
 static void
 cal_settings_dialog_layout_entries (CalSettingsStore *store,
                                     GPtrArray *left,     /* CalLayoutEntry* */
@@ -414,6 +432,7 @@ cal_settings_dialog_layout_entries (CalSettingsStore *store,
         const CalPopupModule *m = modules[i];
         gchar column = (g_strcmp0 (m->default_column, "right") == 0) ? 'R' : 'L';
         gboolean enabled = TRUE;
+        gint order = m->default_order;
         CalLayoutEntry *e;
 
         for (j = 0; j < layout->len; j++)
@@ -424,15 +443,21 @@ cal_settings_dialog_layout_entries (CalSettingsStore *store,
             {
                 column = li->column;
                 enabled = li->enabled;
+                order = li->order;
                 break;
             }
         }
         e = g_slice_new0 (CalLayoutEntry);
         e->id = g_strdup (m->module_id);
         e->enabled = enabled;
+        e->order = order;
+        e->reg_index = (gint) i;
         g_ptr_array_add (column == 'L' ? left : right, e);
     }
     g_ptr_array_unref (layout);
+
+    g_ptr_array_sort (left, cal_layout_entry_compare);
+    g_ptr_array_sort (right, cal_layout_entry_compare);
 }
 
 static const gchar *

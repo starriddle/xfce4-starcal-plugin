@@ -142,22 +142,34 @@ cal_traditional_build_tooltip_text (CalSettingsStore *store, GDateTime *day)
     {
         GPtrArray *hits = cal_festival_data_get_hits (
             data, day, (const gchar * const *) enabled_order);
-        guint i;
+        GPtrArray *shown = g_ptr_array_new ();      /* 已显示简称（去重） */
+        gboolean first = TRUE;
+        guint i, j;
 
         /* 2026-11-07 用户反馈：命中节日合并为一行（英文逗号+空格分隔），
          * 与传统历法行之间换行（L 轮回归修复：漏了行首换行）；
          * 2026-11-08 起网格 tooltip 节日行用简称 sname（缺省回退 name，
-         * design.md §3.15） */
+         * design.md §3.15）；批次 G：相同简称只显示一个（同一节日常
+         * 同时命中传统节日与法定假日两类别） */
         if (hits->len > 0)
             g_string_append_c (out, '\n');
         for (i = 0; i < hits->len; i++)
         {
             CalFestivalItem *item = g_ptr_array_index (hits, i);
+            gboolean dup = FALSE;
 
-            if (i > 0)
+            for (j = 0; j < shown->len && !dup; j++)
+                dup = g_strcmp0 (g_ptr_array_index (shown, j),
+                                 item->sname) == 0;
+            if (dup)
+                continue;
+            g_ptr_array_add (shown, item->sname);
+            if (!first)
                 g_string_append (out, ", ");
+            first = FALSE;
             g_string_append (out, item->sname);
         }
+        g_ptr_array_unref (shown);
         g_ptr_array_unref (hits);
     }
 

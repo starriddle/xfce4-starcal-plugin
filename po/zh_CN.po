@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: xfce4-calendar-plugin 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-08 02:49+0800\n"
+"POT-Creation-Date: 2026-11-08 20:30+0800\n"
 "PO-Revision-Date: 2026-11-04 03:00+0800\n"
 "Last-Translator: chen\n"
 "Language-Team: Chinese (Simplified)\n"
@@ -27,39 +27,39 @@ msgstr "周起始："
 msgid "Month label format:"
 msgstr "年月格式："
 
-#: panel-plugin/settings-dialog.c:474
+#: panel-plugin/settings-dialog.c:499
 msgid "Weather"
 msgstr "天气"
 
-#: panel-plugin/settings-dialog.c:847
+#: panel-plugin/settings-dialog.c:872
 msgid "Left column"
 msgstr "左栏"
 
-#: panel-plugin/settings-dialog.c:849
+#: panel-plugin/settings-dialog.c:874
 msgid "Right column"
 msgstr "右栏"
 
-#: panel-plugin/settings-dialog.c:881
+#: panel-plugin/settings-dialog.c:906
 msgid "Calendar"
 msgstr "日历"
 
-#: panel-plugin/settings-dialog.c:882
+#: panel-plugin/settings-dialog.c:907
 msgid "Calendar settings"
 msgstr "日历设置"
 
-#: panel-plugin/settings-dialog.c:885
+#: panel-plugin/settings-dialog.c:910
 msgid "_Close"
 msgstr "关闭(_C)"
 
-#: panel-plugin/settings-dialog.c:893
+#: panel-plugin/settings-dialog.c:918
 msgid "Display format:"
 msgstr "显示格式："
 
-#: panel-plugin/settings-dialog.c:895
+#: panel-plugin/settings-dialog.c:920
 msgid "Show _tooltip"
 msgstr "显示悬浮提示(_T)"
 
-#: panel-plugin/settings-dialog.c:900
+#: panel-plugin/settings-dialog.c:925
 msgid "Tooltip format:"
 msgstr "悬浮提示格式："
 
@@ -78,6 +78,10 @@ msgstr "取消"
 #: panel-plugin/calendar-grid.c:861
 msgid "Month grid"
 msgstr "月历面板"
+
+#: panel-plugin/popup-modules.c:71
+msgid "Date details"
+msgstr "日期详情"
 
 #: core/format.c:12
 msgid "24-hour"
@@ -143,57 +147,52 @@ msgstr "本地"
 #: features/worldclock/worldclock-module.c:302
 #: features/worldclock/worldclock-module.c:320
 msgid "World Time"
-msgstr "世界时间"
+msgstr "世界时钟"
 
-#: features/worldclock/worldclock-settings.c:279
-#: features/worldclock/worldclock-settings.c:489
+#: features/worldclock/worldclock-settings.c:284
+#: features/worldclock/worldclock-settings.c:498
 msgid "Select a city from the dropdown candidates"
 msgstr "请从下拉候选中选择城市"
 
-#: features/worldclock/worldclock-settings.c:401
+#: features/worldclock/worldclock-settings.c:410
 msgid "Add World Time"
-msgstr "添加世界时间"
+msgstr "添加世界时钟"
 
-#: features/worldclock/worldclock-settings.c:405
-#, fuzzy
+#: features/worldclock/worldclock-settings.c:414
 msgid "_Cancel"
-msgstr "取消"
+msgstr "取消(_C)"
 
-#: features/worldclock/worldclock-settings.c:406
-#, fuzzy
+#: features/worldclock/worldclock-settings.c:415
 msgid "_OK"
-msgstr "确定"
+msgstr "确定(_O)"
 
-#: features/worldclock/worldclock-settings.c:420
+#: features/worldclock/worldclock-settings.c:429
 msgid "Name:"
 msgstr "名称："
 
-#: features/worldclock/worldclock-settings.c:430
+#: features/worldclock/worldclock-settings.c:439
 msgid "IANA:"
 msgstr "IANA:"
 
-#: features/worldclock/worldclock-settings.c:461
+#: features/worldclock/worldclock-settings.c:470
 msgid "UTC:"
 msgstr "UTC:"
 
-#: features/worldclock/worldclock-settings.c:495
+#: features/worldclock/worldclock-settings.c:504
 msgid "Name cannot be empty"
 msgstr "名称不能为空"
 
-#: features/worldclock/worldclock-settings.c:538
+#: features/worldclock/worldclock-settings.c:547
 msgid "Name"
 msgstr "名称"
 
-#: features/worldclock/worldclock-settings.c:542
+#: features/worldclock/worldclock-settings.c:551
 msgid "IANA time zone"
 msgstr "IANA 时区"
 
-#: features/worldclock/worldclock-settings.c:545
+#: features/worldclock/worldclock-settings.c:554
 msgid "UTC offset"
 msgstr "UTC 偏移量"
 
 #~ msgid "Calendar panel plugin with traditional calendars and world clock"
 #~ msgstr "日历面板插件：支持传统历法与世界时钟"
-
-#~ msgid "Date details"
-#~ msgstr "日期详情"
