@@ -1113,7 +1113,7 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     {
         GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Month calendar"));
 
-        gtk_widget_set_margin_top (hdr, 6);   /* 板块前空行（批 R3） */
+        gtk_widget_set_margin_top (hdr, 14);  /* 板块前空行（批 R3：6px 不显眼，加大） */
         gtk_box_pack_start (GTK_BOX (body), hdr, FALSE, FALSE, 0);
     }
     {
@@ -1145,7 +1145,7 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     {
         GtkWidget *hdr = cal_settings_dialog_section_header (_ ("World clock"));
 
-        gtk_widget_set_margin_top (hdr, 6);   /* 板块前空行（批 R3） */
+        gtk_widget_set_margin_top (hdr, 14);  /* 板块前空行（批 R3：6px 不显眼，加大） */
         gtk_box_pack_start (GTK_BOX (body), hdr, FALSE, FALSE, 0);
     }
     {
@@ -1160,7 +1160,7 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     {
         GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Festival selection"));
 
-        gtk_widget_set_margin_top (hdr, 6);   /* 板块前空行（批 R3） */
+        gtk_widget_set_margin_top (hdr, 14);  /* 板块前空行（批 R3：6px 不显眼，加大） */
         gtk_box_pack_start (GTK_BOX (body), hdr, FALSE, FALSE, 0);
     }
     {
@@ -1175,7 +1175,7 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     {
         GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Window layout"));
 
-        gtk_widget_set_margin_top (hdr, 6);   /* 板块前空行（批 R3） */
+        gtk_widget_set_margin_top (hdr, 14);  /* 板块前空行（批 R3：6px 不显眼，加大） */
         gtk_box_pack_start (GTK_BOX (body), hdr, FALSE, FALSE, 0);
     }
     {
