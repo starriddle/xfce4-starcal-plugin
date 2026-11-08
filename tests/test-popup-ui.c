@@ -486,6 +486,53 @@ test_traditional_calendar_row_missing (void)
     cal_trad_icu_refresh ();
 }
 
+/* ── 阶段 6 批次 C：U-4 农历详情新格式（design.md §3.22） ──────── */
+
+static void
+test_lunar_detail_format (void)
+{
+    CalSettingsStore *store = g_object_new (CAL_TYPE_SETTINGS_STORE, NULL);
+    struct { gint y, m, d; const gchar *want; } cases[] = {
+        /* 锚点经 lunar_python（寿星）核对：2026-11-19 十月十一/丁酉日；
+         * 2026-04-05 清明交节日 → 辰月起（壬辰）；2027-02-04 立春日 →
+         * 寅月起（壬寅，月段属丁未年），农历年段仍丙午；2025-08-10
+         * 闰六月 */
+        { 2026, 11, 19, "农历 马年十月十一 丙午年己亥月丁酉日" },
+        { 2026,  4,  5, "农历 马年二月十八 丙午年壬辰月己酉日" },
+        { 2027,  2,  4, "农历 马年腊月廿八 丙午年壬寅月甲寅日" },
+        { 2025,  8, 10, "农历 蛇年闰六月十七 乙巳年甲申月辛亥日" },
+    };
+    gsize i;
+
+    g_object_set (store, "traditional-enabled", TRUE,
+                  "traditional-calendar", "lunar-zh", NULL);
+
+    for (i = 0; i < G_N_ELEMENTS (cases); i++)
+    {
+        GDateTime *day = g_date_time_new_local (cases[i].y, cases[i].m,
+                                                cases[i].d, 12, 0, 0);
+        gchar *text = cal_traditional_build_detail_text (store, day);
+
+        g_assert_cmpstr (text, ==, cases[i].want);
+        g_free (text);
+        g_date_time_unref (day);
+    }
+
+    /* 范围外（节气数据 2021–2028 之外）→ 省略月干支段 */
+    {
+        GDateTime *day = g_date_time_new_local (2035, 11, 19, 12, 0, 0);
+        gchar *text = cal_traditional_build_detail_text (store, day);
+
+        g_assert_false (strstr (text, "月") == NULL);
+        g_assert_true (g_str_has_prefix (text, "农历 "));
+        g_assert_true (strstr (text, "年") != NULL);
+        g_free (text);
+        g_date_time_unref (day);
+    }
+
+    g_object_unref (store);
+}
+
 static void
 test_grid_selection_signal (void)
 {
@@ -542,6 +589,7 @@ main (int argc, char *argv[])
         test_traditional_settings_block ();
         test_traditional_calendar_row ();
         test_traditional_calendar_row_missing ();
+        test_lunar_detail_format ();
 
         if (show)
         {

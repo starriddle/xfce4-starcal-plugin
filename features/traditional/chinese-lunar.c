@@ -206,6 +206,46 @@ cal_lunar_detail_name (gint year, gint month, gint day, gboolean leap_month)
                             DAY_NAMES[day - 1]);
 }
 
+/* ── 详情格式组件（阶段 6 U-4，design.md §3.22）────────────────── */
+
+void
+cal_lunar_ganzhi_year (gint year, gchar *buf, gsize n)
+{
+    gint cyc = (year - 4) % 60;
+
+    if (cyc < 0)
+        cyc += 60;
+    g_snprintf (buf, n, "%s%s", STEMS[cyc % 10], BRANCHES[cyc % 12]);
+}
+
+void
+cal_lunar_zodiac (gint year, gchar *buf, gsize n)
+{
+    gint cyc = (year - 4) % 60;
+
+    if (cyc < 0)
+        cyc += 60;
+    g_snprintf (buf, n, "%s", ZODIAC[cyc % 12]);
+}
+
+const gchar *
+cal_lunar_month_name (gint month, gboolean leap)
+{
+    static gchar buf[16];   /* GTK 主线程单线程（同 sub_name 模式） */
+
+    g_return_val_if_fail (month >= 1 && month <= 12, "");
+    g_snprintf (buf, sizeof buf, "%s%s月", leap ? "闰" : "",
+                MONTH_NAMES[month - 1]);
+    return buf;
+}
+
+const gchar *
+cal_lunar_day_name (gint day)
+{
+    g_return_val_if_fail (day >= 1 && day <= 30, "");
+    return DAY_NAMES[day - 1];
+}
+
 static gchar *
 backend_format_detail (const CalTradBackend *self, const CalTradDate *date)
 {

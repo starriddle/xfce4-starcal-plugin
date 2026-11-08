@@ -74,6 +74,110 @@ enabled_order_from_store (CalSettingsStore *store)
 
 /* ── 文本构建 ─────────────────────────────────────────────────── */
 
+/* 农历类（lunar-zh / icu:chinese）详情组合（阶段 6 U-4，design.md
+ * §3.22）：`农历 生肖年[闰]月名日名 干支年[干支月]干支日`——
+ * 干支日 = (JDN+50) mod 60（1949-10-01 甲子日等 4 锚点校准）；
+ * 干支月 = 最近已过"节"定月支 + 五虎遁定月干（2021–2028 权威节气
+ * 数据，范围外省略月干支段）；年段 = 农历年干支（正月初一界，与
+ * 生肖一致）。 */
+static const struct
+{
+    const gchar *slug;
+    gint zhi;                   /* 月支：子=0 .. 亥=11 */
+} TERM_BRANCHES[] =
+{
+    { "lichun", 2 }, { "jingzhe", 3 }, { "qingming", 4 }, { "lixia", 5 },
+    { "mangzhong", 6 }, { "xiaoshu", 7 }, { "liqiu", 8 }, { "bailu", 9 },
+    { "hanlu", 10 }, { "lidong", 11 }, { "daxue", 0 }, { "xiaohan", 1 },
+};
+
+static const gchar *const GZ_STEMS[] =
+{
+    "甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸",
+};
+
+static const gchar *const GZ_BRANCHES[] =
+{
+    "子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥",
+};
+
+static gchar *
+compose_lunar_detail (const CalTradDate *ld, GDateTime *day)
+{
+    gchar zodiac[16], gy[16], gm[16] = "";
+    gint year = g_date_time_get_year (day);
+    gint best_zhi = -1, best_term_year = 0;
+    const gchar *best_slug = NULL;
+    gint64 best_unix = -1;      /* 最近已过节气的 unix 秒（不持有 GDateTime
+                                 * ——批次的教训：best 指向循环内 unref 的
+                                 * term 会构成 use-after-free） */
+    gint yy, didx;
+    guint t;
+
+    cal_lunar_zodiac (ld->year, zodiac, sizeof zodiac);
+    cal_lunar_ganzhi_year (ld->year, gy, sizeof gy);
+
+    /* 干支月：当年与上一年中，最近一个已过（含当日）的"节" */
+    for (yy = year; yy >= year - 1; yy--)
+    {
+        for (t = 0; t < G_N_ELEMENTS (TERM_BRANCHES); t++)
+        {
+            GDateTime *term = cal_festival_data_get_solar_term_day (
+                cal_festival_data_get_default (), yy,
+                TERM_BRANCHES[t].slug);
+
+            if (term == NULL)
+                continue;
+            if (g_date_time_compare (term, day) <= 0
+                && g_date_time_to_unix (term) > best_unix)
+            {
+                best_zhi = TERM_BRANCHES[t].zhi;
+                best_slug = TERM_BRANCHES[t].slug;
+                best_term_year = yy;
+                best_unix = g_date_time_to_unix (term);
+            }
+            g_date_time_unref (term);
+        }
+    }
+
+    if (best_zhi >= 0)
+    {
+        /* 月段所属干支年：小寒（丑月）在立春前 → 上一年干支年 */
+        gint owning = (g_strcmp0 (best_slug, "xiaohan") == 0)
+            ? best_term_year - 1 : best_term_year;
+        gint cyc = (owning - 4) % 60;
+        gint first_stem, stem;
+
+        if (cyc < 0)
+            cyc += 60;
+        /* 五虎遁：甲己丙寅起、乙庚戊寅、丙辛庚寅、丁壬壬寅、戊癸甲寅 */
+        first_stem = (2 * (cyc % 10) + 2) % 10;
+        stem = (first_stem + (best_zhi - 2 + 12) % 12) % 10;
+        g_snprintf (gm, sizeof gm, "%s%s月", GZ_STEMS[stem],
+                    GZ_BRANCHES[best_zhi]);
+    }
+
+    /* JDN = unix 天数 + 2440588（1970-01-01 的整数 JDN），(JDN+49)%60
+     * 为日干支序（甲子=0；1949-10-01 甲子日与 lunar_python 多锚点校准） */
+    didx = ((gint) (g_date_time_to_unix (day) / 86400) + 2440588 + 49) % 60;
+    return g_strdup_printf ("农历 %s年%s%s %s年%s%s%s日",
+                            zodiac,
+                            cal_lunar_month_name (ld->month,
+                                                  ld->leap_month),
+                            cal_lunar_day_name (ld->day),
+                            gy, gm,
+                            GZ_STEMS[didx % 10], GZ_BRANCHES[didx % 12]);
+}
+
+/* 农历类后端判定（详情新格式适用面：内置农历与 ICU 农历） */
+static gboolean
+backend_is_lunar_type (const CalTradBackend *backend)
+{
+    return backend != NULL
+        && (g_strcmp0 (backend->id, "lunar-zh") == 0
+            || g_strcmp0 (backend->id, "icu:chinese") == 0);
+}
+
 static gchar *
 build_detail_text (CalSettingsStore *store, GDateTime *selected)
 {
@@ -86,7 +190,12 @@ build_detail_text (CalSettingsStore *store, GDateTime *selected)
     if (backend == NULL)
         detail = g_strdup ("—");            /* 未启用传统历法 */
     else if (backend->convert (backend, selected, &ld))
-        detail = backend->format_detail (backend, &ld);
+    {
+        if (backend_is_lunar_type (backend))
+            detail = compose_lunar_detail (&ld, selected);
+        else
+            detail = backend->format_detail (backend, &ld);
+    }
     else
         detail = g_strdup (_ ("Out of supported range (1900-2100)"));
 
@@ -119,7 +228,9 @@ cal_traditional_build_tooltip_text (CalSettingsStore *store, GDateTime *day)
 
         if (backend->convert (backend, day, &ld))
         {
-            gchar *detail = backend->format_detail (backend, &ld);
+            gchar *detail = backend_is_lunar_type (backend)
+                ? compose_lunar_detail (&ld, day)
+                : backend->format_detail (backend, &ld);
 
             if (detail != NULL && *detail != '\0')
             {

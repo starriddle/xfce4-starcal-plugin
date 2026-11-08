@@ -153,6 +153,18 @@ cal_festival_data_add_calendar (CalFestivalData       *data,
 void
 cal_festival_data_reload (CalFestivalData *data);
 
+/*
+ * 节气日期查询（阶段 6 U-4 干支月用，design.md §3.22）：返回 year 年
+ * 指定节气（slug：lichun/jingzhe/qingming/lixia/mangzhong/xiaoshu/
+ * liqiu/hanlu/lidong/daxue/xiaohan/dongzhi）的日期（当日 12:00 本地时）。
+ * 数据来自 chinese-solar-term 类别条目（HKO 权威表）；未安装/范围外
+ * 返回 NULL。调用方 g_date_time_unref。
+ */
+GDateTime *
+cal_festival_data_get_solar_term_day (CalFestivalData *data,
+                                      gint             year,
+                                      const gchar     *slug);
+
 /* "reloaded" 信号：数据集重建完成，视图应刷新 */
 #define CAL_FESTIVAL_DATA_SIGNAL_RELOADED "reloaded"
 
