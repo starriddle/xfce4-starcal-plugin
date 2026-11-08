@@ -50,7 +50,8 @@ date_detail_update (CalSettingsStore *store, GtkWidget *widget,
 {
     DateDetailWidgets *w = g_object_get_data (G_OBJECT (widget),
                                               "cal-date-detail");
-    gchar *date_line = g_date_time_format (selected, "%Y-%m-%d %A");
+    /* 阶段 6 验收批 P：首行 = 区域默认日期格式 + 星期（%x %A） */
+    gchar *date_line = g_date_time_format (selected, "%x %A");
     gchar *trad_line = cal_traditional_build_detail_text (store, selected);
 
     gtk_label_set_text (GTK_LABEL (w->gregorian), date_line);

@@ -160,7 +160,8 @@ compose_lunar_detail (const CalTradDate *ld, GDateTime *day)
     /* JDN = unix 天数 + 2440588（1970-01-01 的整数 JDN），(JDN+49)%60
      * 为日干支序（甲子=0；1949-10-01 甲子日与 lunar_python 多锚点校准） */
     didx = ((gint) (g_date_time_to_unix (day) / 86400) + 2440588 + 49) % 60;
-    return g_strdup_printf ("农历 %s年%s%s %s年%s%s%s日",
+    /* 阶段 6 验收批 P：三段间用间隔符（与 festival-info " · " 一致） */
+    return g_strdup_printf ("农历 · %s年%s%s · %s年%s%s%s日",
                             zodiac,
                             cal_lunar_month_name (ld->month,
                                                   ld->leap_month),
@@ -233,7 +234,8 @@ cal_traditional_build_tooltip_text (CalSettingsStore *store, GDateTime *day)
     CalFestivalData *data = cal_festival_data_get_default ();
     gchar **enabled_order = enabled_order_from_store (store);
     GString *out = g_string_new (NULL);
-    gchar *gregorian = g_date_time_format (day, "%Y-%m-%d %A");
+    /* 阶段 6 验收批 P：首行 = 区域默认日期格式（%x），无星期 */
+    gchar *gregorian = g_date_time_format (day, "%x");
 
     g_string_append (out, gregorian);
 

@@ -262,7 +262,7 @@ cal_settings_dialog_build_row (CalSettingsDialog *dialog,
     else
     {
         label = gtk_label_new (label_text);
-        gtk_grid_attach (grid, label, 0, row, 2, 1);
+        gtk_grid_attach (grid, label, 1, row, 1, 1);
     }
     gtk_widget_set_halign (label, GTK_ALIGN_END);
 
@@ -308,10 +308,10 @@ typedef struct
 {
     CalSettingsStore *store;
     GtkWidget *check;
-    GtkWidget *stack;           /* 默认字体标签 / GtkFontButton 切换 */
-    GtkWidget *default_label;   /* "Sans 11" 式默认字体展示 */
-    GtkWidget *font_button;
+    GtkWidget *font_button;     /* 常驻按钮：勾选显自定义字体，未勾选显
+                                 * 默认字体（禁点） */
     GtkWidget *state_label;     /* "默认字体：" / "字体选择：" */
+    gchar *default_font;        /* 面板样式默认字体串 */
     gboolean   syncing;
 } CalFontRowState;
 
@@ -321,17 +321,23 @@ cal_font_row_state_free (gpointer data)
     CalFontRowState *state = data;
 
     g_clear_object (&state->store);
+    g_free (state->default_font);
     g_slice_free (CalFontRowState, state);
 }
 
+
+/* 两态刷新（批 P：按钮常驻——未勾选显示默认字体并禁点，行高不变） */
 static void
 cal_font_row_update (CalFontRowState *state)
 {
     gboolean custom = state->store != NULL
         && cal_settings_store_get_font_enabled (state->store);
 
-    gtk_stack_set_visible_child_name (GTK_STACK (state->stack),
-                                      custom ? "custom" : "default");
+    gtk_font_chooser_set_font (
+        GTK_FONT_CHOOSER (state->font_button),
+        custom ? cal_settings_store_get_font (state->store)
+               : state->default_font);
+    gtk_widget_set_sensitive (state->font_button, custom);
     gtk_label_set_text (GTK_LABEL (state->state_label),
                         custom ? _ ("Selected font:") : _ ("Default font:"));
 }
@@ -357,13 +363,15 @@ on_font_button_font_set (GtkFontButton *button, CalFontRowState *state)
                                      GTK_FONT_CHOOSER (button)));
 }
 
-static GtkWidget *
-cal_settings_dialog_build_font_row (CalSettingsDialog *dialog)
+static void
+cal_settings_dialog_build_font_row (CalSettingsDialog *dialog,
+                                    GtkGrid *grid,
+                                    gint row)
 {
     CalFontRowState *state = g_slice_new0 (CalFontRowState);
-    GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
-    const gchar *font;
+    GtkWidget *button;
     PangoFontDescription *default_desc = NULL;
+    GtkStyleContext *ctx;
 
     state->store = g_object_ref (dialog->store);
 
@@ -371,51 +379,35 @@ cal_settings_dialog_build_font_row (CalSettingsDialog *dialog)
     gtk_toggle_button_set_active (
         GTK_TOGGLE_BUTTON (state->check),
         cal_settings_store_get_font_enabled (dialog->store));
-    gtk_box_pack_start (GTK_BOX (row), state->check, FALSE, FALSE, 0);
+    gtk_grid_attach (grid, state->check, 0, row, 1, 1);
 
     state->state_label = gtk_label_new (_ ("Default font:"));
-    gtk_box_pack_start (GTK_BOX (row), state->state_label, FALSE, FALSE, 0);
+    gtk_widget_set_halign (state->state_label, GTK_ALIGN_END);
+    gtk_grid_attach (grid, state->state_label, 1, row, 1, 1);
 
-    /* 默认字体展示：取面板部件样式（面板偏好里的字体即按钮实际默认） */
-    {
-        GtkStyleContext *ctx = gtk_widget_get_style_context (
-            GTK_WIDGET (dialog->plugin));
-
-        gtk_style_context_save (ctx);
-        gtk_style_context_set_state (ctx, GTK_STATE_FLAG_NORMAL);
-        gtk_style_context_get (ctx, GTK_STATE_FLAG_NORMAL,
-                               GTK_STYLE_PROPERTY_FONT, &default_desc);
-        gtk_style_context_restore (ctx);
-    }
-    state->default_label = gtk_label_new (
-        pango_font_description_to_string (default_desc));
+    /* 默认字体：取面板部件样式（面板偏好里的字体即按钮实际默认） */
+    ctx = gtk_widget_get_style_context (GTK_WIDGET (dialog->plugin));
+    gtk_style_context_save (ctx);
+    gtk_style_context_set_state (ctx, GTK_STATE_FLAG_NORMAL);
+    gtk_style_context_get (ctx, GTK_STATE_FLAG_NORMAL,
+                           GTK_STYLE_PROPERTY_FONT, &default_desc, NULL);
+    gtk_style_context_restore (ctx);
+    state->default_font = pango_font_description_to_string (default_desc);
     pango_font_description_free (default_desc);
 
-    state->font_button = gtk_font_button_new ();
-    gtk_font_button_set_show_size (GTK_FONT_BUTTON (state->font_button),
-                                   TRUE);
-    font = cal_settings_store_get_font (dialog->store);
-    if (font != NULL && *font != '\0')
-        gtk_font_chooser_set_font (GTK_FONT_CHOOSER (state->font_button),
-                                   font);
-
-    state->stack = gtk_stack_new ();
-    gtk_stack_set_homogeneous (GTK_STACK (state->stack), FALSE);
-    gtk_stack_add_named (GTK_STACK (state->stack), state->default_label,
-                         "default");
-    gtk_stack_add_named (GTK_STACK (state->stack), state->font_button,
-                         "custom");
-    gtk_box_pack_start (GTK_BOX (row), state->stack, FALSE, FALSE, 0);
+    button = gtk_font_button_new ();
+    gtk_font_button_set_show_size (GTK_FONT_BUTTON (button), TRUE);
+    state->font_button = button;
 
     g_signal_connect (G_OBJECT (state->check), "toggled",
                       G_CALLBACK (on_font_check_toggled), state);
-    g_signal_connect (G_OBJECT (state->font_button), "font-set",
+    g_signal_connect (G_OBJECT (button), "font-set",
                       G_CALLBACK (on_font_button_font_set), state);
     cal_font_row_update (state);
 
-    g_object_set_data_full (G_OBJECT (row), "cal-font-row", state,
+    gtk_grid_attach (grid, button, 2, row, 2, 1);
+    g_object_set_data_full (G_OBJECT (button), "cal-font-row", state,
                             cal_font_row_state_free);
-    return row;
 }
 
 /* 分块标题（阶段 6 U-1：加粗块名） */
@@ -1107,15 +1099,7 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
                                    _ ("Display format:"));
     cal_settings_dialog_build_row (dialog, TRUE, GTK_GRID (grid), 1,
                                    _ ("Tooltip format:"));
-    {
-        GtkWidget *font_row = cal_settings_dialog_build_font_row (dialog);
-        GtkWidget *align = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-        GtkWidget *pad = gtk_label_new ("");
-
-        gtk_grid_attach (GTK_GRID (grid), pad, 0, 2, 1, 1);
-        gtk_grid_attach (GTK_GRID (grid), align, 1, 2, 1, 1);
-        gtk_grid_attach (GTK_GRID (grid), font_row, 2, 2, 2, 1);
-    }
+    cal_settings_dialog_build_font_row (dialog, GTK_GRID (grid), 2);
     gtk_box_pack_start (GTK_BOX (body), grid, FALSE, FALSE, 0);
 
     /* ② 月历面板 */
