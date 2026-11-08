@@ -47,6 +47,7 @@ typedef struct
     gint   rest;           /* -1 未指定 / 0 调休上班（班） / 1 休息（休） */
     gboolean has_time;     /* 带时刻条目（2026-11-09：hour 键存在；日期匹配
                             * 仍按整天，时刻仅用于 festival-info 显示） */
+    gboolean has_second;   /* second 键存在（显示 HH:MM:SS；否则 HH:MM） */
     gint   hour, minute, second;  /* has_time 时的时/分/秒（minute/second
                             * 键缺省补 0；仅 hour 键亦合法） */
     gboolean is_custom;    /* custom.conf 条目 */
@@ -125,6 +126,16 @@ cal_festival_data_resolve_day_text (CalFestivalData      *data,
 /* custom 源是否存在生效条目（无生效条目时不参与解析） */
 gboolean
 cal_festival_data_has_custom (CalFestivalData *data);
+
+/*
+ * festival-info 模块单行格式化（design.md §3.15/§3.21，2026-11-09 用户
+ * 定稿）：普通条目 = "类别·名称"；带时刻条目 = "类别·名称 (HH:MM[:SS])"
+ * ——名称在前与普通条目同位对齐，时刻半角圆括号附注行尾；有 second 键
+ * 显示 HH:MM:SS，否则 HH:MM。返回值调用方 g_free。
+ */
+gchar *
+cal_festival_data_format_line (const gchar         *category,
+                               const CalFestivalItem *item);
 
 /* 可换算历法注册（运行时能力发现）：gregorian/lunar 内置；icu:* 等由
  * 探测方（批次 C icu-backend）注册。convert 为该历法的 公历日→CalTradDate

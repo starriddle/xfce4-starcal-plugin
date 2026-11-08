@@ -65,6 +65,7 @@ festival_item_copy (const CalFestivalItem *src)
     dst->leap = src->leap;
     dst->rest = src->rest;
     dst->has_time = src->has_time;
+    dst->has_second = src->has_second;
     dst->hour = src->hour;
     dst->minute = src->minute;
     dst->second = src->second;
@@ -728,6 +729,7 @@ parse_item (FileContent *fc,
                 }
             }
             item->has_time = TRUE;
+            item->has_second = has_second;
             item->hour = v_h;
             item->minute = v_m;
             item->second = v_s;
@@ -1713,6 +1715,27 @@ cal_festival_data_resolve_day_text (CalFestivalData      *data,
             text = fallback_backend->format_day (fallback_backend, &ld);
     }
     return text;
+}
+
+/* festival-info 模块单行格式化（design.md §3.15/§3.21，2026-11-09 用户
+ * 定稿）：普通条目 = "类别·名称"；带时刻条目 = "类别·名称 (HH:MM[:SS])"
+ * ——名称在前与普通条目同位对齐，时刻半角圆括号附注行尾；有 second 键
+ * 显示 HH:MM:SS，否则 HH:MM。 */
+gchar *
+cal_festival_data_format_line (const gchar           *category,
+                               const CalFestivalItem *item)
+{
+    g_return_val_if_fail (category != NULL, NULL);
+    g_return_val_if_fail (item != NULL, NULL);
+
+    if (!item->has_time)
+        return g_strconcat (category, " · ", item->name, NULL);
+    if (item->has_second)
+        return g_strdup_printf ("%s · %s (%02d:%02d:%02d)",
+                                category, item->name,
+                                item->hour, item->minute, item->second);
+    return g_strdup_printf ("%s · %s (%02d:%02d)",
+                            category, item->name, item->hour, item->minute);
 }
 
 GPtrArray *

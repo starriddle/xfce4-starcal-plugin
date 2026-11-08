@@ -146,9 +146,50 @@ main (void)
         g_date_time_unref (day);
     }
 
+    /* festival-info 行格式化（design.md §3.21）：无 second 键 → HH:MM */
+    {
+        GDateTime *day = g_date_time_new_local (2026, 4, 5, 12, 0, 0);
+        GPtrArray *hits = cal_festival_data_get_hits (data, day, NULL);
+        CalFestivalItem *solar = NULL;
+        guint i;
+        gchar *line;
+
+        for (i = 0; i < hits->len && solar == NULL; i++)
+        {
+            CalFestivalItem *item = g_ptr_array_index (hits, i);
+
+            if (g_strcmp0 (item->type_id, "chinese-solar-term") == 0)
+                solar = item;
+        }
+        g_assert_true (solar != NULL && solar->has_time
+                       && !solar->has_second);
+        line = cal_festival_data_format_line ("节气", solar);
+        g_assert_cmpstr (line, ==,
+                         locale_is_zh ? "节气 · 清明 (02:40)"
+                                      : line);
+        g_free (line);
+
+        /* 带 second 键 → HH:MM:SS（合成条目，模拟未来带秒数据） */
+        {
+            CalFestivalItem fake = *solar;
+
+            fake.name = (gchar *) "Start of Spring";
+            fake.has_second = TRUE;
+            fake.hour = 4;
+            fake.minute = 2;
+            fake.second = 8;
+            line = cal_festival_data_format_line ("Solar Terms", &fake);
+            g_assert_cmpstr (line, ==,
+                             "Solar Terms · Start of Spring (04:02:08)");
+            g_free (line);
+        }
+        g_ptr_array_unref (hits);
+        g_date_time_unref (day);
+    }
+
     g_object_unref (data);
     g_free (usr_dir);
-    g_print ("OK: 节气数据测试通过（锚点 4/计数 24/间隔/副行，locale %s）\n",
+    g_print ("OK: 节气数据测试通过（锚点 4/计数 24/间隔/副行/行格式，locale %s）\n",
              locale_is_zh ? "zh_CN" : "C");
     return 0;
 }

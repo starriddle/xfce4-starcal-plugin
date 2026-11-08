@@ -251,7 +251,9 @@ fill_special_days (CalSettingsStore *store, GtkWidget *lines,
                 }
             }
 
-            text = g_strconcat (category, " · ", item->name, NULL);
+            /* 2026-11-09 起带时刻条目格式 = 类别·名称 (HH:MM[:SS])
+             * （节气等，design.md §3.21）；普通条目仍 类别·名称 */
+            text = cal_festival_data_format_line (category, item);
             gtk_box_pack_start (GTK_BOX (lines), special_days_line_new (text),
                                 FALSE, FALSE, 0);
             g_free (text);
