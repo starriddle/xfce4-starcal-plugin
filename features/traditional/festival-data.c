@@ -64,6 +64,10 @@ festival_item_copy (const CalFestivalItem *src)
     dst->count = src->count;
     dst->leap = src->leap;
     dst->rest = src->rest;
+    dst->has_time = src->has_time;
+    dst->hour = src->hour;
+    dst->minute = src->minute;
+    dst->second = src->second;
     dst->is_custom = src->is_custom;
     return dst;
 }
@@ -672,6 +676,62 @@ parse_item (FileContent *fc,
     else
     {
         item->year = fc->general_year;
+    }
+
+    /* 带时刻键（2026-11-09 用户定稿：hour/minute/second 可选——key 存在
+     * 即"带时刻"条目，日期匹配仍按整天，时刻仅用于 festival-info 显示；
+     * minute/second 须与 hour 同现、缺省补 0；非法组合/越界 → 条目警告
+     * +剔除，design.md §3.15） */
+    {
+        gboolean has_hour = g_key_file_has_key (kf, group, "hour", NULL);
+        gboolean has_minute = g_key_file_has_key (kf, group, "minute", NULL);
+        gboolean has_second = g_key_file_has_key (kf, group, "second", NULL);
+
+        if (has_hour || has_minute || has_second)
+        {
+            gint v_h = 0, v_m = 0, v_s = 0;
+
+            if (!has_hour)
+            {
+                g_warning ("节日数据 %s: 条目 [%s] 的 minute/second 键必须"
+                           "与 hour 同现，条目被跳过", path, group);
+                goto fail;
+            }
+            v_h = g_key_file_get_integer (kf, group, "hour", &error);
+            if (error != NULL || v_h < 0 || v_h > 23)
+            {
+                g_warning ("节日数据 %s: 条目 [%s] 的 hour 键非法（0–23），"
+                           "条目被跳过", path, group);
+                g_clear_error (&error);
+                goto fail;
+            }
+            if (has_minute)
+            {
+                v_m = g_key_file_get_integer (kf, group, "minute", &error);
+                if (error != NULL || v_m < 0 || v_m > 59)
+                {
+                    g_warning ("节日数据 %s: 条目 [%s] 的 minute 键非法"
+                               "（0–59），条目被跳过", path, group);
+                    g_clear_error (&error);
+                    goto fail;
+                }
+            }
+            if (has_second)
+            {
+                v_s = g_key_file_get_integer (kf, group, "second", &error);
+                if (error != NULL || v_s < 0 || v_s > 59)
+                {
+                    g_warning ("节日数据 %s: 条目 [%s] 的 second 键非法"
+                               "（0–59），条目被跳过", path, group);
+                    g_clear_error (&error);
+                    goto fail;
+                }
+            }
+            item->has_time = TRUE;
+            item->hour = v_h;
+            item->minute = v_m;
+            item->second = v_s;
+        }
     }
 
     return item;

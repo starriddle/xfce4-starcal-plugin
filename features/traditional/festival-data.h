@@ -45,6 +45,10 @@ typedef struct
                             * 星期模式=第 N 个（默认 0=每次，负=倒数第 N 个） */
     gboolean leap;         /* 农历闰月条目 */
     gint   rest;           /* -1 未指定 / 0 调休上班（班） / 1 休息（休） */
+    gboolean has_time;     /* 带时刻条目（2026-11-09：hour 键存在；日期匹配
+                            * 仍按整天，时刻仅用于 festival-info 显示） */
+    gint   hour, minute, second;  /* has_time 时的时/分/秒（minute/second
+                            * 键缺省补 0；仅 hour 键亦合法） */
     gboolean is_custom;    /* custom.conf 条目 */
 } CalFestivalItem;
 

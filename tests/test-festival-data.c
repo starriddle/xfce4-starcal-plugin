@@ -822,6 +822,141 @@ test_user_dir_migration (void)
     g_free (base);
 }
 
+/* ── 阶段 5 批次 A：时刻键 hour/minute/second（design.md §3.15） ─── */
+
+/* 预期警告吞掉处理器（非法键用例） */
+static void
+swallow_warning_handler (const gchar *domain, GLogLevelFlags level,
+                         const gchar *message, gpointer data)
+{
+    (void) domain; (void) level; (void) message; (void) data;
+}
+
+static void
+test_time_keys (void)
+{
+    gchar *base = g_dir_make_tmp ("cal-fest-time-XXXXXX", NULL);
+    gchar *sys_dir = g_build_filename (base, "sys", NULL);
+    gchar *usr_dir = g_build_filename (base, "usr", NULL);
+    CalFestivalData *data;
+    GDateTime *day;
+    GPtrArray *hits;
+    CalFestivalItem *item;
+    guint handler;
+
+    g_mkdir_with_parents (sys_dir, 0755);
+    write_file (sys_dir, "time-type.conf",
+        "[general]\n"
+        "id = time-type\n"
+        "name = Time Type\n"
+        "name[zh_CN] = 时刻类型\n"
+        "\n"
+        "[item/t1]\n"
+        "name = Full\n"
+        "name[zh_CN] = 全键\n"
+        "type = gregorian\n"
+        "year = 2026\n"
+        "month = 2\n"
+        "day = 4\n"
+        "hour = 4\n"
+        "minute = 27\n"
+        "second = 36\n"
+        "\n"
+        "[item/t2]\n"
+        "name = Hour Only\n"
+        "name[zh_CN] = 仅时\n"
+        "type = gregorian\n"
+        "year = 2026\n"
+        "month = 2\n"
+        "day = 5\n"
+        "hour = 9\n"
+        "\n"
+        "[item/t3]\n"
+        "name = Hour Second\n"
+        "name[zh_CN] = 时秒缺分\n"
+        "type = gregorian\n"
+        "year = 2026\n"
+        "month = 2\n"
+        "day = 6\n"
+        "hour = 8\n"
+        "second = 5\n"
+        "\n"
+        "[item/t4]\n"
+        "name = Minute Alone\n"
+        "name[zh_CN] = 分无时\n"
+        "type = gregorian\n"
+        "year = 2026\n"
+        "month = 2\n"
+        "day = 7\n"
+        "minute = 10\n"
+        "\n"
+        "[item/t5]\n"
+        "name = Bad Hour\n"
+        "name[zh_CN] = 时越界\n"
+        "type = gregorian\n"
+        "year = 2026\n"
+        "month = 2\n"
+        "day = 8\n"
+        "hour = 24\n");
+
+    handler = g_log_set_handler (NULL, G_LOG_LEVEL_WARNING,
+                                 swallow_warning_handler, NULL);
+    data = cal_festival_data_new_for_dir (sys_dir, usr_dir);
+    g_log_remove_handler (NULL, handler);
+
+    /* t1：全键 */
+    day = g_date_time_new_local (2026, 2, 4, 12, 0, 0);
+    hits = cal_festival_data_get_hits (data, day, NULL);
+    g_assert_cmpuint (hits->len, ==, 1);
+    item = g_ptr_array_index (hits, 0);
+    g_assert_true (item->has_time);
+    g_assert_cmpint (item->hour, ==, 4);
+    g_assert_cmpint (item->minute, ==, 27);
+    g_assert_cmpint (item->second, ==, 36);
+    g_ptr_array_unref (hits);
+    g_date_time_unref (day);
+
+    /* t2：仅 hour → minute/second 缺省 0 */
+    day = g_date_time_new_local (2026, 2, 5, 12, 0, 0);
+    hits = cal_festival_data_get_hits (data, day, NULL);
+    g_assert_cmpuint (hits->len, ==, 1);
+    item = g_ptr_array_index (hits, 0);
+    g_assert_true (item->has_time);
+    g_assert_cmpint (item->hour, ==, 9);
+    g_assert_cmpint (item->minute, ==, 0);
+    g_assert_cmpint (item->second, ==, 0);
+    g_ptr_array_unref (hits);
+    g_date_time_unref (day);
+
+    /* t3：hour+second（无 minute）→ minute 补 0，合法 */
+    day = g_date_time_new_local (2026, 2, 6, 12, 0, 0);
+    hits = cal_festival_data_get_hits (data, day, NULL);
+    g_assert_cmpuint (hits->len, ==, 1);
+    item = g_ptr_array_index (hits, 0);
+    g_assert_true (item->has_time);
+    g_assert_cmpint (item->minute, ==, 0);
+    g_assert_cmpint (item->second, ==, 5);
+    g_ptr_array_unref (hits);
+    g_date_time_unref (day);
+
+    /* t4：minute 无 hour → 条目剔除；t5：hour=24 越界 → 条目剔除 */
+    day = g_date_time_new_local (2026, 2, 7, 12, 0, 0);
+    hits = cal_festival_data_get_hits (data, day, NULL);
+    g_assert_cmpuint (hits->len, ==, 0);
+    g_ptr_array_unref (hits);
+    g_date_time_unref (day);
+    day = g_date_time_new_local (2026, 2, 8, 12, 0, 0);
+    hits = cal_festival_data_get_hits (data, day, NULL);
+    g_assert_cmpuint (hits->len, ==, 0);
+    g_ptr_array_unref (hits);
+    g_date_time_unref (day);
+
+    g_object_unref (data);
+    g_free (sys_dir);
+    g_free (usr_dir);
+    g_free (base);
+}
+
 int
 main (void)
 {
@@ -849,6 +984,7 @@ main (void)
 
     g_object_unref (data);
     test_sname_resolution ();
+    test_time_keys ();
     test_user_dir_migration ();
     test_real_installed_data ();
 

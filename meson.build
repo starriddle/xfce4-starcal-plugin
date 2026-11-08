@@ -75,6 +75,7 @@ install_data(
         'data/festivals/chinese-statutory-holidays-2026.conf',
         'data/festivals/chinese-statutory-holidays-2027.conf',
         'data/festivals/international-days.conf',
+        'data/festivals/chinese-solar-term.conf',
         'data/festivals/custom.conf.template',
         'data/festivals/new-festivals.conf.template',
     ),
@@ -192,6 +193,22 @@ test_worldclock = executable(
     install: false,
 )
 test('worldclock', test_worldclock)
+
+# 节气数据测试（阶段 5 批次 A）：官方数据文件锚点/计数/间隔/副行
+test_solar_terms = executable(
+    'test-solar-terms',
+    [
+        'tests/test-solar-terms.c',
+        'features/traditional/festival-data.c',
+        'features/traditional/chinese-lunar.c',
+        'features/traditional/icu-backend.c',
+    ],
+    include_directories: inc,
+    dependencies: [glib_dep, gmodule_dep, icu_headers_dep,
+                   dependency('gio-2.0')],
+    install: false,
+)
+test('solar-terms', test_solar_terms)
 
 # 翻译定义见 po/meson.build
 subdir('po')
