@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: xfce4-calendar-plugin 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-08 20:30+0800\n"
+"POT-Creation-Date: 2026-11-08 23:50+0800\n"
 "PO-Revision-Date: 2026-11-04 03:00+0800\n"
 "Last-Translator: chen\n"
 "Language-Team: Chinese (Simplified)\n"
@@ -15,7 +15,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: panel-plugin/settings-dialog.c:260 features/traditional/traditional.c:222
+#: panel-plugin/settings-dialog.c:260 features/traditional/traditional.c:234
 msgid "Custom"
 msgstr "自定义"
 
@@ -100,7 +100,7 @@ msgid "Date and time"
 msgstr "日期和时间"
 
 #: features/traditional/chinese-lunar.c:244
-#: features/traditional/traditional.c:676
+#: features/traditional/traditional.c:688
 msgid "Lunar (built-in)"
 msgstr "农历（内置）"
 
@@ -108,91 +108,95 @@ msgstr "农历（内置）"
 msgid "Out of supported range (1900-2100)"
 msgstr "超出支持范围（1900–2100）"
 
-#: features/traditional/traditional.c:675
+#: features/traditional/traditional.c:687
 msgid "None"
 msgstr "无"
 
-#: features/traditional/traditional.c:677
+#: features/traditional/traditional.c:689
 msgid "Lunar (ICU)"
 msgstr "农历（ICU）"
 
-#: features/traditional/traditional.c:678
+#: features/traditional/traditional.c:690
 msgid "Buddhist (ICU)"
 msgstr "佛历（ICU）"
 
-#: features/traditional/traditional.c:718
+#: features/traditional/traditional.c:730
 msgid "Traditional calendar:"
 msgstr "传统历法："
 
-#: features/traditional/traditional.c:777
+#: features/traditional/traditional.c:789
 msgid "Enabled"
 msgstr "启用"
 
-#: features/traditional/traditional.c:779
+#: features/traditional/traditional.c:791
 msgid "Disabled"
 msgstr "停用"
 
-#: features/traditional/traditional.c:803
+#: features/traditional/traditional.c:815
 msgid "Festival Info"
 msgstr "节日信息"
 
-#: features/traditional/traditional.c:835
+#: features/traditional/traditional.c:847
 msgid "Traditional Calendar"
 msgstr "传统历法"
 
-#: features/worldclock/worldclock-module.c:261
+#: features/worldclock/worldclock-module.c:280
 msgid "Local"
 msgstr "本地"
 
-#: features/worldclock/worldclock-module.c:302
-#: features/worldclock/worldclock-module.c:320
+#: features/worldclock/worldclock-module.c:321
+#: features/worldclock/worldclock-module.c:339
 msgid "World Time"
 msgstr "世界时钟"
 
-#: features/worldclock/worldclock-settings.c:284
-#: features/worldclock/worldclock-settings.c:498
+#: features/worldclock/worldclock-settings.c:274
+#: features/worldclock/worldclock-settings.c:488
 msgid "Select a city from the dropdown candidates"
 msgstr "请从下拉候选中选择城市"
 
-#: features/worldclock/worldclock-settings.c:410
+#: features/worldclock/worldclock-settings.c:400
 msgid "Add World Time"
 msgstr "添加世界时钟"
 
-#: features/worldclock/worldclock-settings.c:414
+#: features/worldclock/worldclock-settings.c:404
 msgid "_Cancel"
 msgstr "取消(_C)"
 
-#: features/worldclock/worldclock-settings.c:415
+#: features/worldclock/worldclock-settings.c:405
 msgid "_OK"
 msgstr "确定(_O)"
 
-#: features/worldclock/worldclock-settings.c:429
+#: features/worldclock/worldclock-settings.c:419
 msgid "Name:"
 msgstr "名称："
 
-#: features/worldclock/worldclock-settings.c:439
+#: features/worldclock/worldclock-settings.c:429
 msgid "IANA:"
 msgstr "IANA:"
 
-#: features/worldclock/worldclock-settings.c:470
+#: features/worldclock/worldclock-settings.c:460
 msgid "UTC:"
 msgstr "UTC:"
 
-#: features/worldclock/worldclock-settings.c:504
+#: features/worldclock/worldclock-settings.c:494
 msgid "Name cannot be empty"
 msgstr "名称不能为空"
 
-#: features/worldclock/worldclock-settings.c:547
+#: features/worldclock/worldclock-settings.c:592
 msgid "Name"
 msgstr "名称"
 
-#: features/worldclock/worldclock-settings.c:551
+#: features/worldclock/worldclock-settings.c:596
 msgid "IANA time zone"
 msgstr "IANA 时区"
 
-#: features/worldclock/worldclock-settings.c:554
+#: features/worldclock/worldclock-settings.c:599
 msgid "UTC offset"
 msgstr "UTC 偏移量"
+
+#: features/worldclock/worldclock-settings.c:628
+msgid "Cities per row:"
+msgstr "每行城市数："
 
 #~ msgid "Calendar panel plugin with traditional calendars and world clock"
 #~ msgstr "日历面板插件：支持传统历法与世界时钟"

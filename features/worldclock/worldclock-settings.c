@@ -122,6 +122,10 @@ wc_settings_remove (GtkButton *button, gpointer user_data)
     if (!wc_settings_selected (state, &iter))
         return;
     gtk_list_store_remove (state->model, &iter);
+    /* 删除后不自动选中（批次 M 用户定稿）：GTK 会对被删选中行做修复性
+     * 重选邻近行，显式清空为"无选中"态 */
+    gtk_tree_selection_unselect_all (
+        gtk_tree_view_get_selection (GTK_TREE_VIEW (state->treeview)));
     wc_settings_commit (state);
 }
 
@@ -493,14 +497,26 @@ wc_settings_add (GtkButton *button, gpointer user_data)
         tz_id = wc_add_city_to_tz (region, city_text);
 
         /* 追加到列表最底行（用户定稿：新城市默认置底）；UTC 偏移量即时
-         * 计算（批次 K：添加路径不走 refresh，写 "—" 要重开设置才显示） */
+         * 计算（批次 K：添加路径不走 refresh，写 "—" 要重开设置才显示）；
+         * 新城市自动选中并滚动到可见（批次 M 用户定稿：新增的焦点应落
+         * 在新行上） */
         {
             gchar *offset = cal_worldclock_utc_offset_string (tz_id, NULL);
+            GtkTreePath *path;
 
             gtk_list_store_append (state->model, &iter);
             gtk_list_store_set (state->model, &iter, 0, name, 1, tz_id, 2,
                                 offset != NULL ? offset : "—", -1);
             g_free (offset);
+            gtk_tree_selection_select_iter (
+                gtk_tree_view_get_selection (
+                    GTK_TREE_VIEW (state->treeview)),
+                &iter);
+            path = gtk_tree_model_get_path (GTK_TREE_MODEL (state->model),
+                                            &iter);
+            gtk_tree_view_scroll_to_cell (GTK_TREE_VIEW (state->treeview),
+                                          path, NULL, TRUE, 1.0, 0.0);
+            gtk_tree_path_free (path);
         }
         wc_settings_commit (state);
         g_free (tz_id);
@@ -509,13 +525,50 @@ wc_settings_add (GtkButton *button, gpointer user_data)
     gtk_widget_destroy (dialog);
 }
 
+/* 空白区域点击：清除选中（批次 M 用户定稿——覆盖 GTK 点击空区自动
+ * 选中首行的行为）；返回 TRUE 拦截默认处理 */
+static gboolean
+wc_settings_view_button_press (GtkWidget *view, GdkEventButton *event,
+                               gpointer user_data)
+{
+    GtkTreePath *path = NULL;
+
+    (void) user_data;
+    if (event->type == GDK_BUTTON_PRESS && event->button == GDK_BUTTON_PRIMARY)
+    {
+        gtk_tree_view_get_path_at_pos (GTK_TREE_VIEW (view),
+                                       (gint) event->x, (gint) event->y,
+                                       &path, NULL, NULL, NULL);
+        if (path == NULL)
+        {
+            gtk_tree_selection_unselect_all (
+                gtk_tree_view_get_selection (GTK_TREE_VIEW (view)));
+            return TRUE;
+        }
+        gtk_tree_path_free (path);
+    }
+    return FALSE;
+}
+
+/* 每行城市数下拉（批次 M 补齐 B-3 缺失实现；弹窗模块已监听
+ * worldclock-per-row 实时重排） */
+static void
+wc_settings_per_row_changed (GtkComboBox *combo, gpointer user_data)
+{
+    CalSettingsStore *store = user_data;
+
+    cal_settings_store_set_worldclock_per_row (
+        store, gtk_combo_box_get_active (combo) + 1);
+}
+
 /* ── 区块组装 ───────────────────────────────────────────────────── */
 
 GtkWidget *
 cal_worldclock_create_settings_block (CalSettingsStore *store)
 {
     CalWcSettingsState *state = g_slice_new0 (CalWcSettingsState);
-    GtkWidget *box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
+    GtkWidget *listrow = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
     GtkWidget *scroll = gtk_scrolled_window_new (NULL, NULL);
     GtkWidget *btns = gtk_box_new (GTK_ORIENTATION_VERTICAL, 4);
     GtkTreeViewColumn *col;
@@ -553,7 +606,7 @@ cal_worldclock_create_settings_block (CalSettingsStore *store)
                                     GTK_POLICY_AUTOMATIC);
     gtk_widget_set_size_request (scroll, -1, 150);
     gtk_container_add (GTK_CONTAINER (scroll), state->treeview);
-    gtk_box_pack_start (GTK_BOX (box), scroll, TRUE, TRUE, 0);
+    gtk_box_pack_start (GTK_BOX (listrow), scroll, TRUE, TRUE, 0);
 
     for (k = 0; k < G_N_ELEMENTS (defs); k++)
     {
@@ -566,11 +619,33 @@ cal_worldclock_create_settings_block (CalSettingsStore *store)
         else if (k == 2) state->btn_up = b;
         else state->btn_down = b;
     }
-    gtk_box_pack_start (GTK_BOX (box), btns, FALSE, FALSE, 0);
+    gtk_box_pack_start (GTK_BOX (listrow), btns, FALSE, FALSE, 0);
+    gtk_box_pack_start (GTK_BOX (box), listrow, TRUE, TRUE, 0);
+
+    /* 每行城市数 1|2（批次 M 补齐 B-3） */
+    {
+        GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+        GtkWidget *label = gtk_label_new (_ ("Cities per row:"));
+        GtkWidget *combo = gtk_combo_box_text_new ();
+
+        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "1");
+        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "2");
+        gtk_combo_box_set_active (
+            GTK_COMBO_BOX (combo),
+            cal_settings_store_get_worldclock_per_row (store) - 1);
+        g_signal_connect (G_OBJECT (combo), "changed",
+                          G_CALLBACK (wc_settings_per_row_changed), store);
+        gtk_widget_set_halign (label, GTK_ALIGN_END);
+        gtk_box_pack_start (GTK_BOX (row), label, FALSE, FALSE, 0);
+        gtk_box_pack_start (GTK_BOX (row), combo, FALSE, FALSE, 0);
+        gtk_box_pack_start (GTK_BOX (box), row, FALSE, FALSE, 0);
+    }
 
     g_signal_connect (
         gtk_tree_view_get_selection (GTK_TREE_VIEW (state->treeview)),
         "changed", G_CALLBACK (wc_settings_on_selection), state);
+    g_signal_connect (G_OBJECT (state->treeview), "button-press-event",
+                      G_CALLBACK (wc_settings_view_button_press), NULL);
     /* 不监听 store：本区块是该值唯一写入者（批次 L，与节日类型/弹窗布局
      * 列表一致；外部编辑兜底 = 重开对话框/重载面板） */
 
