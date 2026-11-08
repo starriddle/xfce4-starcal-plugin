@@ -162,7 +162,7 @@ msgstr "传统历法"
 
 #: features/worldclock/worldclock-module.c:280
 msgid "Local"
-msgstr "本地"
+msgstr "本地时间"
 
 #: features/worldclock/worldclock-module.c:321
 #: features/worldclock/worldclock-module.c:339

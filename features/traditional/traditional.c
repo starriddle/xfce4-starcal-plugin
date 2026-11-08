@@ -210,8 +210,7 @@ fill_special_days (CalSettingsStore *store, GtkWidget *lines,
 
     if (hits->len == 0)
     {
-        gtk_box_pack_start (GTK_BOX (lines), special_days_line_new ("—"),
-                            FALSE, FALSE, 0);
+        /* 阶段 6 U-3：无命中显示空白（不再渲染"—"行） */
     }
     else
     {

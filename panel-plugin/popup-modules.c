@@ -242,12 +242,12 @@ free_placement (gpointer data, gpointer user_data)
 
 /* ── 分隔条位置（等分 / 持久化恢复） ────────────────────────────── */
 
-/* 两栏等宽（唯一布局语义，2026-11-07 起分隔条禁拖、不再恢复持久位置）：
- * GtkPaned 未设置位置时按两栏 natural 宽"比例"分配
- * （gtk_paned_compute_position 未设置分支）。set_size_request 的下限
- * 在 GtkPaned 的 for-height 查询路径不生效，故用内容级垫片——两栏各
- * 放一个 1px 高、宽 = max(两栏 natural) 的透明 pixbuf GtkImage，使两栏
- * natural 恒相等、比例恰为 1:1，分隔条恒在正中且随窗口按比例缩放 */
+/* 两栏等宽（唯一布局语义，2026-11-07 起分隔条禁拖、不再恢复持久位置）。
+ * 阶段 6 U-2 起弃用 GtkPaned（拖拽已禁、分割线风格与栏内不一致、
+ * handle 呈现可移动箭头光标）——改 GtkBox(horizontal) + GtkSeparator：
+ * 两栏 hexpand 均分 + 内容级垫片等化 natural（ GtkPaned 按比例分配
+ * natural 的旧行为由垫片保留：两栏各放 1px 高、宽 = max(两栏 natural)
+ * 的透明 pixbuf GtkImage，使 natural 恒相等 → 宽度恰等） */
 static void
 paned_equalize_natural (GtkWidget *lbox, GtkWidget *rbox)
 {
@@ -281,38 +281,25 @@ paned_equalize_natural (GtkWidget *lbox, GtkWidget *rbox)
 static gboolean
 paned_equalize_on_idle (gpointer data)
 {
-    GtkWidget *paned = data;
+    GtkWidget *box = data;
 
-    if (!g_object_get_data (G_OBJECT (paned), "cal-equalized"))
+    if (!g_object_get_data (G_OBJECT (box), "cal-equalized"))
     {
-        g_object_set_data (G_OBJECT (paned), "cal-equalized",
+        g_object_set_data (G_OBJECT (box), "cal-equalized",
                            GINT_TO_POINTER (TRUE));
-        paned_equalize_natural (g_object_get_data (G_OBJECT (paned),
+        paned_equalize_natural (g_object_get_data (G_OBJECT (box),
                                                    "cal-left-box"),
-                                g_object_get_data (G_OBJECT (paned),
+                                g_object_get_data (G_OBJECT (box),
                                                    "cal-right-box"));
     }
     return FALSE;
 }
 
 static void
-paned_equalize_on_map (GtkWidget *paned, gpointer user_data)
+paned_equalize_on_map (GtkWidget *box, gpointer user_data)
 {
     (void) user_data;
-    g_idle_add (paned_equalize_on_idle, paned);
-}
-
-/* 分隔条禁拖（2026-11-07 用户决定：弹窗尺寸布局由设计固定，等分即最终
- * 布局；paned-position 持久化随之移除）。拦截手柄上的按键即阻断拖拽，
- * 子件交互不受影响 */
-static gboolean
-paned_block_handle_press (GtkWidget *widget, GdkEventButton *event,
-                          gpointer user_data)
-{
-    GtkPaned *paned = GTK_PANED (widget);
-
-    (void) user_data;
-    return event->window == gtk_paned_get_handle_window (paned);
+    g_idle_add (paned_equalize_on_idle, box);
 }
 
 GtkWidget *
@@ -325,7 +312,7 @@ cal_popup_modules_build_panel (CalSettingsStore *store,
     gsize n_registered, i;
     GPtrArray *layout = cal_popup_layout_parse (layout_encoded);
     GPtrArray *placements = g_ptr_array_new ();
-    GtkWidget *paned, *lbox, *rbox;
+    GtkWidget *hbox, *sep, *lbox, *rbox;
     guint j;
 
     registered = cal_popup_modules_get_registered (&n_registered);
@@ -373,14 +360,17 @@ cal_popup_modules_build_panel (CalSettingsStore *store,
     }
     g_ptr_array_unref (layout);
 
-    paned = gtk_paned_new (GTK_ORIENTATION_HORIZONTAL);   /* 左右两栏 */
-    gtk_widget_set_vexpand (paned, TRUE);
+    /* U-2：GtkBox + GtkSeparator（无 handle → 无拖拽光标；分割线风格
+     * 与栏内一致） */
+    hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
     lbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
     rbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
-    gtk_paned_pack1 (GTK_PANED (paned), lbox, TRUE, FALSE);
-    gtk_paned_pack2 (GTK_PANED (paned), rbox, TRUE, FALSE);
-    g_object_set_data (G_OBJECT (paned), "cal-left-box", lbox);
-    g_object_set_data (G_OBJECT (paned), "cal-right-box", rbox);
+    sep = gtk_separator_new (GTK_ORIENTATION_VERTICAL);
+    gtk_box_pack_start (GTK_BOX (hbox), lbox, TRUE, TRUE, 0);
+    gtk_box_pack_start (GTK_BOX (hbox), sep, FALSE, FALSE, 0);
+    gtk_box_pack_start (GTK_BOX (hbox), rbox, TRUE, TRUE, 0);
+    g_object_set_data (G_OBJECT (hbox), "cal-left-box", lbox);
+    g_object_set_data (G_OBJECT (hbox), "cal-right-box", rbox);
 
     /* 内边距：内容区与窗口边框/中缝保持呼吸感（约一个全角字符宽；
      * 边缘 8px，中缝两侧各 8px 共 16px） */
@@ -393,12 +383,8 @@ cal_popup_modules_build_panel (CalSettingsStore *store,
     gtk_widget_set_margin_top (rbox, 8);
     gtk_widget_set_margin_bottom (rbox, 8);
 
-    /* 分隔条禁拖 + 两栏恒等分（存量 paned-position 值不再恢复，
-     * 2026-11-07 用户决定） */
-    g_signal_connect (paned, "button-press-event",
-                      G_CALLBACK (paned_block_handle_press), NULL);
-
-    /* 左右两栏分别按 (order, 注册序) 装箱 */
+    /* 左右两栏分别按 (order, 注册序) 装箱；U-3：模块行改自然高度
+     * （pack FALSE——板块高度随内部信息量自适应） */
     for (j = 0; j < 2; j++)
     {
         gchar want = (j == 0) ? 'L' : 'R';
@@ -424,21 +410,21 @@ cal_popup_modules_build_panel (CalSettingsStore *store,
              * 2026-11-07 用户要求） */
             if (i > 0)
             {
-                GtkWidget *sep = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
+                GtkWidget *vsep = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
 
-                gtk_widget_set_margin_top (sep, 8);
-                gtk_widget_set_margin_bottom (sep, 8);
-                gtk_box_pack_start (target, sep, FALSE, FALSE, 0);
+                gtk_widget_set_margin_top (vsep, 8);
+                gtk_widget_set_margin_bottom (vsep, 8);
+                gtk_box_pack_start (target, vsep, FALSE, FALSE, 0);
             }
 
             /* 模块标题不在弹窗渲染（2026-11-07 用户要求）；title 仅作
-             * 设置"日历布局"列表的显示名 */
-            gtk_box_pack_start (GTK_BOX (row), content, TRUE, TRUE, 0);
+             * 设置"窗口布局"列表的显示名 */
+            gtk_box_pack_start (GTK_BOX (row), content, FALSE, FALSE, 0);
             g_object_set_data (G_OBJECT (row), "cal-module",
                                (gpointer) p->module);
             g_object_set_data (G_OBJECT (row), "cal-module-content",
                                content);
-            gtk_box_pack_start (target, row, TRUE, TRUE, 0);
+            gtk_box_pack_start (target, row, FALSE, FALSE, 0);
         }
         g_ptr_array_unref (column);
     }
@@ -446,14 +432,14 @@ cal_popup_modules_build_panel (CalSettingsStore *store,
     g_ptr_array_unref (placements);
 
     /* 两栏等宽：子件 show 后（首次 map）量宽补垫片 */
-    g_signal_connect (paned, "map",
+    g_signal_connect (hbox, "map",
                       G_CALLBACK (paned_equalize_on_map), NULL);
 
     if (left_box != NULL)
         *left_box = lbox;
     if (right_box != NULL)
         *right_box = rbox;
-    return paned;
+    return hbox;
 }
 
 void

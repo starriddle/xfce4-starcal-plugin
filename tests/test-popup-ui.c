@@ -189,7 +189,7 @@ test_build_panel (void)
     /* 默认布局（2026-11-08 用户定稿）：左 1（month-grid），右 3
      * （world-clock → date-detail → festival-info） */
     paned = cal_popup_modules_build_panel (NULL, NULL, &lbox, &rbox);
-    g_assert_true (GTK_IS_PANED (paned));
+    g_assert_true (GTK_IS_BOX (paned));   /* 阶段 6 U-2：Paned → Box+Separator */
     g_assert_cmpuint (column_module_count (GTK_BOX (lbox)), ==, 1);
     g_assert_cmpuint (column_module_count (GTK_BOX (rbox)), ==, 3);
     {
