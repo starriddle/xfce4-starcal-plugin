@@ -4,7 +4,7 @@
  * 条目 = {自定义名称, IANA 时区 id}；持久化为**单个字符串**（批次 J：
  * 字符串数组在 xfconfd 侧触发 "Got G_TYPE_STRV. Shouldn't happen anymore"
  * ——数组路径不被支持且曾拖垮会话；改为与 popup-layout/day-text-priority
- * 相同的单字符串模式）：元素编码 "名称|时区"，元素间以 \x1f 分隔，
+ * 相同的单字符串模式）：元素编码 "名称|时区"，元素间以换行符分隔（\x1f 会被 xfconfd 序列化为 XML 1.0 非法的 &#x1f;，实测致整个频道文件解析失败），
  * 解析按最后一个 "|" 切分（IANA id 不含 "|"，名称可含）。
  * 时区校验 = g_time_zone_new_identifier（未知 id 返回 NULL → 无效）。
  * 候选表来自 /usr/share/zoneinfo/zone.tab（缺则 zone1970.tab，再缺则内置
@@ -42,7 +42,7 @@ GPtrArray *
 cal_worldclock_entries_new (void);
 
 /*
- * 持久化串 → 条目数组（new 出的数组挂 free func）。元素按 \x1f 切分，
+ * 持久化串 → 条目数组（new 出的数组挂 free func）。元素按换行符切分，
  * 非法元素（缺 "|"、名称/时区为空、时区校验不过）警告并跳过，绝不中断；
  * NULL/空串 = 无条目。
  */

@@ -219,16 +219,22 @@
   写入污染后每次写入都命中该缺陷，反复作用拖垮会话。**回答：确实不一样，
   现已统一为单字符串模式。**
 - 修复：`worldclock-entries` 改为**单个字符串**（元素 `名称|时区`，
-  元素间 `\x1f` 控制符分隔——名称/时区不可能含该字符；空串 = 未添加），
-  回归标准 `xfconf_g_property_bind` 字符串路径；批次 H 的手动同步机制
-  随之移除；测试改为单字符串编解码用例；xfconf 中残留的数组属性已
-  删除并预置字符串测试数据（东京/纽约）。
+  **元素间以换行符分隔**；空串 = 未添加），回归标准
+  `xfconf_g_property_bind` 字符串路径；批次 H 的手动同步机制随之移除；
+  测试改为单字符串编解码用例；xfconf 中残留的数组属性已删除并预置
+  字符串测试数据（东京/纽约）。
+- **分隔符二次修正（同日）**：首版用控制符 `\x1f`，实测 xfconfd 将其
+  序列化为 `&#x1f;`——XML 1.0 明文禁止的字符引用，导致整个
+  xfce4-panel.xml **解析失败**（严格解析器报 "reference to invalid
+  character number"，xfconfd 重启重载时可能连累全部面板设置）。改用
+  换行符（XML 合法 #xA；名称为 GtkEntry 单行输入天然不含换行、IANA id
+  亦不含）；已重启 xfconfd 强制落盘并验证频道 XML 重新解析通过。
 - 自动验证：meson test 5/5、零警告。
 - [ ] **J-1 世界时钟排序不再引发会话异常 + 持久化**（承接 H-1/D-7，
   优先验证）：重载面板 → 弹窗显示预置的东京/纽约（读路径）；自行
   添加/删除/连续排序多次 → 无任何系统异常（注销/卡死/卡顿均不得复现）
   → 重载后设置保持；`xfconf-query -c xfce4-panel -p
-  /plugins/plugin-16/worldclock-entries` 显示**单字符串**（\x1f 为不可见
-  控制符）；`journalctl --user -b 0 | grep "G_TYPE_STRV"` 无新增。
+  /plugins/plugin-16/worldclock-entries` 显示多行（每行一个
+  `名称|时区`）；`journalctl --user -b 0 | grep "G_TYPE_STRV"` 无新增。
 - [ ] **J-2 回归确认**：I-1（弹窗实时刷新）、H-2（排序选中保持）、
   B-2/B-3/B-4、D-5~D-7 在新编码下复验通过后回填。

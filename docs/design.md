@@ -150,7 +150,7 @@ struct _CalFeature
 | `tooltip-enabled` | bool | true |
 | `tooltip-format` | string | `%Y-%m-%d %A %H:%M:%S` |
 
-- 阶段 3 追加：`traditional-calendar`、`week-start`、`day-text-priority`、`popup-layout`（**阶段 4 升级 v2 编码**，见 §3.19）、`paned-position`（见 §3.12；原 `traditional-enabled` 已合并入下拉取消）；阶段 4 追加：`worldclock-entries`（**单字符串**，元素 `名称|时区 id` 以 \x1f 分隔——批次 J 由字符串数组改定，见 §3.20）、`worldclock-per-row`（int，1|2，默认 1）。
+- 阶段 3 追加：`traditional-calendar`、`week-start`、`day-text-priority`、`popup-layout`（**阶段 4 升级 v2 编码**，见 §3.19）、`paned-position`（见 §3.12；原 `traditional-enabled` 已合并入下拉取消）；阶段 4 追加：`worldclock-entries`（**单字符串**，元素 `名称|时区 id` 以换行符分隔——批次 J 由字符串数组改定，见 §3.20）、`worldclock-per-row`（int，1|2，默认 1）。
 - SettingsStore 为 GObject，属性与 xfconf 双向同步；视图只连 store 信号，不直接碰 xfconf。
 
 ### 3.8 设置对话框
@@ -443,7 +443,7 @@ enable = false
 
 **数据模型与持久化**
 - 条目 = `{自定义名称, IANA 时区 id}`；列表按显示顺序**整体持久化**为 xfconf **单个字符串** `worldclock-entries`（**2026-11-08 批次 J 由字符串数组改定**：数组路径在 xfconfd 侧触发 "Got G_TYPE_STRV. Shouldn't happen anymore, right?"——官方明示不支持的遗留类型，实测反复写入拖垮会话[自动注销/卡死]；单字符串与 popup-layout/day-text-priority 同模式、走久经考验的 bind 路径）。
-- 元素编码 `名称|时区 id`，**元素间以 `\x1f`（单元分隔控制符）分隔**；解析按**最后一个 `|`** 切分——IANA 时区 id 不含 `|`，名称可含 `|`，无需转义。空串 = 仅本地行。
+- 元素编码 `名称|时区 id`，**元素间以换行符 `\n` 分隔**（批次 J 定稿：先选 `\x1f` 后发现 xfconfd 会将其序列化为 XML 1.0 非法的 `&#x1f;`，实测致整个 xfce4-panel.xml 解析失败——换行符为 XML 合法字符 #xA，且名称为 GtkEntry 单行输入天然不含换行、IANA id 亦不含）；解析按**最后一个 `|`** 切分——IANA 时区 id 不含 `|`，名称可含 `|`，无需转义。空串 = 仅本地行。
 - 不采用 xfconf 子树属性：每条目 2 键、重排/删除需额外键清理；单串整体读写即所见即所得，加载容错简单（非法元素跳过 + warning）。
 - Store `worldclock-entries` 为普通 string 属性（标准 `xfconf_g_property_bind` 双向绑定）；`worldclock-per-row`（int 1|2，默认 1）。
 - **时区校验**：`g_time_zone_new_identifier(id)`（GLib 2.68+，未知 id 返回 NULL、不回退不告警）非 NULL 即有效。加载旧配置遇无效 id → 跳过该条 + warning。

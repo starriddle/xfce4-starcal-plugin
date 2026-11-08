@@ -56,7 +56,10 @@ cal_worldclock_entries_parse (const gchar *encoded)
     if (encoded == NULL || *encoded == '\0')
         return entries;
 
-    elems = g_strsplit (encoded, "\x1f", -1);
+    /* 分隔符 = 换行符：XML 合法（\x1f 会被 xfconfd 序列化为 XML 1.0
+     * 非法的 &#x1f;，致整个频道文件解析失败——批次 J 实测）；名称为
+     * GtkEntry 单行输入天然不含换行，IANA id 亦不含 */
+    elems = g_strsplit (encoded, "\n", -1);
     for (i = 0; elems[i] != NULL; i++)
     {
         const gchar *elem = elems[i];
@@ -103,7 +106,7 @@ cal_worldclock_entries_encode (GPtrArray *entries)
         CalWorldclockEntry *entry = g_ptr_array_index (entries, i);
 
         if (i > 0)
-            g_string_append_c (out, '\x1f');
+            g_string_append_c (out, '\n');
         g_string_append_printf (out, "%s|%s", entry->name, entry->tz_id);
     }
     return g_string_free (out, FALSE);

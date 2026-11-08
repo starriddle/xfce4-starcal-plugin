@@ -15,7 +15,7 @@ swallow_warning (const gchar *domain, GLogLevelFlags level,
     (void) domain; (void) level; (void) message; (void) data;
 }
 
-/* ── 条目编解码（批次 J：单字符串持久化，元素 \x1f 分隔） ──────── */
+/* ── 条目编解码（批次 J：单字符串持久化，元素 \n 分隔） ──────── */
 
 static void
 test_entries_roundtrip (void)
@@ -24,7 +24,7 @@ test_entries_roundtrip (void)
     gchar *encoded;
 
     entries = cal_worldclock_entries_parse (
-        "东京|Asia/Tokyo\x1f纽约|America/New_York\x1f尼泊尔|Asia/Kathmandu");
+        "东京|Asia/Tokyo\n纽约|America/New_York\n尼泊尔|Asia/Kathmandu");
     g_assert_cmpuint (entries->len, ==, 3);
     g_assert_cmpstr (((CalWorldclockEntry *) g_ptr_array_index (entries, 0))->name, ==, "东京");
     g_assert_cmpstr (((CalWorldclockEntry *) g_ptr_array_index (entries, 0))->tz_id, ==, "Asia/Tokyo");
@@ -32,7 +32,7 @@ test_entries_roundtrip (void)
 
     encoded = cal_worldclock_entries_encode (entries);
     g_assert_cmpstr (encoded, ==,
-        "东京|Asia/Tokyo\x1f纽约|America/New_York\x1f尼泊尔|Asia/Kathmandu");
+        "东京|Asia/Tokyo\n纽约|America/New_York\n尼泊尔|Asia/Kathmandu");
     g_free (encoded);
     g_ptr_array_unref (entries);
 
@@ -80,7 +80,7 @@ test_entries_invalid_skipped (void)
     handler = g_log_set_handler (NULL, G_LOG_LEVEL_WARNING,
                                  swallow_warning, NULL);
     entries = cal_worldclock_entries_parse (
-        "没有分隔符\x1f|Asia/Tokyo\x1f名|\x1f名|Mars/Olympus\x1f东京|Asia/Tokyo");
+        "没有分隔符\n|Asia/Tokyo\n名|\n名|Mars/Olympus\n东京|Asia/Tokyo");
     g_log_remove_handler (NULL, handler);
 
     g_assert_cmpuint (entries->len, ==, 1);
