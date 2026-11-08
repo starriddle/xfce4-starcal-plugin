@@ -248,6 +248,7 @@ static const gchar grid_css[] =
     ".cal-header { font-weight: bold; opacity: 0.75; }\n"
     /* 弹窗内全部直角（2026-11-07 用户要求；Yaru 等主题按钮默认圆角） */
     "#calendar-popup button, #calendar-popup combobox { border-radius: 0; }\n"
+    "#calendar-popup separator { background-color: @borders; }\n"
     "#calendar-popup popover, popover { border-radius: 0; }\n";
 
 static void

@@ -333,10 +333,14 @@ cal_font_row_update (CalFontRowState *state)
     gboolean custom = state->store != NULL
         && cal_settings_store_get_font_enabled (state->store);
 
+    /* 批 R：程序化 set_font 会触发 font-set 信号 → syncing 防护，
+     * 否则默认字体串会覆盖用户已存的自定义字体配置 */
+    state->syncing = TRUE;
     gtk_font_chooser_set_font (
         GTK_FONT_CHOOSER (state->font_button),
         custom ? cal_settings_store_get_font (state->store)
                : state->default_font);
+    state->syncing = FALSE;
     gtk_widget_set_sensitive (state->font_button, custom);
     gtk_label_set_text (GTK_LABEL (state->state_label),
                         custom ? _ ("Selected font:") : _ ("Default font:"));
@@ -1072,6 +1076,7 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     dialog->store = g_object_ref (store);
 
     dialog->dialog = xfce_titled_dialog_new ();
+    gtk_widget_set_name (dialog->dialog, "calendar-settings");
     gtk_window_set_title (GTK_WINDOW (dialog->dialog), _("Calendar"));
     /* 阶段 6 U-1：内容区顶部"日历设置"标题与分割线删除（不再设副标题） */
     /* 阶段 6 验收批 O：窗口可调高度，内容按需滚动 */
@@ -1176,6 +1181,29 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
         gtk_container_add (GTK_CONTAINER (scroll), body);
         gtk_widget_set_vexpand (scroll, TRUE);
         gtk_box_pack_start (GTK_BOX (content), scroll, TRUE, TRUE, 0);
+    }
+
+    {
+        /* 分割线颜色 = 弹窗边框色 @borders（不硬编码，适配亮暗主题；
+         * 阶段 6 验收批 R：默认分隔色偏淡看不清）。进程为插件独占
+         * wrapper，screen 级 provider 安全 */
+        static gboolean css_done = FALSE;
+
+        if (!css_done)
+        {
+            GtkCssProvider *provider = gtk_css_provider_new ();
+            const gchar *css =
+                "#calendar-settings separator { "
+                "background-color: @borders; }";
+
+            gtk_css_provider_load_from_data (provider, css, -1, NULL);
+            gtk_style_context_add_provider_for_screen (
+                gdk_screen_get_default (),
+                GTK_STYLE_PROVIDER (provider),
+                GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+            g_object_unref (provider);
+            css_done = TRUE;
+        }
     }
 
     g_signal_connect (G_OBJECT (dialog->dialog), "response",
