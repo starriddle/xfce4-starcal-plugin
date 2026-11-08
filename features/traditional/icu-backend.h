@@ -22,6 +22,12 @@ G_BEGIN_DECLS
 void
 cal_trad_icu_init (void);
 
+/* 强制重探（阶段 6 U-1：探测点 = 启动/每次设置界面打开/启动后首次打开
+ * 弹窗——感知运行中途的 ICU 包安装/卸载）；重探后同步 festival-data
+ * 默认单例的注册状态。 */
+void
+cal_trad_icu_refresh (void);
+
 /* 探测结果（init 后有效） */
 gboolean
 cal_trad_icu_available (void);
@@ -30,6 +36,11 @@ cal_trad_icu_available (void);
  * 成功后同时刷新 festival-data 默认单例的注册状态。 */
 gboolean
 cal_trad_icu_probe (const gchar *const *candidate_sonames);
+
+/* 测试钩子（阶段 6 U-1）：覆盖 init/refresh 所用候选列表（NULL = 恢复
+ * 内置默认）——模拟运行中途 ICU 缺失/恢复的重探路径 */
+void
+cal_trad_icu_set_candidates (const gchar *const *candidates);
 
 /* 默认候选 soname 列表（NULL 结尾；测试恢复用） */
 const gchar *const *

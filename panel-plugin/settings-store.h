@@ -34,10 +34,21 @@ cal_settings_store_get_tooltip_enabled (CalSettingsStore *store);
 const gchar *
 cal_settings_store_get_tooltip_format (CalSettingsStore *store);
 
-/* ── 阶段 3 追加（design.md §3.12） ─────────────────────────────── */
+/* ── 阶段 3 追加（design.md §3.12；阶段 6 U-1 拆分） ───────────── */
 
-/* 传统历法：开关与选择合一；"none"=关闭（第一项"无"）；
- * 其他取值 "lunar-zh" / "icu:chinese" / "icu:buddhist" */
+/* 传统历法启用开关（阶段 6 U-1：与历法选择分离；缺省 FALSE）。
+ * 存量迁移见 cal_settings_store_new：旧值 "none" → FALSE + lunar-zh */
+gboolean
+cal_settings_store_get_traditional_enabled (CalSettingsStore *store);
+
+void
+cal_settings_store_set_traditional_enabled (CalSettingsStore *store,
+                                            gboolean          value);
+
+/* 传统历法选择：仅历法 id（无 "none"），缺省 "lunar-zh"；
+ * 取值 "lunar-zh" / "icu:chinese" / "icu:buddhist"。
+ * 注：所选历法缺失（如 ICU 卸载）时**保留该值**（缺失备注临时显示，
+ * design.md §3.22），由 UI 层决定渲染 */
 const gchar *
 cal_settings_store_get_traditional_calendar (CalSettingsStore *store);
 
@@ -101,6 +112,16 @@ cal_settings_store_get_worldclock_per_row (CalSettingsStore *store);
 
 void
 cal_settings_store_set_worldclock_per_row (CalSettingsStore *store, gint value);
+
+/* ── 阶段 6 追加（design.md §3.22） ────────────────────────────── */
+
+/* 面板字体（Pango 字体描述串，如 "Sans 12"；空 = 主题默认）。
+ * 仅对面板按钮文字与提示文字有效 */
+const gchar *
+cal_settings_store_get_font (CalSettingsStore *store);
+
+void
+cal_settings_store_set_font (CalSettingsStore *store, const gchar *font);
 
 G_END_DECLS
 

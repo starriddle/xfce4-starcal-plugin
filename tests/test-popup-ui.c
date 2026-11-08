@@ -332,10 +332,10 @@ test_traditional_settings_block (void)
         g_ptr_array_unref (cats);
     }
 
-    /* 结构：1 个合并下拉（ICU 可用 → 4 项）+ 启用/停用双列表；
-     * 经 state 直取列表计数（自定义设置块把状态挂在 "cal-trad-settings"） */
+    /* 结构（阶段 6 U-1 拆分后）：本块 = 节日选择（双列表），无下拉；
+     * 传统历法行（勾选+下拉）移入"月历面板"块（create_settings_row） */
     count_widgets (block, &combos, NULL);
-    g_assert_cmpint (combos, ==, 1);
+    g_assert_cmpint (combos, ==, 0);
 
     {
         GtkWidget *list_e = NULL, *list_d = NULL;
@@ -392,6 +392,100 @@ test_traditional_settings_block (void)
     gtk_widget_destroy (block);
 }
 
+/* ── 阶段 6 批次 A：传统历法行（启用勾选 + 历法下拉，U-1） ─────── */
+
+static void
+test_traditional_calendar_row (void)
+{
+    GtkWidget *row, *check = NULL, *combo = NULL;
+    GList *children, *iter;
+    CalSettingsStore *store;
+
+    cal_trad_icu_init ();
+
+    /* NULL store：缺省未启用 + 缺省历法；下拉无"无"选项 */
+    row = cal_traditional_create_calendar_row (NULL);
+    children = gtk_container_get_children (GTK_CONTAINER (row));
+    iter = children;
+    check = GTK_WIDGET (iter->data);
+    iter = iter->next;
+    iter = iter->next;              /* [check][label][combo] */
+    combo = GTK_WIDGET (iter->data);
+    g_list_free (children);
+
+    g_assert_true (GTK_IS_CHECK_BUTTON (check));
+    g_assert_false (gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (check)));
+    g_assert_cmpuint (
+        gtk_tree_model_iter_n_children (
+            gtk_combo_box_get_model (GTK_COMBO_BOX (combo)), NULL), ==, 3);
+    gtk_widget_destroy (row);
+
+    /* 有 store：启用 + 已选 ICU 历法 → 勾选态与下拉选中一致 */
+    store = g_object_new (CAL_TYPE_SETTINGS_STORE, NULL);
+    g_object_set (store, "traditional-enabled", TRUE,
+                  "traditional-calendar", "icu:chinese", NULL);
+    row = cal_traditional_create_calendar_row (store);
+    children = gtk_container_get_children (GTK_CONTAINER (row));
+    iter = children;
+    check = GTK_WIDGET (iter->data);
+    iter = iter->next;
+    iter = iter->next;
+    combo = GTK_WIDGET (iter->data);
+    g_list_free (children);
+
+    g_assert_true (gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (check)));
+    g_assert_cmpint (gtk_combo_box_get_active (GTK_COMBO_BOX (combo)), ==, 1);
+    gtk_widget_destroy (row);
+    g_object_unref (store);
+}
+
+/* 缺失备注（U-1）：ICU 探测失败 → 所选 ICU 历法附 (Missing) 保留并选中 */
+static void
+test_traditional_calendar_row_missing (void)
+{
+    GtkWidget *row, *combo = NULL;
+    GList *children, *iter;
+    CalSettingsStore *store;
+
+    /* 注入降级路径（探测失败），随行构建的 refresh 走缺失备注分支 */
+    {
+        const gchar *failing[] = { "libcal-no-such-icu.so", NULL };
+
+        cal_trad_icu_set_candidates (failing);
+        cal_trad_icu_refresh ();
+    }
+
+    store = g_object_new (CAL_TYPE_SETTINGS_STORE, NULL);
+    g_object_set (store, "traditional-enabled", TRUE,
+                  "traditional-calendar", "icu:buddhist", NULL);
+    row = cal_traditional_create_calendar_row (store);
+    children = gtk_container_get_children (GTK_CONTAINER (row));
+    for (iter = children; iter != NULL; iter = iter->next)
+        if (GTK_IS_COMBO_BOX_TEXT (iter->data))
+            combo = GTK_WIDGET (iter->data);
+    g_list_free (children);
+
+    g_assert_true (combo != NULL);
+    /* 内置农历（恒列出）+ 缺失备注的所选 ICU 项（仅此一项保留）= 2 */
+    g_assert_cmpuint (
+        gtk_tree_model_iter_n_children (
+            gtk_combo_box_get_model (GTK_COMBO_BOX (combo)), NULL), ==, 2);
+    g_assert_cmpint (gtk_combo_box_get_active (GTK_COMBO_BOX (combo)), ==, 1);
+    {
+        gchar *text = gtk_combo_box_text_get_active_text (
+            GTK_COMBO_BOX_TEXT (combo));
+
+        g_assert_nonnull (strstr (text, "Missing"));
+        g_free (text);
+    }
+    gtk_widget_destroy (row);
+    g_object_unref (store);
+
+    /* 恢复可用路径（本进程后续测试依赖） */
+    cal_trad_icu_set_candidates (NULL);
+    cal_trad_icu_refresh ();
+}
+
 static void
 test_grid_selection_signal (void)
 {
@@ -446,6 +540,8 @@ main (int argc, char *argv[])
         test_build_panel ();
         test_grid_selection_signal ();
         test_traditional_settings_block ();
+        test_traditional_calendar_row ();
+        test_traditional_calendar_row_missing ();
 
         if (show)
         {

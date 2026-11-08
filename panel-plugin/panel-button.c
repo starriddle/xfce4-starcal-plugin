@@ -16,6 +16,9 @@ struct _CalPanelButton
     XfcePanelPlugin *plugin;
     GtkWidget *button;      /* xfce_panel_create_toggle_button */
     GtkWidget *label;       /* 时间文本 */
+    GtkWidget *tooltip_label;     /* 自定义 tooltip 标签（阶段 6 U-1：
+                              * 字体设置须作用于提示文字 → query-tooltip
+                              * 自定义部件承载，字体随 font 设置） */
     gchar *format;          /* 主显示格式 */
     gchar *tooltip_format;  /* tooltip 独立格式 */
     gboolean tooltip_enabled;
@@ -45,8 +48,8 @@ cal_panel_button_render (CalPanelButton *button,
 
     if (button->tooltip_enabled)
         cal_panel_button_render_tooltip (button, now);
-    else if (gtk_widget_get_tooltip_text (button->button) != NULL)
-        gtk_widget_set_tooltip_text (button->button, NULL);
+    else if (gtk_widget_get_has_tooltip (button->button))
+        gtk_widget_set_has_tooltip (button->button, FALSE);
 }
 
 /* 仅刷新 tooltip（悬浮期间的 tooltip tick 走这里，不动标签） */
@@ -56,12 +59,74 @@ cal_panel_button_render_tooltip (CalPanelButton *button,
 {
     gchar *text;
 
-    /* 用纯文本 tooltip，避免格式串输出中的 & < > 破坏 markup */
+    /* 自定义 tooltip 标签（阶段 6 U-1：字体随设置）；文本 set_text
+     * 避免 & < > 破坏 markup；重新启用时恢复 has_tooltip（禁用分支
+     * 会关掉） */
+    gtk_widget_set_has_tooltip (button->button, TRUE);
     text = cal_format_render_or_default (now, button->tooltip_format,
                                          DEFAULT_TOOLTIP_FORMAT);
-    gtk_widget_set_tooltip_text (button->button, text);
+    gtk_label_set_text (GTK_LABEL (button->tooltip_label), text);
     g_free (text);
     gtk_widget_trigger_tooltip_query (button->button);
+}
+
+/* 字体应用（阶段 6 U-1）：仅面板按钮文字与提示文字；空 = 主题默认。
+ * 经 Pango 属性（gtk_widget_override_font 已弃用） */
+static void
+cal_panel_button_set_label_font (GtkWidget *label, PangoFontDescription *desc)
+{
+    PangoAttrList *attrs = pango_attr_list_new ();
+
+    if (desc != NULL)
+        pango_attr_list_insert (attrs, pango_attr_font_desc_new (desc));
+    gtk_label_set_attributes (GTK_LABEL (label), attrs);
+    pango_attr_list_unref (attrs);
+}
+
+static void
+cal_panel_button_apply_font (CalPanelButton *button)
+{
+    const gchar *font = (button->store != NULL)
+        ? cal_settings_store_get_font (button->store) : NULL;
+    PangoFontDescription *desc =
+        (font != NULL && *font != '\0')
+            ? pango_font_description_from_string (font) : NULL;
+
+    cal_panel_button_set_label_font (button->label, desc);
+    cal_panel_button_set_label_font (button->tooltip_label, desc);
+    if (desc != NULL)
+        pango_font_description_free (desc);
+}
+
+/* query-tooltip：提供自定义标签（每次调用需重设）；提示关闭时返回
+ * FALSE 不显示 */
+static gboolean
+cal_panel_button_query_tooltip (GtkWidget  *widget,
+                                gint        x,
+                                gint        y,
+                                gboolean    keyboard_mode,
+                                GtkTooltip *tooltip,
+                                CalPanelButton *button)
+{
+    (void) widget;
+    (void) x;
+    (void) y;
+    (void) keyboard_mode;
+
+    if (!button->tooltip_enabled)
+        return FALSE;
+    gtk_tooltip_set_custom (tooltip, button->tooltip_label);
+    return TRUE;
+}
+
+/* store "font" 变化 → 即时应用 */
+static void
+cal_panel_button_font_changed (GObject *store, GParamSpec *pspec,
+                               CalPanelButton *button)
+{
+    (void) store;
+    (void) pspec;
+    cal_panel_button_apply_font (button);
 }
 
 static void
@@ -193,6 +258,20 @@ cal_panel_button_new (XfcePanelPlugin  *plugin,
     gtk_container_add (GTK_CONTAINER (button->button), button->label);
     gtk_widget_show (button->label);
 
+    /* 自定义 tooltip 标签（阶段 6 U-1：字体作用于提示文字）；
+     * tooltip_enabled 初值 TRUE → has_tooltip 打开 */
+    button->tooltip_label = gtk_label_new (NULL);
+    g_object_ref_sink (button->tooltip_label);
+    gtk_widget_set_has_tooltip (button->button, TRUE);
+    g_signal_connect (G_OBJECT (button->button), "query-tooltip",
+                      G_CALLBACK (cal_panel_button_query_tooltip), button);
+
+    /* 字体（阶段 6 U-1）：初值 + 设置变化即时应用 */
+    cal_panel_button_apply_font (button);
+    if (button->store != NULL)
+        g_signal_connect (G_OBJECT (button->store), "notify::font",
+                          G_CALLBACK (cal_panel_button_font_changed), button);
+
     button->clock = cal_clock_new (60000);
     g_signal_connect (G_OBJECT (button->clock), "tick",
                       G_CALLBACK (cal_panel_button_tick), button);
@@ -320,6 +399,10 @@ cal_panel_button_free (CalPanelButton *button)
     cal_calendar_window_free (button->calendar);
     button->calendar = NULL;
 
+    if (button->store != NULL)
+        g_signal_handlers_disconnect_by_data (G_OBJECT (button->store),
+                                              button);
+    gtk_widget_destroy (button->tooltip_label);   /* ref_sink 持有 */
     g_free (button->format);
     g_free (button->tooltip_format);
     g_slice_free (CalPanelButton, button);

@@ -76,6 +76,22 @@ static const gchar *default_candidates[] =
     NULL,
 };
 
+/* 测试钩子覆盖（NULL = 用 default_candidates；icu-backend.h §U-1） */
+static const gchar *const *candidate_override = NULL;
+
+static const gchar *const *
+active_candidates (void)
+{
+    return (candidate_override != NULL) ? candidate_override
+                                        : default_candidates;
+}
+
+void
+cal_trad_icu_set_candidates (const gchar *const *candidates)
+{
+    candidate_override = candidates;
+}
+
 static const UChar utc_zone[] = { 'U', 'T', 'C', 0 };
 
 /* ICU 头文件（urename.h）在编译期把 API 名重命名为 <name>_<版本>（如
@@ -246,7 +262,16 @@ void
 cal_trad_icu_init (void)
 {
     if (!probed)
-        cal_trad_icu_probe (default_candidates);
+        cal_trad_icu_probe (active_candidates ());
+    register_calendars ();
+}
+
+void
+cal_trad_icu_refresh (void)
+{
+    /* 阶段 6 U-1：探测点（启动/设置界面打开/首开弹窗）重探一次，
+     * 感知运行中途的 ICU 包安装/卸载；注册状态随可用性同步 */
+    cal_trad_icu_probe (active_candidates ());
     register_calendars ();
 }
 
@@ -254,7 +279,7 @@ gboolean
 cal_trad_icu_available (void)
 {
     if (!probed)
-        cal_trad_icu_probe (default_candidates);
+        cal_trad_icu_probe (active_candidates ());
     return available;
 }
 

@@ -27,10 +27,17 @@ backend_by_id (const gchar *id)
         return NULL;
     if (g_strcmp0 (id, "lunar-zh") == 0)
         return (CalTradBackend *) cal_trad_backend_lunar_zh ();
-    if (g_strcmp0 (id, "icu:chinese") == 0)
-        return cal_trad_backend_icu_chinese ();
-    if (g_strcmp0 (id, "icu:buddhist") == 0)
-        return cal_trad_backend_icu_buddhist ();
+    if (g_strcmp0 (id, "icu:chinese") == 0
+        || g_strcmp0 (id, "icu:buddhist") == 0)
+    {
+        /* 阶段 6 U-1：所选 ICU 历法缺失（包卸载）→ NULL（配置值保留，
+         * 详情行隐藏；重装后下一次探测恢复） */
+        if (!cal_trad_icu_available ())
+            return NULL;
+        return (g_strcmp0 (id, "icu:chinese") == 0)
+            ? cal_trad_backend_icu_chinese ()
+            : cal_trad_backend_icu_buddhist ();
+    }
     g_warning ("traditional-calendar 未知历法 id \"%s\"，回退内置农历", id);
     return (CalTradBackend *) cal_trad_backend_lunar_zh ();
 }
@@ -42,26 +49,11 @@ cal_traditional_backend_from_setting (CalSettingsStore *store)
 
     if (store == NULL)
         return NULL;
+    /* 阶段 6 U-1：启用开关与历法选择分离——未启用或历法缺失（icu:* 而
+     * 运行时不可用）均返回 NULL（详情行隐藏、无农历兜底） */
+    if (!cal_settings_store_get_traditional_enabled (store))
+        return NULL;
     return backend_by_id (cal_settings_store_get_traditional_calendar (store));
-}
-
-void
-cal_traditional_apply_availability_policy (CalSettingsStore *store)
-{
-    const gchar *value;
-
-    g_return_if_fail (store == NULL || CAL_IS_SETTINGS_STORE (store));
-    if (store == NULL)
-        return;
-
-    cal_trad_icu_init ();
-    value = cal_settings_store_get_traditional_calendar (store);
-    if (value != NULL && g_str_has_prefix (value, "icu:")
-        && !cal_trad_icu_available ())
-    {
-        g_warning ("traditional-calendar=\"%s\" 但 ICU 不可用，回写 none", value);
-        cal_settings_store_set_traditional_calendar (store, "none");
-    }
 }
 
 /* ── 副行优先级：启用顺序解析 ──────────────────────────────────── */
@@ -372,7 +364,6 @@ cal_traditional_module_update (CalSettingsStore *store,
 typedef struct
 {
     CalSettingsStore *store;
-    GtkWidget *calendar_combo;
     GtkWidget *enabled_list;    /* 启用类别（GtkListBox） */
     GtkWidget *disabled_list;   /* 停用类别 */
     GtkWidget *btn_up;
@@ -694,75 +685,138 @@ on_priority_enable (GtkButton *button, TradSettingsState *state)
     priority_toggle_selected (state, FALSE);
 }
 
+/* "月历面板"块第二行的行状态（阶段 6 U-1：启用开关 + 历法选择分离） */
+typedef struct
+{
+    CalSettingsStore *store;    /* 引用（行销毁时解） */
+    GtkWidget *check;           /* traditional-enabled */
+    GtkWidget *combo;           /* traditional-calendar（无"无"选项） */
+    gboolean   syncing;
+} TradRowState;
+
 static void
-on_calendar_combo_changed (GtkComboBox *combo, TradSettingsState *state)
+on_calendar_combo_changed (GtkComboBox *combo, TradRowState *state)
 {
     gint active = gtk_combo_box_get_active (combo);
-    const gchar *values[] = { "none", "lunar-zh", "icu:chinese", "icu:buddhist" };
+    const gchar *values[] = { "lunar-zh", "icu:chinese", "icu:buddhist" };
 
-    if (state->store == NULL || state->syncing || active < 0 || active > 3)
+    if (state->store == NULL || state->syncing || active < 0 || active > 2)
         return;
-    cal_settings_store_set_traditional_calendar (state->store, values[active]);
+    cal_settings_store_set_traditional_calendar (state->store,
+                                                 values[active]);
 }
 
-/* 下拉项与设置值同步（ICU 不可用项不加入，design.md §3.12） */
+/* 下拉渲染（阶段 6 U-1，design.md §3.22）：无"无"选项；ICU 项仅在
+ * 可用时列出；**所选历法缺失 → 该项以缺失备注保留下拉**（仅此一项；
+ * 用户改选其他历法后，缺失项在下一次打开设置界面时消失） */
 static void
-calendar_combo_refresh (TradSettingsState *state)
+calendar_combo_refresh (TradRowState *state)
 {
     const gchar *current;
     struct { const gchar *id; const gchar *msgid; } entries[] = {
-        { "none",         N_ ("None") },
         { "lunar-zh",     N_ ("Lunar (built-in)") },
         { "icu:chinese",  N_ ("Lunar (ICU)") },
         { "icu:buddhist", N_ ("Buddhist (ICU)") },
     };
     gboolean icu_ok = cal_trad_icu_available ();
-    gint i, active = 0, visible = 0;
+    gint i, active = -1, visible = 0;
 
     state->syncing = TRUE;
     for (i = gtk_tree_model_iter_n_children (
-             gtk_combo_box_get_model (GTK_COMBO_BOX (state->calendar_combo)),
+             gtk_combo_box_get_model (GTK_COMBO_BOX (state->combo)),
              NULL) - 1;
          i >= 0; i--)
-        gtk_combo_box_text_remove (GTK_COMBO_BOX_TEXT (state->calendar_combo), i);
+        gtk_combo_box_text_remove (GTK_COMBO_BOX_TEXT (state->combo), i);
 
     current = cal_settings_store_get_traditional_calendar (state->store);
-    for (i = 0; i < 4; i++)
+    for (i = 0; i < 3; i++)
     {
         if (g_str_has_prefix (entries[i].id, "icu:") && !icu_ok)
             continue;                       /* 不可用：下拉不显示 ICU 项 */
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (state->calendar_combo),
+        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (state->combo),
                                         _ (entries[i].msgid));
         if (g_strcmp0 (entries[i].id, current) == 0)
             active = visible;
         visible++;
     }
-    gtk_combo_box_set_active (GTK_COMBO_BOX (state->calendar_combo), active);
+    /* 所选历法缺失：附缺失备注保留下拉并选中（追加位 = 当前条目数） */
+    if (active < 0 && current != NULL && *current != '\0')
+    {
+        gchar *text = g_strdup_printf ("%s (%s)", _ (current),
+                                       _ ("Missing"));
+
+        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (state->combo),
+                                        text);
+        active = visible;
+        g_free (text);
+    }
+    gtk_combo_box_set_active (GTK_COMBO_BOX (state->combo), active);
     state->syncing = FALSE;
 }
 
+/* ── 设置界面"月历面板"块第二行（阶段 6 U-1，design.md §3.22）──── */
+
+static void
+trad_row_state_free (gpointer data)
+{
+    TradRowState *state = data;
+
+    g_clear_object (&state->store);
+    g_slice_free (TradRowState, state);
+}
+
+static void
+on_traditional_check_toggled (GtkToggleButton *check, TradRowState *state)
+{
+    (void) check;
+    if (state->syncing || state->store == NULL)
+        return;
+    cal_settings_store_set_traditional_enabled (
+        state->store, gtk_toggle_button_get_active (check));
+}
+
+GtkWidget *
+cal_traditional_create_calendar_row (CalSettingsStore *store)
+{
+    TradRowState *state = g_slice_new0 (TradRowState);
+    GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *label;
+
+    state->store = (store != NULL) ? g_object_ref (store) : NULL;
+    cal_trad_icu_refresh ();        /* 设置界面打开 → 重探（探测点，§3.22） */
+
+    state->check = gtk_check_button_new ();
+    gtk_toggle_button_set_active (
+        GTK_TOGGLE_BUTTON (state->check),
+        store != NULL && cal_settings_store_get_traditional_enabled (store));
+    g_signal_connect (G_OBJECT (state->check), "toggled",
+                      G_CALLBACK (on_traditional_check_toggled), state);
+    gtk_box_pack_start (GTK_BOX (row), state->check, FALSE, FALSE, 0);
+
+    label = gtk_label_new (_ ("Traditional calendar:"));
+    gtk_box_pack_start (GTK_BOX (row), label, FALSE, FALSE, 0);
+
+    state->combo = gtk_combo_box_text_new ();
+    gtk_widget_set_hexpand (state->combo, TRUE);
+    gtk_box_pack_start (GTK_BOX (row), state->combo, TRUE, TRUE, 0);
+    calendar_combo_refresh (state);
+    g_signal_connect (G_OBJECT (state->combo), "changed",
+                      G_CALLBACK (on_calendar_combo_changed), state);
+
+    g_object_set_data_full (G_OBJECT (row), "cal-trad-row", state,
+                            trad_row_state_free);
+    return row;
+}
+
+/* 节日选择块：副行优先级双列表（阶段 6 U-1 拆分——传统历法行移入
+ * "月历面板"块，本块仅剩优先级列表） */
 static GtkWidget *
 traditional_create_settings_block (CalSettingsStore *store)
 {
     TradSettingsState *state = g_slice_new0 (TradSettingsState);
     GtkWidget *block = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
-    GtkWidget *calendar_row;
-    GtkWidget *label;
 
     state->store = (store != NULL) ? g_object_ref (store) : NULL;
-    cal_trad_icu_init ();
-
-    /* 传统历法合并下拉 */
-    calendar_row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
-    label = gtk_label_new (_ ("Traditional calendar:"));
-    gtk_box_pack_start (GTK_BOX (calendar_row), label, FALSE, FALSE, 0);
-    state->calendar_combo = gtk_combo_box_text_new ();
-    gtk_box_pack_start (GTK_BOX (calendar_row), state->calendar_combo,
-                        TRUE, TRUE, 0);
-    gtk_box_pack_start (GTK_BOX (block), calendar_row, FALSE, FALSE, 0);
-    calendar_combo_refresh (state);
-    g_signal_connect (G_OBJECT (state->calendar_combo), "changed",
-                      G_CALLBACK (on_calendar_combo_changed), state);
 
     /* 副行优先级：双列表 + 四按钮（上下排序 / 左右启停，用户确认） */
     {
@@ -875,6 +929,7 @@ static const CalFeature traditional_feature =
     traditional_get_popup_modules,
     traditional_get_day_text,
     traditional_create_settings_block,
+    cal_traditional_create_calendar_row,
 };
 
 const CalFeature *

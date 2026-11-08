@@ -340,6 +340,7 @@ static const CalFeature worldclock_feature =
     worldclock_get_popup_modules,
     NULL,                       /* 网格副行与世界时间无关 */
     cal_worldclock_create_settings_block,
+    NULL,                       /* 无"月历面板"行（阶段 6 U-1） */
 };
 
 const CalFeature *

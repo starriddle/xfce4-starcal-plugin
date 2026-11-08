@@ -18,6 +18,8 @@
 #define XFCONF_PROP_MONTH_LABEL_FORMAT "/month-label-format"
 #define XFCONF_PROP_WORLDCLOCK_ENTRIES "/worldclock-entries"
 #define XFCONF_PROP_WORLDCLOCK_PER_ROW "/worldclock-per-row"
+#define XFCONF_PROP_TRADITIONAL_ENABLED "/traditional-enabled"
+#define XFCONF_PROP_FONT               "/font"
 
 static const gchar *DEFAULT_FORMAT = "%H:%M";
 static const gchar *DEFAULT_TOOLTIP_FORMAT = "%Y-%m-%d %A %H:%M:%S";
@@ -41,6 +43,8 @@ struct _CalSettingsStore
                                  * 空 = 未添加；字符串数组路径触发 xfconfd
                                  * "Got G_TYPE_STRV" 缺陷已弃用） */
     gint worldclock_per_row;    /* 每行城市数 1|2 */
+    gboolean traditional_enabled;       /* 阶段 6 U-1：传统历法启用开关 */
+    gchar *font;                /* 面板字体（Pango 描述串；空 = 主题默认） */
 };
 
 enum
@@ -57,6 +61,8 @@ enum
     PROP_MONTH_LABEL_FORMAT,
     PROP_WORLDCLOCK_ENTRIES,
     PROP_WORLDCLOCK_PER_ROW,
+    PROP_TRADITIONAL_ENABLED,
+    PROP_FONT,
     N_PROPS
 };
 
@@ -76,6 +82,7 @@ cal_settings_store_finalize (GObject *object)
     g_clear_pointer (&store->day_text_priority, g_free);
     g_clear_pointer (&store->popup_layout, g_free);
     g_clear_pointer (&store->worldclock_entries, g_free);
+    g_clear_pointer (&store->font, g_free);
     g_clear_object (&store->channel);
 
     G_OBJECT_CLASS (cal_settings_store_parent_class)->finalize (object);
@@ -133,6 +140,14 @@ cal_settings_store_get_property (GObject *object,
 
         case PROP_WORLDCLOCK_PER_ROW:
             g_value_set_int (value, store->worldclock_per_row);
+            break;
+
+        case PROP_TRADITIONAL_ENABLED:
+            g_value_set_boolean (value, store->traditional_enabled);
+            break;
+
+        case PROP_FONT:
+            g_value_set_string (value, store->font);
             break;
 
         default:
@@ -204,6 +219,15 @@ cal_settings_store_set_property (GObject *object,
             store->worldclock_per_row = g_value_get_int (value);
             break;
 
+        case PROP_TRADITIONAL_ENABLED:
+            store->traditional_enabled = g_value_get_boolean (value);
+            break;
+
+        case PROP_FONT:
+            g_clear_pointer (&store->font, g_free);
+            store->font = g_value_dup_string (value);
+            break;
+
         default:
             G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
             break;
@@ -252,6 +276,12 @@ cal_settings_store_class_init (CalSettingsStoreClass *klass)
     cal_settings_store_props[PROP_WORLDCLOCK_PER_ROW] =
         g_param_spec_int ("worldclock-per-row", NULL, NULL, 1, 2, 1,
                           G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_TRADITIONAL_ENABLED] =
+        g_param_spec_boolean ("traditional-enabled", NULL, NULL, FALSE,
+                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_FONT] =
+        g_param_spec_string ("font", NULL, NULL, "",
+                             G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
     g_object_class_install_properties (object_class, N_PROPS, cal_settings_store_props);
 }
@@ -272,6 +302,8 @@ cal_settings_store_init (CalSettingsStore *store)
     store->month_label_format = g_strdup ("");
     store->worldclock_entries = g_strdup ("");
     store->worldclock_per_row = 1;
+    store->traditional_enabled = FALSE;
+    store->font = g_strdup ("");
 }
 
 CalSettingsStore *
@@ -329,6 +361,36 @@ cal_settings_store_new (XfcePanelPlugin *plugin)
                             G_TYPE_STRING, G_OBJECT (store), "worldclock-entries");
     xfconf_g_property_bind (store->channel, XFCONF_PROP_WORLDCLOCK_PER_ROW,
                             G_TYPE_INT, G_OBJECT (store), "worldclock-per-row");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_TRADITIONAL_ENABLED,
+                            G_TYPE_BOOLEAN, G_OBJECT (store),
+                            "traditional-enabled");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_FONT,
+                            G_TYPE_STRING, G_OBJECT (store), "font");
+
+    /* 传统历法 schema 迁移（阶段 6 U-1，design.md §3.22）：旧编码
+     * traditional-calendar="none"（=关闭且丢选择）拆分为
+     * traditional-enabled + 无 "none" 的 traditional-calendar。
+     * 迁移规则：旧 "none" → enabled=FALSE + calendar=lunar-zh；
+     * 其他既有值 → enabled=TRUE + calendar=原值 */
+    {
+        gchar *legacy = xfconf_channel_get_string (
+            store->channel, XFCONF_PROP_TRADITIONAL_CALENDAR, NULL);
+
+        if (legacy != NULL && g_strcmp0 (legacy, "none") == 0)
+        {
+            xfconf_channel_set_string (store->channel,
+                                       XFCONF_PROP_TRADITIONAL_CALENDAR,
+                                       "lunar-zh");
+            xfconf_channel_set_bool (store->channel,
+                                     XFCONF_PROP_TRADITIONAL_ENABLED, FALSE);
+        }
+        else if (legacy != NULL && *legacy != '\0')
+        {
+            xfconf_channel_set_bool (store->channel,
+                                     XFCONF_PROP_TRADITIONAL_ENABLED, TRUE);
+        }
+        g_free (legacy);
+    }
 
     return store;
 }
@@ -473,4 +535,33 @@ cal_settings_store_set_worldclock_per_row (CalSettingsStore *store, gint value)
 {
     g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
     g_object_set (store, "worldclock-per-row", CLAMP (value, 1, 2), NULL);
+}
+
+gboolean
+cal_settings_store_get_traditional_enabled (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), FALSE);
+    return store->traditional_enabled;
+}
+
+void
+cal_settings_store_set_traditional_enabled (CalSettingsStore *store,
+                                            gboolean          value)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "traditional-enabled", value, NULL);
+}
+
+const gchar *
+cal_settings_store_get_font (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
+    return store->font;
+}
+
+void
+cal_settings_store_set_font (CalSettingsStore *store, const gchar *font)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "font", font != NULL ? font : "", NULL);
 }

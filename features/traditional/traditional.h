@@ -30,15 +30,18 @@ cal_traditional_build_detail_text (CalSettingsStore *store, GDateTime *day);
 gchar *
 cal_traditional_build_tooltip_text (CalSettingsStore *store, GDateTime *day);
 
-/* ICU 可用性策略（design.md §3.12）：store 的 traditional-calendar 指向
- * icu:* 而运行时不可用 → 自动回写 "none"。插件 construct 后调用一次。 */
-void
-cal_traditional_apply_availability_policy (CalSettingsStore *store);
-
-/* 按设置值解析后端："none"/空 → NULL；未知 id → 回退内置农历并警告
- * （design.md §3.17）；icu:* 不可用 → NULL */
+/* 按设置值解析后端（阶段 6 U-1 起）：未启用（traditional-enabled=FALSE）
+ * 或历法缺失（icu:* 而运行时不可用）→ NULL；未知 id → 回退内置农历
+ * 并警告（design.md §3.17）。启用开关与历法选择分离后由本函数统一
+ * 施加语义。 */
 const CalTradBackend *
 cal_traditional_backend_from_setting (CalSettingsStore *store);
+
+/* 设置界面"月历面板"块第二行：启用勾选框 + "传统历法：" + 历法下拉
+ * （无"无"选项；所选历法缺失时该项附缺失备注并保留下拉，§3.22）。
+ * 返回值由调用方装箱释放。 */
+GtkWidget *
+cal_traditional_create_calendar_row (CalSettingsStore *store);
 
 /* 测试钩子：取设置区块内的启用/停用列表 widget（非传统历法块返回 FALSE） */
 gboolean

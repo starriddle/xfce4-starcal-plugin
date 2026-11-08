@@ -620,9 +620,8 @@ cal_worldclock_create_settings_block (CalSettingsStore *store)
         else state->btn_down = b;
     }
     gtk_box_pack_start (GTK_BOX (listrow), btns, FALSE, FALSE, 0);
-    gtk_box_pack_start (GTK_BOX (box), listrow, TRUE, TRUE, 0);
 
-    /* 每行城市数 1|2（批次 M 补齐 B-3） */
+    /* 每行城市数 1|2（批次 M 补齐 B-3；阶段 6 U-1 移到列表上方） */
     {
         GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
         GtkWidget *label = gtk_label_new (_ ("Cities per row:"));
@@ -640,6 +639,8 @@ cal_worldclock_create_settings_block (CalSettingsStore *store)
         gtk_box_pack_start (GTK_BOX (row), combo, FALSE, FALSE, 0);
         gtk_box_pack_start (GTK_BOX (box), row, FALSE, FALSE, 0);
     }
+
+    gtk_box_pack_start (GTK_BOX (box), listrow, TRUE, TRUE, 0);
 
     g_signal_connect (
         gtk_tree_view_get_selection (GTK_TREE_VIEW (state->treeview)),
