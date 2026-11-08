@@ -410,17 +410,25 @@ cal_settings_dialog_build_font_row (CalSettingsDialog *dialog,
                             cal_font_row_state_free);
 }
 
-/* 分块标题（阶段 6 U-1：加粗块名） */
+/* 分块标题（阶段 6 U-1：加粗块名；验收批 Q：块名与粗分割线同行，
+ * 线延伸至右缘——独立分割线取消） */
 static GtkWidget *
 cal_settings_dialog_section_header (const gchar *title)
 {
+    GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 8);
     GtkWidget *label = gtk_label_new (NULL);
+    GtkWidget *line = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
     gchar *markup = g_markup_printf_escaped ("<b>%s</b>", _(title));
 
     gtk_label_set_markup (GTK_LABEL (label), markup);
     gtk_widget_set_halign (label, GTK_ALIGN_START);
+    gtk_widget_set_valign (label, GTK_ALIGN_CENTER);
+    gtk_widget_set_size_request (line, -1, 5);
+    gtk_widget_set_valign (line, GTK_ALIGN_CENTER);
     g_free (markup);
-    return label;
+    gtk_box_pack_start (GTK_BOX (row), label, FALSE, FALSE, 0);
+    gtk_box_pack_start (GTK_BOX (row), line, TRUE, TRUE, 0);
+    return row;
 }
 
 
@@ -1025,12 +1033,6 @@ cal_settings_dialog_build_layout (CalSettingsDialog *dialog)
 }
 
 /* 块间分割线（阶段 6 U-1 五分块） */
-static GtkWidget *
-cal_settings_dialog_section_new_separator (void)
-{
-    return gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
-}
-
 /* 按 feature id 取设置内容块（阶段 6 U-1：五分块固定装配，对话框按
  * 功能 id 取块——装配结构本身是应用特定的） */
 static GtkWidget *
@@ -1104,9 +1106,6 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
 
     /* ② 月历面板 */
     gtk_box_pack_start (GTK_BOX (body),
-                        cal_settings_dialog_section_new_separator (),
-                        FALSE, FALSE, 6);
-    gtk_box_pack_start (GTK_BOX (body),
                         cal_settings_dialog_section_header (_ ("Month calendar")),
                         FALSE, FALSE, 0);
     {
@@ -1136,9 +1135,6 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
 
     /* ③ 世界时钟 */
     gtk_box_pack_start (GTK_BOX (body),
-                        cal_settings_dialog_section_new_separator (),
-                        FALSE, FALSE, 6);
-    gtk_box_pack_start (GTK_BOX (body),
                         cal_settings_dialog_section_header (_ ("World clock")),
                         FALSE, FALSE, 0);
     {
@@ -1151,9 +1147,6 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
 
     /* ④ 节日选择 */
     gtk_box_pack_start (GTK_BOX (body),
-                        cal_settings_dialog_section_new_separator (),
-                        FALSE, FALSE, 6);
-    gtk_box_pack_start (GTK_BOX (body),
                         cal_settings_dialog_section_header (_ ("Festival selection")),
                         FALSE, FALSE, 0);
     {
@@ -1165,9 +1158,6 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     }
 
     /* ⑤ 窗口布局 */
-    gtk_box_pack_start (GTK_BOX (body),
-                        cal_settings_dialog_section_new_separator (),
-                        FALSE, FALSE, 6);
     gtk_box_pack_start (GTK_BOX (body),
                         cal_settings_dialog_section_header (_ ("Window layout")),
                         FALSE, FALSE, 0);

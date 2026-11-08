@@ -303,6 +303,20 @@ paned_equalize_on_map (GtkWidget *box, gpointer user_data)
     g_idle_add (paned_equalize_on_idle, box);
 }
 
+/* 分割线（阶段 6 验收批 Q：统一加粗至早期 Paned 手柄量级 ~5px，
+ * 细线看不清） */
+static GtkWidget *
+thick_separator_new (GtkOrientation orientation)
+{
+    GtkWidget *sep = gtk_separator_new (orientation);
+
+    if (orientation == GTK_ORIENTATION_VERTICAL)
+        gtk_widget_set_size_request (sep, 5, -1);
+    else
+        gtk_widget_set_size_request (sep, -1, 5);
+    return sep;
+}
+
 GtkWidget *
 cal_popup_modules_build_panel (CalSettingsStore *store,
                                const gchar      *layout_encoded,
@@ -366,7 +380,7 @@ cal_popup_modules_build_panel (CalSettingsStore *store,
     hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
     lbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
     rbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
-    sep = gtk_separator_new (GTK_ORIENTATION_VERTICAL);
+    sep = thick_separator_new (GTK_ORIENTATION_VERTICAL);
     gtk_box_pack_start (GTK_BOX (hbox), lbox, TRUE, TRUE, 0);
     gtk_box_pack_start (GTK_BOX (hbox), sep, FALSE, FALSE, 0);
     gtk_box_pack_start (GTK_BOX (hbox), rbox, TRUE, TRUE, 0);
@@ -411,7 +425,7 @@ cal_popup_modules_build_panel (CalSettingsStore *store,
              * 2026-11-07 用户要求） */
             if (i > 0)
             {
-                GtkWidget *vsep = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
+                GtkWidget *vsep = thick_separator_new (GTK_ORIENTATION_HORIZONTAL);
 
                 gtk_widget_set_margin_top (vsep, 8);
                 gtk_widget_set_margin_bottom (vsep, 8);
