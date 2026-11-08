@@ -414,8 +414,9 @@ cal_settings_dialog_build_font_row (CalSettingsDialog *dialog,
                             cal_font_row_state_free);
 }
 
-/* 分块标题（阶段 6 U-1：加粗块名；验收批 Q：块名与粗分割线同行，
- * 线延伸至右缘——独立分割线取消） */
+/* 分块标题（阶段 6 U-1：加粗块名；验收批 Q：块名与分割线同行，
+ * 线延伸至右缘——独立分割线取消；批 R：线色 @borders；批 R2：恢复
+ * 原始粗细，用户复核 5px 过粗） */
 static GtkWidget *
 cal_settings_dialog_section_header (const gchar *title)
 {
@@ -427,7 +428,6 @@ cal_settings_dialog_section_header (const gchar *title)
     gtk_label_set_markup (GTK_LABEL (label), markup);
     gtk_widget_set_halign (label, GTK_ALIGN_START);
     gtk_widget_set_valign (label, GTK_ALIGN_CENTER);
-    gtk_widget_set_size_request (line, -1, 5);
     gtk_widget_set_valign (line, GTK_ALIGN_CENTER);
     g_free (markup);
     gtk_box_pack_start (GTK_BOX (row), label, FALSE, FALSE, 0);
