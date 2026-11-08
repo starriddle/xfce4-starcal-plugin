@@ -47,6 +47,7 @@ struct _CalSettingsDialog
     GtkWidget *tooltip_check;
     GtkWidget *week_start_combo;
     GtkWidget *month_format_entry;
+    gint section_row_height;    /* 板块间空行高（= 实测行高，构建时量取） */
     GtkWidget *tooltip_combo;
     GtkWidget *tooltip_entry;
 
@@ -1109,11 +1110,20 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     cal_settings_dialog_build_font_row (dialog, GTK_GRID (grid), 2);
     gtk_box_pack_start (GTK_BOX (body), grid, FALSE, FALSE, 0);
 
+    /* 空行高度 = 实际行高（批 R3 用户公式：行高 + 2×行间距——前后各
+     * 6px 间距 + 本空行恰为公式值）；量取格式行输入框的自然高度 */
+    gtk_widget_get_preferred_height (dialog->format_entry, NULL,
+                                     &dialog->section_row_height);
+
     /* ② 月历面板 */
     {
         GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Month calendar"));
+        GtkWidget *spacer = gtk_label_new (NULL);
 
-        gtk_widget_set_margin_top (hdr, 14);  /* 板块前空行（批 R3：6px 不显眼，加大） */
+        /* 空行（批 R3 公式：行高 + 前后各 6px 行间距） */
+        gtk_widget_set_size_request (spacer, -1,
+                                     dialog->section_row_height);
+        gtk_box_pack_start (GTK_BOX (body), spacer, FALSE, FALSE, 0);
         gtk_box_pack_start (GTK_BOX (body), hdr, FALSE, FALSE, 0);
     }
     {
@@ -1144,8 +1154,12 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     /* ③ 世界时钟 */
     {
         GtkWidget *hdr = cal_settings_dialog_section_header (_ ("World clock"));
+        GtkWidget *spacer = gtk_label_new (NULL);
 
-        gtk_widget_set_margin_top (hdr, 14);  /* 板块前空行（批 R3：6px 不显眼，加大） */
+        /* 空行（批 R3 公式：行高 + 前后各 6px 行间距） */
+        gtk_widget_set_size_request (spacer, -1,
+                                     dialog->section_row_height);
+        gtk_box_pack_start (GTK_BOX (body), spacer, FALSE, FALSE, 0);
         gtk_box_pack_start (GTK_BOX (body), hdr, FALSE, FALSE, 0);
     }
     {
@@ -1159,8 +1173,12 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     /* ④ 节日选择 */
     {
         GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Festival selection"));
+        GtkWidget *spacer = gtk_label_new (NULL);
 
-        gtk_widget_set_margin_top (hdr, 14);  /* 板块前空行（批 R3：6px 不显眼，加大） */
+        /* 空行（批 R3 公式：行高 + 前后各 6px 行间距） */
+        gtk_widget_set_size_request (spacer, -1,
+                                     dialog->section_row_height);
+        gtk_box_pack_start (GTK_BOX (body), spacer, FALSE, FALSE, 0);
         gtk_box_pack_start (GTK_BOX (body), hdr, FALSE, FALSE, 0);
     }
     {
@@ -1174,8 +1192,12 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     /* ⑤ 窗口布局 */
     {
         GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Window layout"));
+        GtkWidget *spacer = gtk_label_new (NULL);
 
-        gtk_widget_set_margin_top (hdr, 14);  /* 板块前空行（批 R3：6px 不显眼，加大） */
+        /* 空行（批 R3 公式：行高 + 前后各 6px 行间距） */
+        gtk_widget_set_size_request (spacer, -1,
+                                     dialog->section_row_height);
+        gtk_box_pack_start (GTK_BOX (body), spacer, FALSE, FALSE, 0);
         gtk_box_pack_start (GTK_BOX (body), hdr, FALSE, FALSE, 0);
     }
     {
