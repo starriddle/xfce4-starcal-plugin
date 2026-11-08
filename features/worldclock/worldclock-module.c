@@ -160,6 +160,12 @@ wc_rebuild_rows (CalSettingsStore *store, GtkWidget *rows_box)
         in_row++;
     }
     g_ptr_array_unref (cells);
+
+    /* 重建的新行必须自行 show：弹窗关闭只是 hide（窗口与模块复用），
+     * 初始 show_all 不会再跑——不 show 则新行不可见（批次 I：设置增删
+     * 城市后弹窗模块"无变化"、调整布局整面板重建才显示的根因；
+     * 同阶段 3 批次 G 教训） */
+    gtk_widget_show_all (rows_box);
 }
 
 /* store 变化（connect_object 到模块 widget，widget 销毁自动断开） */
