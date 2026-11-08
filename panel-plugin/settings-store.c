@@ -39,6 +39,9 @@ struct _CalSettingsStore
     gchar **worldclock_entries; /* 世界时间城市列表（STRV，元素"名称|时区"；
                                  * 恒非 NULL——空列表 = {NULL}） */
     gint worldclock_per_row;    /* 每行城市数 1|2 */
+    guint in_xfconf_sync;       /* xfconf→GObject 回填中（抑制 notify 回写） */
+    gulong wc_entries_channel_handler;  /* channel property-changed（外部变化） */
+    gulong wc_entries_notify_handler;   /* 本对象 notify（写回 xfconf） */
 };
 
 enum
@@ -62,6 +65,53 @@ static GParamSpec *cal_settings_store_props[N_PROPS] = { NULL, };
 
 G_DEFINE_TYPE (CalSettingsStore, cal_settings_store, G_TYPE_OBJECT)
 
+/* ── 世界时间条目手动同步（批次 H） ──────────────────────────────
+ * xfconf_g_property_bind 对 G_TYPE_STRV 的 GObject→xfconf 方向静默失败
+ * （写入变成空数组、重载即丢，批次 H 实测）——标量属性仍走 bind，
+ * STRV 改 get/set_string_list + 双向信号手动同步，防回写环用计数器 */
+
+/* xfconf 现值 → GObject 属性（in_xfconf_sync 抑制 notify 回写） */
+static void
+wc_store_apply_from_xfconf (CalSettingsStore *store)
+{
+    gchar **list = xfconf_channel_get_string_list (
+        store->channel, XFCONF_PROP_WORLDCLOCK_ENTRIES);
+
+    store->in_xfconf_sync++;
+    g_object_set (store, "worldclock-entries",
+                  (const gchar * const *) list, NULL);
+    store->in_xfconf_sync--;
+    g_strfreev (list);
+}
+
+/* xfconf 外部变化（xfconf-query/其他进程）→ 回填 */
+static void
+wc_on_channel_entries_changed (XfconfChannel *channel,
+                               const gchar *property,
+                               const GValue *value,
+                               CalSettingsStore *store)
+{
+    (void) channel;
+    (void) property;
+    (void) value;
+    wc_store_apply_from_xfconf (store);
+}
+
+/* 本对象属性变化（UI 写入）→ 写回 xfconf */
+static void
+wc_on_entries_notify (GObject *object, GParamSpec *pspec,
+                      CalSettingsStore *store)
+{
+    (void) object;
+    (void) pspec;
+    if (store->in_xfconf_sync > 0)
+        return;
+    xfconf_channel_set_string_list (store->channel,
+                                    XFCONF_PROP_WORLDCLOCK_ENTRIES,
+                                    (const gchar * const *)
+                                        store->worldclock_entries);
+}
+
 static void
 cal_settings_store_finalize (GObject *object)
 {
@@ -73,6 +123,12 @@ cal_settings_store_finalize (GObject *object)
     g_clear_pointer (&store->traditional_calendar, g_free);
     g_clear_pointer (&store->day_text_priority, g_free);
     g_clear_pointer (&store->popup_layout, g_free);
+    if (store->wc_entries_channel_handler != 0)
+        g_signal_handler_disconnect (store->channel,
+                                     store->wc_entries_channel_handler);
+    if (store->wc_entries_notify_handler != 0)
+        g_signal_handler_disconnect (store,
+                                     store->wc_entries_notify_handler);
     g_clear_pointer (&store->worldclock_entries, g_strfreev);
     g_clear_object (&store->channel);
 
@@ -326,10 +382,28 @@ cal_settings_store_new (XfcePanelPlugin *plugin)
                             G_TYPE_INT, G_OBJECT (store), "paned-position");
     xfconf_g_property_bind (store->channel, XFCONF_PROP_MONTH_LABEL_FORMAT,
                             G_TYPE_STRING, G_OBJECT (store), "month-label-format");
-    xfconf_g_property_bind (store->channel, XFCONF_PROP_WORLDCLOCK_ENTRIES,
-                            G_TYPE_STRV, G_OBJECT (store), "worldclock-entries");
     xfconf_g_property_bind (store->channel, XFCONF_PROP_WORLDCLOCK_PER_ROW,
                             G_TYPE_INT, G_OBJECT (store), "worldclock-per-row");
+
+    /* 世界时间条目：手动同步（不走 bind，见文件头批次 H 注记）。
+     * 构造期先直接回填字段（不经 notify，避免空默认写回覆盖现值） */
+    if (xfconf_channel_has_property (store->channel,
+                                     XFCONF_PROP_WORLDCLOCK_ENTRIES))
+    {
+        gchar **list = xfconf_channel_get_string_list (
+            store->channel, XFCONF_PROP_WORLDCLOCK_ENTRIES);
+
+        g_strfreev (store->worldclock_entries);
+        store->worldclock_entries =
+            (list != NULL) ? list : g_new0 (gchar *, 1);
+    }
+    store->wc_entries_channel_handler =
+        g_signal_connect (store->channel,
+                          "property-changed::" XFCONF_PROP_WORLDCLOCK_ENTRIES,
+                          G_CALLBACK (wc_on_channel_entries_changed), store);
+    store->wc_entries_notify_handler =
+        g_signal_connect (store, "notify::worldclock-entries",
+                          G_CALLBACK (wc_on_entries_notify), store);
 
     return store;
 }
