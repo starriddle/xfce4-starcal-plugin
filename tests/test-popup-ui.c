@@ -340,6 +340,7 @@ test_traditional_settings_block (void)
     {
         GtkWidget *list_e = NULL, *list_d = NULL;
         GList *rows_e, *rows_d;
+        CalSettingsStore *store;
 
         g_assert_true (cal_traditional_settings_get_lists (block, &list_e, &list_d));
         rows_e = gtk_container_get_children (GTK_CONTAINER (list_e));
@@ -350,6 +351,42 @@ test_traditional_settings_block (void)
         g_assert_cmpuint (enabled_rows, >=, 3);
         g_list_free (rows_e);
         g_list_free (rows_d);
+
+        /* 批次 N（阶段 5）：非空存储序 → 启用行按存储顺序渲染
+         * （此前按发现序忽略存储序，重开设置回到字母序的显示 bug）；
+         * 未列出的类别进停用列表。store 经 g_object_new 直建（无面板
+         * 依赖；xfconf 绑定在 _new 中，此处不涉及） */
+        store = g_object_new (CAL_TYPE_SETTINGS_STORE, NULL);
+        g_object_set (store, "day-text-priority",
+                      "chinese-traditional-festival,chinese-solar-term,"
+                      "chinese-modern-observance", NULL);
+        {
+            GtkWidget *block2 =
+                cal_feature_traditional ()->create_settings_block (store);
+            GtkWidget *le = NULL, *ld = NULL;
+            const gchar *want[] = { "chinese-traditional-festival",
+                                    "chinese-solar-term",
+                                    "chinese-modern-observance" };
+            gsize wi;
+
+            g_assert_true (cal_traditional_settings_get_lists (block2,
+                                                               &le, &ld));
+            rows_e = gtk_container_get_children (GTK_CONTAINER (le));
+            g_assert_cmpuint (g_list_length (rows_e), ==, 3);
+            for (wi = 0; wi < G_N_ELEMENTS (want); wi++, rows_e = rows_e->next)
+            {
+                const gchar *id = g_object_get_data (
+                    G_OBJECT (rows_e->data), "cal-category-id");
+
+                g_assert_cmpstr (id, ==, want[wi]);
+            }
+            g_list_free (rows_e);
+            rows_d = gtk_container_get_children (GTK_CONTAINER (ld));
+            g_assert_cmpuint (g_list_length (rows_d), >=, 2);
+            g_list_free (rows_d);
+            gtk_widget_destroy (block2);
+        }
+        g_object_unref (store);
     }
 
     gtk_widget_destroy (block);

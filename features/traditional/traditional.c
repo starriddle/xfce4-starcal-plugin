@@ -458,24 +458,49 @@ priority_list_refresh (TradSettingsState *state)
                               GTK_WIDGET (iter->data));
     g_list_free (children);
 
-    for (i = 0; i < cats->len; i++)
+    if (order == NULL)
     {
-        CalFestivalCategory *cat = g_ptr_array_index (cats, i);
-        gboolean enabled = (order == NULL);   /* 空 = 全部启用 */
-        GtkWidget *row;
-
-        for (j = 0; order != NULL && order[j] != NULL; j++)
+        /* 空设置 = 全部启用、按类别发现序（与源链默认序一致） */
+        for (i = 0; i < cats->len; i++)
         {
-            if (g_strcmp0 (order[j], cat->type_id) == 0)
-            {
-                enabled = TRUE;
-                break;
-            }
+            CalFestivalCategory *cat = g_ptr_array_index (cats, i);
+
+            gtk_list_box_insert (GTK_LIST_BOX (state->enabled_list),
+                                 category_row_new (cat->type_id,
+                                                   cat->display_name), -1);
         }
-        row = category_row_new (cat->type_id, cat->display_name);
-        gtk_list_box_insert (GTK_LIST_BOX (enabled ? state->enabled_list
-                                                   : state->disabled_list),
-                             row, -1);
+    }
+    else
+    {
+        /* 非空设置：启用行按存储顺序渲染（批次 N 修复——此前按发现序
+         * 插入、忽略存储序，重开设置总是回到字母序，同阶段 4 批次 G
+         * 布局列表问题）；未列出的类别 = 停用（发现序追加） */
+        for (j = 0; order[j] != NULL; j++)
+            for (i = 0; i < cats->len; i++)
+            {
+                CalFestivalCategory *cat = g_ptr_array_index (cats, i);
+
+                if (g_strcmp0 (order[j], cat->type_id) == 0)
+                {
+                    gtk_list_box_insert (
+                        GTK_LIST_BOX (state->enabled_list),
+                        category_row_new (cat->type_id, cat->display_name),
+                        -1);
+                    break;
+                }
+            }
+        for (i = 0; i < cats->len; i++)
+        {
+            CalFestivalCategory *cat = g_ptr_array_index (cats, i);
+            gboolean listed = FALSE;
+
+            for (j = 0; order[j] != NULL && !listed; j++)
+                listed = g_strcmp0 (order[j], cat->type_id) == 0;
+            if (!listed)
+                gtk_list_box_insert (
+                    GTK_LIST_BOX (state->disabled_list),
+                    category_row_new (cat->type_id, cat->display_name), -1);
+        }
     }
     g_strfreev (order);
     g_ptr_array_unref (cats);
