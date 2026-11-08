@@ -1201,7 +1201,7 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
                                         GTK_POLICY_AUTOMATIC);
         gtk_container_add (GTK_CONTAINER (scroll), body);
         gtk_widget_set_vexpand (scroll, TRUE);
-        gtk_box_pack_start (GTK_BOX (body), scroll, TRUE, TRUE, 0);
+        gtk_box_pack_start (GTK_BOX (content), scroll, TRUE, TRUE, 0);
     }
 
     g_signal_connect (G_OBJECT (dialog->dialog), "response",
