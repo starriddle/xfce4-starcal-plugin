@@ -47,17 +47,19 @@ cal_worldclock_tz_is_valid (const gchar *tz_id)
 }
 
 GPtrArray *
-cal_worldclock_entries_parse (const gchar *const *encoded)
+cal_worldclock_entries_parse (const gchar *encoded)
 {
     GPtrArray *entries = cal_worldclock_entries_new ();
+    gchar **elems;
     gsize i;
 
-    if (encoded == NULL)
+    if (encoded == NULL || *encoded == '\0')
         return entries;
 
-    for (i = 0; encoded[i] != NULL; i++)
+    elems = g_strsplit (encoded, "\x1f", -1);
+    for (i = 0; elems[i] != NULL; i++)
     {
-        const gchar *elem = encoded[i];
+        const gchar *elem = elems[i];
         const gchar *sep;           /* 最后一个 '|'：名称可含 '|' */
         CalWorldclockEntry *entry;
         gchar *name, *tz_id;
@@ -83,25 +85,28 @@ cal_worldclock_entries_parse (const gchar *const *encoded)
         entry->tz_id = tz_id;
         g_ptr_array_add (entries, entry);
     }
+    g_strfreev (elems);
     return entries;
 }
 
-gchar **
+gchar *
 cal_worldclock_entries_encode (GPtrArray *entries)
 {
-    gchar **out;
+    GString *out;
     guint i;
 
     g_return_val_if_fail (entries != NULL, NULL);
 
-    out = g_new0 (gchar *, entries->len + 1);
+    out = g_string_new (NULL);
     for (i = 0; i < entries->len; i++)
     {
         CalWorldclockEntry *entry = g_ptr_array_index (entries, i);
 
-        out[i] = g_strdup_printf ("%s|%s", entry->name, entry->tz_id);
+        if (i > 0)
+            g_string_append_c (out, '\x1f');
+        g_string_append_printf (out, "%s|%s", entry->name, entry->tz_id);
     }
-    return out;
+    return g_string_free (out, FALSE);
 }
 
 /* ── UTC 偏移量 ───────────────────────────────────────────────── */

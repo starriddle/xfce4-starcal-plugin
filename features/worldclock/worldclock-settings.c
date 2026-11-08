@@ -28,7 +28,7 @@ typedef struct
     GtkWidget *btn_add, *btn_del, *btn_up, *btn_down;
     GPtrArray *zones;           /* 候选表（区块生命周期缓存） */
     gboolean writing;           /* 本区块写 store 时不回刷（防抖） */
-    gchar **last_written;       /* 最近写入 xfconf 的编码值——DBus 回显
+    gchar *last_written;        /* 最近写入 xfconf 的编码串——DBus 回显
                                  * 异步到达时与 store 现值相同则跳过刷新
                                  * （批次 H：回显曾冲掉排序后的选中态） */
     gulong store_handler;       /* store 为 GObject 而 state 是普通结构——
@@ -45,7 +45,7 @@ wc_settings_state_free (gpointer data)
     if (state->store_handler != 0)
         g_signal_handler_disconnect (state->store, state->store_handler);
     g_ptr_array_unref (state->zones);
-    g_clear_pointer (&state->last_written, g_strfreev);
+    g_clear_pointer (&state->last_written, g_free);
     g_clear_object (&state->store);
     g_slice_free (CalWcSettingsState, state);
 }
@@ -57,7 +57,7 @@ static void
 wc_settings_refresh (CalWcSettingsState *state)
 {
     GtkTreeIter iter;
-    const gchar * const *encoded;
+    const gchar *encoded;
     GPtrArray *entries;
     gchar *sel_name = NULL, *sel_tz = NULL;
     guint i;
@@ -127,7 +127,7 @@ wc_settings_on_store_changed (GObject *store, GParamSpec *pspec,
                               gpointer user_data)
 {
     CalWcSettingsState *state = user_data;
-    const gchar * const *current =
+    const gchar *current =
         cal_settings_store_get_worldclock_entries (state->store);
 
     (void) store;
@@ -136,8 +136,7 @@ wc_settings_on_store_changed (GObject *store, GParamSpec *pspec,
         return;
     /* 回显抑制：DBus echo 到达时 store 现值 == 本区块最近写入值 → 跳过
      * （避免重建列表冲掉选中，批次 H） */
-    if (state->last_written != NULL && current != NULL
-        && g_strv_equal ((const gchar * const *) state->last_written, current))
+    if (g_strcmp0 (state->last_written, current) == 0)
         return;
     wc_settings_refresh (state);
 }
@@ -149,7 +148,7 @@ wc_settings_commit (CalWcSettingsState *state)
     GtkTreeIter iter;
     gboolean valid;
     GPtrArray *entries = cal_worldclock_entries_new ();
-    gchar **encoded;
+    gchar *encoded;
 
     valid = gtk_tree_model_get_iter_first (GTK_TREE_MODEL (state->model),
                                            &iter);
@@ -167,10 +166,9 @@ wc_settings_commit (CalWcSettingsState *state)
     g_ptr_array_unref (entries);
 
     state->writing = TRUE;
-    cal_settings_store_set_worldclock_entries (state->store,
-                                               (const gchar * const *) encoded);
+    cal_settings_store_set_worldclock_entries (state->store, encoded);
     state->writing = FALSE;
-    g_clear_pointer (&state->last_written, g_strfreev);
+    g_clear_pointer (&state->last_written, g_free);
     state->last_written = encoded;      /* 留作回显比对（commit 接管释放） */
 }
 

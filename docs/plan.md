@@ -154,7 +154,7 @@ docs/
 | **D 世界时间设置区块** | 三列列表 + 符号按钮 + 添加对话框（4.6） | 离屏渲染 + store 联动断言——**完成 2026-11-08（2b51860）：meson test 5/5 零警告** |
 | **E 收尾** | 汇总测试 + i18n + 文档/验收清单（4.7） | 全量 meson test → 交用户人工验收（含移除清理与数据迁移验证）——**完成 2026-11-08：pot 44 条/zh_CN 全翻/清单就绪，待用户按 manual-test-checklist-stage4.md 验收** |
 
-依赖：A 为地基（频道/目录均为一次性 schema 变更，阶段未发布直接改，同阶段 3 `traditional-enabled` 先例）；B/C/D 依赖 A（互不依赖，串行实施）；E 收尾。**阶段 4 批次 A–E 编码完成；验收修复批次 F（旧频道清空/迁移护栏/城市下拉）→ G（布局列表排序/中文化/选中/世界时钟定名/tooltip 去重）→ H（STRV bind 失败改手动同步修持久化 + 回显抑制/选中保持）→ I（弹窗模块重建行未 show——弹窗 hide 复用窗口，重修 show_all）——待用户重验。**
+依赖：A 为地基（频道/目录均为一次性 schema 变更，阶段未发布直接改，同阶段 3 `traditional-enabled` 先例）；B/C/D 依赖 A（互不依赖，串行实施）；E 收尾。**阶段 4 批次 A–E 编码完成；验收修复批次 F（旧频道清空/迁移护栏/城市下拉）→ G（布局列表排序/中文化/选中/世界时钟定名/tooltip 去重）→ H（STRV bind 失败改手动同步修持久化 + 回显抑制/选中保持）→ I（弹窗模块重建行未 show——弹窗 hide 复用窗口，重修 show_all）→ J（**会话级稳定性**：worldclock-entries 字符串数组触发 xfconfd "Got G_TYPE_STRV" 缺陷致注销/卡死，改单字符串持久化与 popup-layout/day-text-priority 统一）——待用户重验。**
 
 ### 阶段 5：节气（已预留，用户确认纳入计划）
 - [ ] `features/traditional/solar-terms.c`：节气数据选型（天文算法 vs 年度数据表，届时定）

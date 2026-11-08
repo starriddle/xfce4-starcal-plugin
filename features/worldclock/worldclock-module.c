@@ -95,7 +95,7 @@ wc_rebuild_rows (CalSettingsStore *store, GtkWidget *rows_box)
 {
     GtkContainer *box = GTK_CONTAINER (rows_box);
     GPtrArray *rows = wc_rows_get (rows_box);
-    const gchar * const *encoded;
+    const gchar *encoded;
     GPtrArray *entries;
     GPtrArray *cells;           /* 顺序与 rows 对齐的城市格 */
     gint per_row;

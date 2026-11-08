@@ -1,11 +1,14 @@
 /*
  * features/worldclock/worldclock.h - 世界时钟数据层（design.md §3.20，阶段 4）
  *
- * 条目 = {自定义名称, IANA 时区 id}；xfconf 字符串数组元素编码 "名称|时区"，
- * 解析按最后一个 "|" 切分（IANA id 不含 "|"，名称可含）。时区校验 =
- * g_time_zone_new 往返比对（GLib 对未知 id 静默回退 UTC → 往返不一致即无效）。
- * 候选表来自 /usr/share/zoneinfo/zone.tab（缺则 zone1970.tab，再缺则内置常用
- * 表）；tzdata 为 GTimeZone 既有运行时依赖，无新增系统包。
+ * 条目 = {自定义名称, IANA 时区 id}；持久化为**单个字符串**（批次 J：
+ * 字符串数组在 xfconfd 侧触发 "Got G_TYPE_STRV. Shouldn't happen anymore"
+ * ——数组路径不被支持且曾拖垮会话；改为与 popup-layout/day-text-priority
+ * 相同的单字符串模式）：元素编码 "名称|时区"，元素间以 \x1f 分隔，
+ * 解析按最后一个 "|" 切分（IANA id 不含 "|"，名称可含）。
+ * 时区校验 = g_time_zone_new_identifier（未知 id 返回 NULL → 无效）。
+ * 候选表来自 /usr/share/zoneinfo/zone.tab（缺则 zone1970.tab，再缺则内置
+ * 常用表）；tzdata 为 GTimeZone 既有运行时依赖，无新增系统包。
  */
 
 #ifndef __CAL_WORLDCLOCK_H__
@@ -39,14 +42,15 @@ GPtrArray *
 cal_worldclock_entries_new (void);
 
 /*
- * xfconf 数组元素 → 条目数组（new 出的数组挂 free func）。非法元素
- * （缺 "|"、名称/时区为空、时区校验不过）警告并跳过，绝不中断。
+ * 持久化串 → 条目数组（new 出的数组挂 free func）。元素按 \x1f 切分，
+ * 非法元素（缺 "|"、名称/时区为空、时区校验不过）警告并跳过，绝不中断；
+ * NULL/空串 = 无条目。
  */
 GPtrArray *
-cal_worldclock_entries_parse (const gchar *const *encoded);
+cal_worldclock_entries_parse (const gchar *encoded);
 
-/* 条目数组 → xfconf 数组元素（g_strfreev 释放；空数组 → {NULL}） */
-gchar **
+/* 条目数组 → 持久化串（g_free 释放；空数组 → ""） */
+gchar *
 cal_worldclock_entries_encode (GPtrArray *entries);
 
 /* IANA 时区 id 校验（NULL/空/未知 id → FALSE） */

@@ -36,12 +36,11 @@ struct _CalSettingsStore
     gchar *popup_layout;
     gint paned_position;
     gchar *month_label_format;  /* 月历年月标签格式（空=locale %B %Y） */
-    gchar **worldclock_entries; /* 世界时间城市列表（STRV，元素"名称|时区"；
-                                 * 恒非 NULL——空列表 = {NULL}） */
+    gchar *worldclock_entries;  /* 世界时间城市列表持久化串（批次 J 起为
+                                 * 单字符串：元素"名称|时区"以 \x1f 分隔，
+                                 * 空 = 未添加；字符串数组路径触发 xfconfd
+                                 * "Got G_TYPE_STRV" 缺陷已弃用） */
     gint worldclock_per_row;    /* 每行城市数 1|2 */
-    guint in_xfconf_sync;       /* xfconf→GObject 回填中（抑制 notify 回写） */
-    gulong wc_entries_channel_handler;  /* channel property-changed（外部变化） */
-    gulong wc_entries_notify_handler;   /* 本对象 notify（写回 xfconf） */
 };
 
 enum
@@ -65,53 +64,6 @@ static GParamSpec *cal_settings_store_props[N_PROPS] = { NULL, };
 
 G_DEFINE_TYPE (CalSettingsStore, cal_settings_store, G_TYPE_OBJECT)
 
-/* ── 世界时间条目手动同步（批次 H） ──────────────────────────────
- * xfconf_g_property_bind 对 G_TYPE_STRV 的 GObject→xfconf 方向静默失败
- * （写入变成空数组、重载即丢，批次 H 实测）——标量属性仍走 bind，
- * STRV 改 get/set_string_list + 双向信号手动同步，防回写环用计数器 */
-
-/* xfconf 现值 → GObject 属性（in_xfconf_sync 抑制 notify 回写） */
-static void
-wc_store_apply_from_xfconf (CalSettingsStore *store)
-{
-    gchar **list = xfconf_channel_get_string_list (
-        store->channel, XFCONF_PROP_WORLDCLOCK_ENTRIES);
-
-    store->in_xfconf_sync++;
-    g_object_set (store, "worldclock-entries",
-                  (const gchar * const *) list, NULL);
-    store->in_xfconf_sync--;
-    g_strfreev (list);
-}
-
-/* xfconf 外部变化（xfconf-query/其他进程）→ 回填 */
-static void
-wc_on_channel_entries_changed (XfconfChannel *channel,
-                               const gchar *property,
-                               const GValue *value,
-                               CalSettingsStore *store)
-{
-    (void) channel;
-    (void) property;
-    (void) value;
-    wc_store_apply_from_xfconf (store);
-}
-
-/* 本对象属性变化（UI 写入）→ 写回 xfconf */
-static void
-wc_on_entries_notify (GObject *object, GParamSpec *pspec,
-                      CalSettingsStore *store)
-{
-    (void) object;
-    (void) pspec;
-    if (store->in_xfconf_sync > 0)
-        return;
-    xfconf_channel_set_string_list (store->channel,
-                                    XFCONF_PROP_WORLDCLOCK_ENTRIES,
-                                    (const gchar * const *)
-                                        store->worldclock_entries);
-}
-
 static void
 cal_settings_store_finalize (GObject *object)
 {
@@ -123,13 +75,7 @@ cal_settings_store_finalize (GObject *object)
     g_clear_pointer (&store->traditional_calendar, g_free);
     g_clear_pointer (&store->day_text_priority, g_free);
     g_clear_pointer (&store->popup_layout, g_free);
-    if (store->wc_entries_channel_handler != 0)
-        g_signal_handler_disconnect (store->channel,
-                                     store->wc_entries_channel_handler);
-    if (store->wc_entries_notify_handler != 0)
-        g_signal_handler_disconnect (store,
-                                     store->wc_entries_notify_handler);
-    g_clear_pointer (&store->worldclock_entries, g_strfreev);
+    g_clear_pointer (&store->worldclock_entries, g_free);
     g_clear_object (&store->channel);
 
     G_OBJECT_CLASS (cal_settings_store_parent_class)->finalize (object);
@@ -182,7 +128,7 @@ cal_settings_store_get_property (GObject *object,
             break;
 
         case PROP_WORLDCLOCK_ENTRIES:
-            g_value_set_boxed (value, store->worldclock_entries);
+            g_value_set_string (value, store->worldclock_entries);
             break;
 
         case PROP_WORLDCLOCK_PER_ROW:
@@ -248,13 +194,10 @@ cal_settings_store_set_property (GObject *object,
             break;
 
         case PROP_WORLDCLOCK_ENTRIES:
-            /* NULL 归一为空列表：保证 getter 非 NULL，且 xfconf 侧始终
-             * 写入合法的空字符串数组而非空值 */
-            g_strfreev (store->worldclock_entries);
-            if (g_value_get_boxed (value) != NULL)
-                store->worldclock_entries = g_value_dup_boxed (value);
-            else
-                store->worldclock_entries = g_new0 (gchar *, 1);
+            g_clear_pointer (&store->worldclock_entries, g_free);
+            store->worldclock_entries = g_value_dup_string (value);
+            if (store->worldclock_entries == NULL)
+                store->worldclock_entries = g_strdup ("");
             break;
 
         case PROP_WORLDCLOCK_PER_ROW:
@@ -304,8 +247,8 @@ cal_settings_store_class_init (CalSettingsStoreClass *klass)
         g_param_spec_string ("month-label-format", NULL, NULL, "",
                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
     cal_settings_store_props[PROP_WORLDCLOCK_ENTRIES] =
-        g_param_spec_boxed ("worldclock-entries", NULL, NULL, G_TYPE_STRV,
-                            G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+        g_param_spec_string ("worldclock-entries", NULL, NULL, "",
+                             G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
     cal_settings_store_props[PROP_WORLDCLOCK_PER_ROW] =
         g_param_spec_int ("worldclock-per-row", NULL, NULL, 1, 2, 1,
                           G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
@@ -327,7 +270,7 @@ cal_settings_store_init (CalSettingsStore *store)
     store->popup_layout = g_strdup ("");
     store->paned_position = -1;
     store->month_label_format = g_strdup ("");
-    store->worldclock_entries = g_new0 (gchar *, 1);
+    store->worldclock_entries = g_strdup ("");
     store->worldclock_per_row = 1;
 }
 
@@ -382,28 +325,10 @@ cal_settings_store_new (XfcePanelPlugin *plugin)
                             G_TYPE_INT, G_OBJECT (store), "paned-position");
     xfconf_g_property_bind (store->channel, XFCONF_PROP_MONTH_LABEL_FORMAT,
                             G_TYPE_STRING, G_OBJECT (store), "month-label-format");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_WORLDCLOCK_ENTRIES,
+                            G_TYPE_STRING, G_OBJECT (store), "worldclock-entries");
     xfconf_g_property_bind (store->channel, XFCONF_PROP_WORLDCLOCK_PER_ROW,
                             G_TYPE_INT, G_OBJECT (store), "worldclock-per-row");
-
-    /* 世界时间条目：手动同步（不走 bind，见文件头批次 H 注记）。
-     * 构造期先直接回填字段（不经 notify，避免空默认写回覆盖现值） */
-    if (xfconf_channel_has_property (store->channel,
-                                     XFCONF_PROP_WORLDCLOCK_ENTRIES))
-    {
-        gchar **list = xfconf_channel_get_string_list (
-            store->channel, XFCONF_PROP_WORLDCLOCK_ENTRIES);
-
-        g_strfreev (store->worldclock_entries);
-        store->worldclock_entries =
-            (list != NULL) ? list : g_new0 (gchar *, 1);
-    }
-    store->wc_entries_channel_handler =
-        g_signal_connect (store->channel,
-                          "property-changed::" XFCONF_PROP_WORLDCLOCK_ENTRIES,
-                          G_CALLBACK (wc_on_channel_entries_changed), store);
-    store->wc_entries_notify_handler =
-        g_signal_connect (store, "notify::worldclock-entries",
-                          G_CALLBACK (wc_on_entries_notify), store);
 
     return store;
 }
@@ -520,19 +445,20 @@ cal_settings_store_get_month_label_format (CalSettingsStore *store)
 
 /* ── 阶段 4：世界时间（design.md §3.20） ───────────────────────── */
 
-const gchar * const *
+const gchar *
 cal_settings_store_get_worldclock_entries (CalSettingsStore *store)
 {
     g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
-    return (const gchar * const *) store->worldclock_entries;
+    return store->worldclock_entries;
 }
 
 void
-cal_settings_store_set_worldclock_entries (CalSettingsStore    *store,
-                                           const gchar * const *entries)
+cal_settings_store_set_worldclock_entries (CalSettingsStore *store,
+                                           const gchar      *encoded)
 {
     g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
-    g_object_set (store, "worldclock-entries", entries, NULL);
+    g_object_set (store, "worldclock-entries",
+                  encoded != NULL ? encoded : "", NULL);
 }
 
 gint

@@ -85,15 +85,15 @@ cal_settings_store_set_paned_position (CalSettingsStore *store, gint value);
 
 /* ── 阶段 4 追加（design.md §3.20） ─────────────────────────────── */
 
-/* 世界时间城市列表：NULL = 未添加城市；元素编码 "名称|IANA时区"
- * （features/worldclock/worldclock.c 的编解码，按末 "|" 切分）。
- * 返回内部数组（transfer none），改动经 setter 整体替换 */
-const gchar * const *
+/* 世界时间城市列表持久化串（批次 J 起为单字符串，空 = 未添加）：
+ * 元素编码 "名称|IANA时区"（features/worldclock/worldclock.c 的编解码，
+ * 按末 "|" 切分），元素间 \x1f 分隔。返回内部串（transfer none） */
+const gchar *
 cal_settings_store_get_worldclock_entries (CalSettingsStore *store);
 
 void
-cal_settings_store_set_worldclock_entries (CalSettingsStore    *store,
-                                           const gchar * const *entries);
+cal_settings_store_set_worldclock_entries (CalSettingsStore *store,
+                                           const gchar      *encoded);
 
 /* 世界时间每行城市数：1|2（默认 1；2 = 同行并排两城） */
 gint
