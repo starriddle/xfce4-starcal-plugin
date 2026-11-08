@@ -27,14 +27,6 @@ typedef struct
     GtkListStore *model;        /* 列：0 名称 / 1 IANA / 2 UTC 偏移 */
     GtkWidget *btn_add, *btn_del, *btn_up, *btn_down;
     GPtrArray *zones;           /* 候选表（区块生命周期缓存） */
-    gboolean writing;           /* 本区块写 store 时不回刷（防抖） */
-    gchar *last_written;        /* 最近写入 xfconf 的编码串——DBus 回显
-                                 * 异步到达时与 store 现值相同则跳过刷新
-                                 * （批次 H：回显曾冲掉排序后的选中态） */
-    gulong store_handler;       /* store 为 GObject 而 state 是普通结构——
-                                 * 用 g_signal_connect + free 中显式断开
-                                 * （批次 J 教训：connect_object 传结构指针
-                                 * 会断言失败且静默跳过） */
 } CalWcSettingsState;
 
 static void
@@ -42,37 +34,24 @@ wc_settings_state_free (gpointer data)
 {
     CalWcSettingsState *state = data;
 
-    if (state->store_handler != 0)
-        g_signal_handler_disconnect (state->store, state->store_handler);
     g_ptr_array_unref (state->zones);
-    g_clear_pointer (&state->last_written, g_free);
     g_clear_object (&state->store);
     g_slice_free (CalWcSettingsState, state);
 }
 
-/* store → 列表模型（外部变化或初始回填；本区块自身写入时经 writing 防抖
- * + 回显抑制）。刷新保持选中：按 名称+时区 值匹配恢复（批次 H——回显
- * 曾在排序后异步重建列表、冲掉选中态） */
+/* store → 列表模型（仅区块构建时的初始填充）。**不做 store 反向同步**
+ * （批次 L，与节日类型/弹窗布局列表完全一致）：本区块是该值唯一写入者，
+ * 自身操作直接改模型；外部 xfconf 编辑的兜底 = 重开对话框/重载面板。
+ * 历史：批次 D 曾加防御性监听（持久化路径两度出问题的伤疤）+ 批次 H
+ * 的回显抑制——J 改单字符串根治后两者一并移除。弹窗模块的 store 监听
+ * 保留（常驻视图，性质不同） */
 static void
 wc_settings_refresh (CalWcSettingsState *state)
 {
     GtkTreeIter iter;
     const gchar *encoded;
     GPtrArray *entries;
-    gchar *sel_name = NULL, *sel_tz = NULL;
     guint i;
-
-    /* 记录当前选中（值对） */
-    if (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (state->model), &iter))
-    {
-        GtkTreeSelection *sel =
-            gtk_tree_view_get_selection (GTK_TREE_VIEW (state->treeview));
-        GtkTreeIter cur;
-
-        if (gtk_tree_selection_get_selected (sel, NULL, &cur))
-            gtk_tree_model_get (GTK_TREE_MODEL (state->model), &cur,
-                                0, &sel_name, 1, &sel_tz, -1);
-    }
 
     gtk_list_store_clear (state->model);
     encoded = cal_settings_store_get_worldclock_entries (state->store);
@@ -89,56 +68,6 @@ wc_settings_refresh (CalWcSettingsState *state)
         g_free (offset);
     }
     g_ptr_array_unref (entries);
-
-    /* 恢复选中（值消失则不选） */
-    if (sel_name != NULL)
-    {
-        GtkTreeSelection *sel =
-            gtk_tree_view_get_selection (GTK_TREE_VIEW (state->treeview));
-
-        if (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (state->model),
-                                           &iter))
-        {
-            gboolean matched = FALSE;
-
-            do
-            {
-                gchar *name, *tz;
-
-                gtk_tree_model_get (GTK_TREE_MODEL (state->model), &iter,
-                                    0, &name, 1, &tz, -1);
-                matched = g_strcmp0 (name, sel_name) == 0
-                       && g_strcmp0 (tz, sel_tz) == 0;
-                g_free (name);
-                g_free (tz);
-            } while (!matched
-                     && gtk_tree_model_iter_next (GTK_TREE_MODEL (state->model),
-                                                  &iter));
-            if (matched)
-                gtk_tree_selection_select_iter (sel, &iter);
-        }
-    }
-    g_free (sel_name);
-    g_free (sel_tz);
-}
-
-static void
-wc_settings_on_store_changed (GObject *store, GParamSpec *pspec,
-                              gpointer user_data)
-{
-    CalWcSettingsState *state = user_data;
-    const gchar *current =
-        cal_settings_store_get_worldclock_entries (state->store);
-
-    (void) store;
-    (void) pspec;
-    if (state->writing)
-        return;
-    /* 回显抑制：DBus echo 到达时 store 现值 == 本区块最近写入值 → 跳过
-     * （避免重建列表冲掉选中，批次 H） */
-    if (g_strcmp0 (state->last_written, current) == 0)
-        return;
-    wc_settings_refresh (state);
 }
 
 /* 列表模型 → store（所有按钮操作的共同出口） */
@@ -165,11 +94,8 @@ wc_settings_commit (CalWcSettingsState *state)
     encoded = cal_worldclock_entries_encode (entries);
     g_ptr_array_unref (entries);
 
-    state->writing = TRUE;
     cal_settings_store_set_worldclock_entries (state->store, encoded);
-    state->writing = FALSE;
-    g_clear_pointer (&state->last_written, g_free);
-    state->last_written = encoded;      /* 留作回显比对（commit 接管释放） */
+    g_free (encoded);
 }
 
 /* 选中行（无选中 → FALSE） */
@@ -645,9 +571,8 @@ cal_worldclock_create_settings_block (CalSettingsStore *store)
     g_signal_connect (
         gtk_tree_view_get_selection (GTK_TREE_VIEW (state->treeview)),
         "changed", G_CALLBACK (wc_settings_on_selection), state);
-    state->store_handler = g_signal_connect (store, "notify::worldclock-entries",
-                                             G_CALLBACK (wc_settings_on_store_changed),
-                                             state);
+    /* 不监听 store：本区块是该值唯一写入者（批次 L，与节日类型/弹窗布局
+     * 列表一致；外部编辑兜底 = 重开对话框/重载面板） */
 
     wc_settings_refresh (state);
     wc_settings_buttons_update (state);
