@@ -184,6 +184,8 @@ wc_settings_selected (CalWcSettingsState *state, GtkTreeIter *iter)
 
 /* ── 按钮动作 ───────────────────────────────────────────────────── */
 
+static void wc_settings_buttons_update (CalWcSettingsState *state);
+
 static void
 wc_settings_remove (GtkButton *button, gpointer user_data)
 {
@@ -217,11 +219,13 @@ wc_settings_move (CalWcSettingsState *state, gint delta)
     }
     gtk_tree_path_free (path);
     gtk_list_store_swap (state->model, &iter, &other);
-    /* 交换后 iter 仍指向被移动行（位置已变）——恢复选中（批次 G：
-     * 验收反馈"每调整一次，被移动选项就被取消选中"） */
+    /* 交换后 iter 仍指向被移动行（位置已变）——恢复选中（批次 G）；
+     * 选中行随行引用自动跟随、select_iter 不会再发 changed 信号，
+     * 敏感态须显式刷新（批次 K：移到端点后 ↑/↓ 不置灰） */
     gtk_tree_selection_select_iter (
         gtk_tree_view_get_selection (GTK_TREE_VIEW (state->treeview)),
         &iter);
+    wc_settings_buttons_update (state);
     wc_settings_commit (state);
 }
 
@@ -562,10 +566,16 @@ wc_settings_add (GtkButton *button, gpointer user_data)
         }
         tz_id = wc_add_city_to_tz (region, city_text);
 
-        /* 追加到列表最底行（用户定稿：新城市默认置底） */
-        gtk_list_store_append (state->model, &iter);
-        gtk_list_store_set (state->model, &iter, 0, name, 1, tz_id, 2,
-                            "—", -1);
+        /* 追加到列表最底行（用户定稿：新城市默认置底）；UTC 偏移量即时
+         * 计算（批次 K：添加路径不走 refresh，写 "—" 要重开设置才显示） */
+        {
+            gchar *offset = cal_worldclock_utc_offset_string (tz_id, NULL);
+
+            gtk_list_store_append (state->model, &iter);
+            gtk_list_store_set (state->model, &iter, 0, name, 1, tz_id, 2,
+                                offset != NULL ? offset : "—", -1);
+            g_free (offset);
+        }
         wc_settings_commit (state);
         g_free (tz_id);
         break;

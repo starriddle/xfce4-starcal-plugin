@@ -90,6 +90,27 @@ wc_city_cell_new (const gchar *name, GtkWidget **time_label_out)
 
 /* ── 城市行重建（store 驱动） ───────────────────────────────────── */
 
+/* 渲染城市行时间（rebuild 后立即调用 + 每分钟 tick 调用——重建的新行
+ * 标签为空，若只靠"分钟变化才重绘"会空白到下一分钟，批次 K） */
+static void
+wc_render_city_rows (GPtrArray *rows, gint64 unix_time)
+{
+    guint i;
+
+    for (i = 0; i < rows->len; i++)
+    {
+        WcRow *row = g_ptr_array_index (rows, i);
+        GDateTime *utc = g_date_time_new_from_unix_utc (unix_time);
+        GDateTime *city = g_date_time_to_timezone (utc, row->tz);
+        gchar *text = g_date_time_format (city, "%m-%d %H:%M");
+
+        gtk_label_set_text (GTK_LABEL (row->time_label), text);
+        g_free (text);
+        g_date_time_unref (city);
+        g_date_time_unref (utc);
+    }
+}
+
 static void
 wc_rebuild_rows (CalSettingsStore *store, GtkWidget *rows_box)
 {
@@ -166,6 +187,14 @@ wc_rebuild_rows (CalSettingsStore *store, GtkWidget *rows_box)
      * 城市后弹窗模块"无变化"、调整布局整面板重建才显示的根因；
      * 同阶段 3 批次 G 教训） */
     gtk_widget_show_all (rows_box);
+
+    /* 新行标签为空：立即渲染当前时间（否则空白到下一分钟，批次 K） */
+    {
+        GDateTime *now = g_date_time_new_now_local ();
+
+        wc_render_city_rows (rows, g_date_time_to_unix (now));
+        g_date_time_unref (now);
+    }
 }
 
 /* store 变化（connect_object 到模块 widget，widget 销毁自动断开） */
@@ -201,7 +230,6 @@ wc_update_times (WcState *state, GDateTime *now)
 {
     gchar *local_text;
     gint64 minute;
-    guint i;
 
     /* 行 1：本地 yyyy-mm-dd HH:MM:SS（每秒） */
     local_text = g_date_time_format (now, "%Y-%m-%d %H:%M:%S");
@@ -214,23 +242,8 @@ wc_update_times (WcState *state, GDateTime *now)
         return;
     state->last_minute = minute;
 
-    {
-        GPtrArray *rows = wc_rows_get (state->rows_box);
-        gint64 unix_time = g_date_time_to_unix (now);
-
-        for (i = 0; i < rows->len; i++)
-        {
-            WcRow *row = g_ptr_array_index (rows, i);
-            GDateTime *utc = g_date_time_new_from_unix_utc (unix_time);
-            GDateTime *city = g_date_time_to_timezone (utc, row->tz);
-            gchar *text = g_date_time_format (city, "%m-%d %H:%M");
-
-            gtk_label_set_text (GTK_LABEL (row->time_label), text);
-            g_free (text);
-            g_date_time_unref (city);
-            g_date_time_unref (utc);
-        }
-    }
+    wc_render_city_rows (wc_rows_get (state->rows_box),
+                         g_date_time_to_unix (now));
 }
 
 static void
