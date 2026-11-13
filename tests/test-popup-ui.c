@@ -186,16 +186,16 @@ test_build_panel (void)
     GtkWidget *paned, *lbox, *rbox;
     GtkWidget *grid;
 
-    /* 默认布局（2026-11-08 用户定稿）：左 1（month-grid），右 3
-     * （world-clock → date-detail → festival-info） */
+    /* 默认布局（批次 E：festival-info 撤销，节日并入 date-detail）：
+     * 左 1（month-grid），右 2（world-clock → date-detail） */
     paned = cal_popup_modules_build_panel (NULL, NULL, &lbox, &rbox);
     g_assert_true (GTK_IS_BOX (paned));   /* 阶段 6 U-2：Paned → Box+Separator */
     g_assert_cmpuint (column_module_count (GTK_BOX (lbox)), ==, 1);
-    g_assert_cmpuint (column_module_count (GTK_BOX (rbox)), ==, 3);
+    g_assert_cmpuint (column_module_count (GTK_BOX (rbox)), ==, 2);
     {
         GList *children = gtk_container_get_children (GTK_CONTAINER (rbox));
         GList *iter;
-        const gchar *ids[3];
+        const gchar *ids[2];
         gint i = 0;
 
         for (iter = children; iter != NULL; iter = iter->next)
@@ -208,20 +208,18 @@ test_build_panel (void)
         }
         g_assert_cmpstr (ids[0], ==, "world-clock");
         g_assert_cmpstr (ids[1], ==, "date-detail");
-        g_assert_cmpstr (ids[2], ==, "festival-info");
         g_list_free (children);
     }
 
     /* v2 布局（批次 A）：enabled=FALSE 的模块不构建（§3.19 复选框语义）；
-     * 禁用 world-clock 后右栏 = 未列出的 date-detail/festival-info 按默认
-     * 位置追加 */
+     * 禁用 world-clock 后右栏 = 未列出的 date-detail 按默认位置追加 */
     {
         GtkWidget *p2, *l2, *r2;
 
         p2 = cal_popup_modules_build_panel (NULL, "R:0:world-clock:0",
                                             &l2, &r2);
         g_assert_cmpuint (column_module_count (GTK_BOX (l2)), ==, 1);
-        g_assert_cmpuint (column_module_count (GTK_BOX (r2)), ==, 2);
+        g_assert_cmpuint (column_module_count (GTK_BOX (r2)), ==, 1);
         {
             GList *children = gtk_container_get_children (GTK_CONTAINER (r2));
             const CalPopupModule *m = g_object_get_data (G_OBJECT (children->data),
@@ -245,12 +243,12 @@ test_build_panel (void)
     }
 
     /* 用户布局：date-detail 移到左栏（未知 id 忽略；未列出模块按默认
-     * 位置追加——右栏 = world-clock + festival-info） */
+     * 位置追加——右栏 = world-clock） */
     g_object_unref (paned);
     paned = cal_popup_modules_build_panel (NULL,
         "L:0:month-grid,L:1:date-detail,L:9:nonexistent", &lbox, &rbox);
     g_assert_cmpuint (column_module_count (GTK_BOX (lbox)), ==, 2);
-    g_assert_cmpuint (column_module_count (GTK_BOX (rbox)), ==, 2);
+    g_assert_cmpuint (column_module_count (GTK_BOX (rbox)), ==, 1);
     g_object_unref (paned);
 }
 
@@ -493,18 +491,18 @@ test_lunar_detail_format (void)
 {
     CalSettingsStore *store = g_object_new (CAL_TYPE_SETTINGS_STORE, NULL);
     struct { gint y, m, d; const gchar *want; } cases[] = {
-        /* 锚点经 lunar_python（寿星）核对农历字段，月柱按地支建月推
-         * （批次 D，2026-11-14 定稿）：2026-11-19 十月建亥；2026-04-05
-         * 二月建卯（整月同柱——修正原节气月框架的"月内两柱"）；
-         * 2027-02-04 立春日仍在丙午腊月 → 丑月（月柱不再随立春切换，
-         * 年段按农历年保持丙午）；2025-08-10 闰六月沿用六月（未月）；
-         * 2035-11-19 在节气数据（2019–2028）之外——地支建月零数据
-         * 依赖，月柱照常显示（原"范围外省略"行为废止） */
-        { 2026, 11, 19, "农历 · 马年十月十一 · 丙午年己亥月丁酉日" },
-        { 2026,  4,  5, "农历 · 马年二月十八 · 丙午年辛卯月己酉日" },
-        { 2027,  2,  4, "农历 · 马年腊月廿八 · 丙午年辛丑月甲寅日" },
-        { 2025,  8, 10, "农历 · 蛇年闰六月十七 · 乙巳年癸未月辛亥日" },
-        { 2035, 11, 19, "农历 · 兔年十月二十 · 乙卯年丁亥月甲申日" },
+        /* 锚点经 lunar_python（寿星）核对农历字段与月大小，格式按
+         * 批次 E（2026-11-14 用户定稿）：农历·干支年（生肖）年，
+         * 月名（大/小），建X（地支建月：月支按农历月序、闰月沿用所
+         * 闰月），日名（日干支）。2026-11-14 = 用户示例；2026-04-05
+         * 二月整月同柱；2027-02-04 立春日不随立春切换（丙午腊月）；
+         * 2035-11-19 超出节气数据范围仍全段显示（零数据依赖） */
+        { 2026, 11, 14, "农历·丙午（马）年，十月（大），建亥，初六（壬辰）" },
+        { 2026, 11, 19, "农历·丙午（马）年，十月（大），建亥，十一（丁酉）" },
+        { 2026,  4,  5, "农历·丙午（马）年，二月（小），建卯，十八（己酉）" },
+        { 2027,  2,  4, "农历·丙午（马）年，腊月（小），建丑，廿八（甲寅）" },
+        { 2025,  8, 10, "农历·乙巳（蛇）年，闰六月（小），建未，十七（辛亥）" },
+        { 2035, 11, 19, "农历·乙卯（兔）年，十月（大），建亥，二十（甲申）" },
     };
     gsize i;
 

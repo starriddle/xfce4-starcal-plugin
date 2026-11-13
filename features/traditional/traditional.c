@@ -3,7 +3,8 @@
  *
  * - （2026-11-07 调整）传统历法详情并入核心 date-detail 模块；原
  *   选择后端格式化）+ 命中节日时追加"· 节日名"；未启用传统历法显示"—"。
- * - festival-info（"节日信息"）：选中日全部命中逐行列出（类别标注），无命中
+ * - festival-info（"节日信息"）：已撤销（批次 E 并入核心 date-detail
+ *   模块的节日命中行，popup-modules.c fill_festival_lines）
  *   显示"—"；custom 条目标注"自定义"。
  * - 网格副行文本：festival-data 源链解析（custom → 启用类别按优先级 →
  *   所选后端日名兜底）。
@@ -74,12 +75,13 @@ enabled_order_from_store (CalSettingsStore *store)
 
 /* ── 文本构建 ─────────────────────────────────────────────────── */
 
-/* 农历类（lunar-zh / icu:chinese）详情组合（阶段 6 U-4，design.md
- * §3.22）：`农历 生肖年[闰]月名日名 干支年干支月干支日`——
- * 干支日 = (JDN+49) mod 60（1949-10-01 甲子日等 4 锚点校准）；
- * 干支月 = 地支建月（2026-11-14 用户定稿：月支按农历月序固定对应、
- * 闰月沿用所闰月，月干五虎遁——月支定界原为节气月框架，废止）；
- * 年段 = 农历年干支（正月初一界，与生肖一致）。 */
+/* 农历类（lunar-zh / icu:chinese）详情组合（阶段 6 U-4 + 阶段 7 批次 E
+ * 格式改版，design.md §3.22）：
+ * `农历·{干支年}（{生肖}）年，{月名}（大/小），建{月建}，{日名}（{日干支}）`
+ * ——干支日 = (JDN+49) mod 60（1949-10-01 甲子日等 4 锚点校准）；
+ * 月建 = 地支建月（月支按农历月序、闰月沿用所闰月；无月干月柱）；
+ * 月大小 = CalTradDate.month_days；年段 = 农历年干支（正月初一界，
+ * 与生肖一致）。 */
 
 static const gchar *const GZ_STEMS[] =
 {
@@ -94,41 +96,34 @@ static const gchar *const GZ_BRANCHES[] =
 static gchar *
 compose_lunar_detail (const CalTradDate *ld, GDateTime *day)
 {
-    gchar zodiac[16], gy[16], gm[16] = "";
+    gchar zodiac[16], gy[16], gm[8];
     gint didx;
 
     cal_lunar_zodiac (ld->year, zodiac, sizeof zodiac);
     cal_lunar_ganzhi_year (ld->year, gy, sizeof gy);
 
-    /* 地支建月（2026-11-14 用户定稿，design.md §3.22）：月支按农历月序
-     * 固定对应（正月建寅、二月建卯……十一月建子、十二月建丑），闰月
-     * 沿用所闰月；月干按五虎遁自农历年干推出。与干支纪年/纪日同为
-     * 贯穿各代、不因改朝换代而中断的连续传统，且不再依赖节气数据——
-     * 月干支 1900–2100 全范围可用（原节气月框架废止，考据见 design.md） */
-    {
-        gint zhi = (ld->month + 1) % 12;        /* 正月=寅(2) */
-        gint cyc = (ld->year - 4) % 60;
-        gint first_stem, stem;
-
-        if (cyc < 0)
-            cyc += 60;
-        /* 五虎遁：甲己丙寅起、乙庚戊寅、丙辛庚寅、丁壬壬寅、戊癸甲寅 */
-        first_stem = (2 * (cyc % 10) + 2) % 10;
-        stem = (first_stem + (ld->month - 1)) % 10;
-        g_snprintf (gm, sizeof gm, "%s%s月", GZ_STEMS[stem],
-                    GZ_BRANCHES[zhi]);
-    }
+    /* 地支建月（批次 D/E，2026-11-14 用户定稿）：月支按农历月序固定
+     * 对应（正月建寅……十一月建子、十二月建丑），闰月沿用所闰月；
+     * 显示只有月建（建X）无月干月柱——五虎遁计算随之废止。月支与
+     * 干支纪年/纪日同为贯穿各代、不因改朝换代而中断的连续传统 */
+    g_snprintf (gm, sizeof gm, "%s", GZ_BRANCHES[(ld->month + 1) % 12]);
 
     /* JDN = unix 天数 + 2440588（1970-01-01 的整数 JDN），(JDN+49)%60
      * 为日干支序（甲子=0；1949-10-01 甲子日与 lunar_python 多锚点校准） */
     didx = ((gint) (g_date_time_to_unix (day) / 86400) + 2440588 + 49) % 60;
-    /* 阶段 6 验收批 P：三段间用间隔符（与 festival-info " · " 一致） */
-    return g_strdup_printf ("农历 · %s年%s%s · %s年%s%s%s日",
-                            zodiac,
+
+    /* 新格式（批次 E，2026-11-14 用户定稿）：
+     * 农历·{干支年}（{生肖}）年，{月名}（大/小），建{月建}，{日名}（{日干支}）
+     * 例：农历·丙午（马）年，十月（大），建亥，初六（壬辰）。月大小来自
+     * CalTradDate.month_days（内置年表各月大小位 / ICU 相邻月初差均已
+     * 填充）；农历月数序以冬至所在月为冬月（十一月）确定 */
+    return g_strdup_printf ("农历·%s（%s）年，%s（%s），建%s，%s（%s%s）",
+                            gy, zodiac,
                             cal_lunar_month_name (ld->month,
                                                   ld->leap_month),
+                            ld->month_days == 30 ? "大" : "小",
+                            gm,
                             cal_lunar_day_name (ld->day),
-                            gy, gm,
                             GZ_STEMS[didx % 10], GZ_BRANCHES[didx % 12]);
 }
 
@@ -258,194 +253,6 @@ cal_traditional_build_tooltip_text (CalSettingsStore *store, GDateTime *day)
     g_strfreev (enabled_order);
     g_free (gregorian);
     return g_string_free (out, FALSE);
-}
-
-/* ── festival-info 渲染 ────────────────────────────────────────── */
-
-static GtkWidget *
-special_days_line_new (const gchar *text)
-{
-    GtkWidget *label = gtk_label_new (text);
-
-    gtk_widget_set_halign (label, GTK_ALIGN_START);
-    gtk_label_set_xalign (GTK_LABEL (label), 0.0);
-    gtk_label_set_line_wrap (GTK_LABEL (label), TRUE);
-    return label;
-}
-
-static void
-fill_special_days (CalSettingsStore *store, GtkWidget *lines,
-                   GDateTime *selected)
-{
-    CalFestivalData *data = cal_festival_data_get_default ();
-    gchar **enabled_order = enabled_order_from_store (store);
-    GPtrArray *hits;
-    GPtrArray *cats;
-    GList *children, *iter;
-    guint i;
-
-    /* 清空旧行 */
-    children = gtk_container_get_children (GTK_CONTAINER (lines));
-    for (iter = children; iter != NULL; iter = iter->next)
-        gtk_container_remove (GTK_CONTAINER (lines), GTK_WIDGET (iter->data));
-    g_list_free (children);
-
-    hits = cal_festival_data_get_hits (data, selected,
-                                       (const gchar * const *) enabled_order);
-    /* 类别显示名一次性取回（深拷贝数组），在全部行拼完后再释放——
-     * 之前在循环内 unref 后仍引用 display_name，构成 use-after-free
-     * （表现为节日信息乱码且随每次刷新变化） */
-    cats = hits->len > 0
-        ? cal_festival_data_get_categories (data) : NULL;
-
-    if (hits->len == 0)
-    {
-        /* 阶段 6 U-3：无命中显示空白（不再渲染"—"行） */
-    }
-    else
-    {
-        for (i = 0; i < hits->len; i++)
-        {
-            CalFestivalItem *item = g_ptr_array_index (hits, i);
-            gchar *text;
-            const gchar *category;
-
-            if (item->is_custom)
-            {
-                category = _ ("Custom");
-            }
-            else
-            {
-                /* 类别标注：数据文件的类型显示名（locale 已解析） */
-                guint j;
-
-                category = item->type_id;
-                for (j = 0; cats != NULL && j < cats->len; j++)
-                {
-                    CalFestivalCategory *cat = g_ptr_array_index (cats, j);
-
-                    if (g_strcmp0 (cat->type_id, item->type_id) == 0)
-                    {
-                        category = cat->display_name;
-                        break;
-                    }
-                }
-            }
-
-            /* 2026-11-09 起带时刻条目格式 = 类别·名称 (HH:MM[:SS])
-             * （节气等，design.md §3.21）；普通条目仍 类别·名称 */
-            text = cal_festival_data_format_line (category, item);
-            gtk_box_pack_start (GTK_BOX (lines), special_days_line_new (text),
-                                FALSE, FALSE, 0);
-            g_free (text);
-        }
-    }
-    if (cats != NULL)
-        g_ptr_array_unref (cats);
-    g_ptr_array_unref (hits);
-    g_strfreev (enabled_order);
-
-    gtk_widget_show_all (lines);
-}
-
-/* ── 模块 create / update ─────────────────────────────────────── */
-
-typedef struct
-{
-    CalSettingsStore *store;    /* traditional-calendar/day-text-priority 读取 */
-    GtkWidget *lines;           /* festival-info：逐行命中的 GtkBox */
-    GDateTime *last_selected;   /* 最近一次选中日（热重载刷新用，NULL=今天） */
-} TradModuleState;
-
-static void
-trad_module_state_free (gpointer user_data)
-{
-    TradModuleState *state = user_data;
-
-    if (state->store != NULL)
-        g_object_unref (state->store);
-    if (state->last_selected != NULL)
-        g_date_time_unref (state->last_selected);
-    g_slice_free (TradModuleState, state);
-}
-
-static TradModuleState *
-trad_module_get_state (GtkWidget *widget)
-{
-    return g_object_get_data (G_OBJECT (widget), "cal-trad-state");
-}
-
-void cal_traditional_module_update (CalSettingsStore *store,
-                                    GtkWidget        *widget,
-                                    GDateTime        *selected);
-
-/* 数据热重载：以上次选中日（缺省今天）重渲染本模块 */
-static void
-on_data_reloaded (CalFestivalData *data, GtkWidget *widget)
-{
-    TradModuleState *state = trad_module_get_state (widget);
-    GDateTime *selected;
-
-    (void) data;
-    if (state == NULL)
-        return;
-
-    selected = (state->last_selected != NULL)
-        ? g_date_time_ref (state->last_selected)
-        : g_date_time_new_now_local ();
-    cal_traditional_module_update (state->store, widget, selected);
-    g_date_time_unref (selected);
-}
-
-static GtkWidget *
-trad_module_create (CalSettingsStore *store)
-{
-    TradModuleState *state;
-    GtkWidget *widget;
-
-    state = g_slice_new0 (TradModuleState);
-    state->store = (store != NULL) ? g_object_ref (store) : NULL;
-    state->lines = gtk_box_new (GTK_ORIENTATION_VERTICAL, 2);
-    widget = state->lines;
-
-    g_object_set_data_full (G_OBJECT (widget), "cal-trad-state", state,
-                            trad_module_state_free);
-
-    /* 数据热重载 → 本模块即时刷新（widget 销毁自动断开） */
-    g_signal_connect_object (cal_festival_data_get_default (),
-                             CAL_FESTIVAL_DATA_SIGNAL_RELOADED,
-                             G_CALLBACK (on_data_reloaded),
-                             widget, 0);
-
-    return widget;
-}
-
-GtkWidget *
-cal_traditional_module_create_special_days (CalSettingsStore *store)
-{
-    return trad_module_create (store);
-}
-
-void
-cal_traditional_module_update (CalSettingsStore *store,
-                               GtkWidget        *widget,
-                               GDateTime        *selected)
-{
-    TradModuleState *state;
-
-    g_return_if_fail (widget != NULL);
-    g_return_if_fail (selected != NULL);
-
-    state = trad_module_get_state (widget);
-    if (state == NULL)
-        return;
-
-    /* 记住选中日（热重载时按它重渲染） */
-    if (state->last_selected != NULL)
-        g_date_time_unref (state->last_selected);
-    state->last_selected = g_date_time_ref (selected);
-
-    fill_special_days (store, state->lines, selected);
 }
 
 /* ── 设置区块 UI（design.md §3.8/§3.12） ────────────────────────── */
@@ -975,26 +782,15 @@ traditional_create_settings_block (CalSettingsStore *store)
 
 /* ── 模块表与 feature ─────────────────────────────────────────── */
 
-/* 2026-11-07 用户调整：传统历法详情并入核心"日期详情"模块
- * （date-detail），本 feature 只贡献 festival-info（原 special-days，
- * 2026-11-08 id 与标题"节日信息"对齐） */
-static const CalPopupModule traditional_modules[] =
-{
-    {
-        "festival-info",
-        N_ ("Festival Info"),
-        "right", 2,
-        cal_traditional_module_create_special_days,
-        cal_traditional_module_update,
-    },
-};
-
+/* 批次 E（2026-11-14）：festival-info 模块撤销——节日信息并入核心
+ * "日期详情"模块（date-detail，popup-modules.c fill_festival_lines），
+ * 本 feature 不再贡献弹窗模块（框架保留多历法/多模块扩展位） */
 static const CalPopupModule *
 traditional_get_popup_modules (gsize *n)
 {
     if (n != NULL)
-        *n = G_N_ELEMENTS (traditional_modules);
-    return traditional_modules;
+        *n = 0;
+    return NULL;
 }
 
 static gchar *

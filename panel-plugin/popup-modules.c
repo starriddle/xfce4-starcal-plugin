@@ -5,16 +5,112 @@
 #include "popup-modules.h"
 #include "calendar-grid.h"
 #include "features/traditional/traditional.h"
+#include "features/traditional/festival-data.h"
 #include <glib/gi18n.h>
 
+/* ── 节日命中行（批次 E 自 traditional.c fill_special_days 迁移） ──
+ * 类别标注 + 带时刻格式，无命中留白（U-3）；副行优先级
+ * （day-text-priority）同样生效 */
+
+static gchar **
+enabled_order_from_store (CalSettingsStore *store)
+{
+    const gchar *setting;
+
+    if (store == NULL)
+        return NULL;
+    setting = cal_settings_store_get_day_text_priority (store);
+    if (setting == NULL || *setting == '\0')
+        return NULL;
+    return g_strsplit (setting, ",", -1);
+}
+
+static GtkWidget *
+festival_line_new (const gchar *text)
+{
+    GtkWidget *label = gtk_label_new (text);
+
+    gtk_widget_set_halign (label, GTK_ALIGN_START);
+    gtk_label_set_xalign (GTK_LABEL (label), 0.0);
+    gtk_label_set_line_wrap (GTK_LABEL (label), TRUE);
+    return label;
+}
+
+static void
+fill_festival_lines (CalSettingsStore *store, GtkWidget *lines,
+                     GDateTime *selected)
+{
+    CalFestivalData *data = cal_festival_data_get_default ();
+    gchar **enabled_order = enabled_order_from_store (store);
+    GPtrArray *hits;
+    GPtrArray *cats;
+    GList *children, *iter;
+    guint i;
+
+    /* 清空旧行 */
+    children = gtk_container_get_children (GTK_CONTAINER (lines));
+    for (iter = children; iter != NULL; iter = iter->next)
+        gtk_container_remove (GTK_CONTAINER (lines), GTK_WIDGET (iter->data));
+    g_list_free (children);
+
+    hits = cal_festival_data_get_hits (data, selected,
+                                       (const gchar * const *) enabled_order);
+    /* 类别显示名一次性取回（深拷贝数组），在全部行拼完后再释放——
+     * 之前在循环内 unref 后仍引用 display_name，构成 use-after-free */
+    cats = hits->len > 0
+        ? cal_festival_data_get_categories (data) : NULL;
+
+    for (i = 0; i < hits->len; i++)
+    {
+        CalFestivalItem *item = g_ptr_array_index (hits, i);
+        gchar *text;
+        const gchar *category;
+        guint j;
+
+        if (item->is_custom)
+        {
+            category = _ ("Custom");
+        }
+        else
+        {
+            /* 类别标注：数据文件的类型显示名（locale 已解析） */
+            category = item->type_id;
+            for (j = 0; cats != NULL && j < cats->len; j++)
+            {
+                CalFestivalCategory *cat = g_ptr_array_index (cats, j);
+
+                if (g_strcmp0 (cat->type_id, item->type_id) == 0)
+                {
+                    category = cat->display_name;
+                    break;
+                }
+            }
+        }
+
+        /* 带时刻条目格式 = 类别·名称 (HH:MM[:SS])（design.md §3.21） */
+        text = cal_festival_data_format_line (category, item);
+        gtk_box_pack_start (GTK_BOX (lines), festival_line_new (text),
+                            FALSE, FALSE, 0);
+        g_free (text);
+    }
+    if (cats != NULL)
+        g_ptr_array_unref (cats);
+    g_ptr_array_unref (hits);
+    g_strfreev (enabled_order);
+
+    gtk_widget_show_all (lines);
+}
+
 /* ── 核心模块：date-detail（右栏首块，2026-11-07 用户调整：
- *    公历详情与传统历法详情合并为"日期详情"，两行显示，无时间——
- *    时间显示归阶段 4 世界时钟模块） ──────────────────────────── */
+ *    公历详情与传统历法详情合并为"日期详情"；批次 E（2026-11-14）
+ *    节日信息板块并入——公历一行、农历一行、当天节日各一行，
+ *    festival-info 模块撤销） ──────────────────────────────────── */
 
 typedef struct
 {
-    GtkWidget *gregorian;       /* 行 1：公历日期 + 星期 */
-    GtkWidget *traditional;     /* 行 2：传统历法（无则隐藏整行） */
+    GtkWidget *gregorian;       /* 行 1：公历 */
+    GtkWidget *traditional;     /* 行 2：农历 */
+    GtkWidget *festivals;       /* 行 3+：节日命中（GtkBox，动态行） */
 } DateDetailWidgets;
 
 static void
@@ -37,8 +133,10 @@ date_detail_create (CalSettingsStore *store)
     gtk_widget_set_halign (w->traditional, GTK_ALIGN_START);
     gtk_label_set_xalign (GTK_LABEL (w->traditional), 0.0);
     gtk_label_set_line_wrap (GTK_LABEL (w->traditional), TRUE);
+    w->festivals = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
     gtk_box_pack_start (GTK_BOX (box), w->gregorian, FALSE, FALSE, 0);
     gtk_box_pack_start (GTK_BOX (box), w->traditional, FALSE, FALSE, 0);
+    gtk_box_pack_start (GTK_BOX (box), w->festivals, FALSE, FALSE, 0);
     g_object_set_data_full (G_OBJECT (box), "cal-date-detail", w,
                             date_detail_widgets_free);
     return box;
@@ -50,8 +148,16 @@ date_detail_update (CalSettingsStore *store, GtkWidget *widget,
 {
     DateDetailWidgets *w = g_object_get_data (G_OBJECT (widget),
                                               "cal-date-detail");
-    /* 阶段 6 验收批 P：首行 = 区域默认日期格式 + 星期（%x %A） */
-    gchar *date_line = g_date_time_format (selected, "%x %A");
+    /* 批次 E：首行固定格式（2026-11-14 用户定稿）"公历·xxxx年xx月xx日，
+     * 星期x"——取代原区域默认格式 %x %A */
+    static const gchar *const WK[] =
+        { "一", "二", "三", "四", "五", "六", "日" };
+    gint dow = g_date_time_get_day_of_week (selected);
+    gchar *date_line = g_strdup_printf ("公历·%04d年%02d月%02d日，星期%s",
+                                        g_date_time_get_year (selected),
+                                        g_date_time_get_month (selected),
+                                        g_date_time_get_day_of_month (selected),
+                                        WK[dow - 1]);
     gchar *trad_line = cal_traditional_build_detail_text (store, selected);
 
     gtk_label_set_text (GTK_LABEL (w->gregorian), date_line);
@@ -64,6 +170,10 @@ date_detail_update (CalSettingsStore *store, GtkWidget *widget,
         gtk_label_set_text (GTK_LABEL (w->traditional), trad_line);
     g_free (date_line);
     g_free (trad_line);
+
+    /* 批次 E：节日命中行（festival-info 模块并入，逻辑自
+     * traditional.c fill_special_days 迁移；无命中留白——U-3） */
+    fill_festival_lines (store, w->festivals, selected);
 }
 
 static const CalPopupModule date_detail_module =
