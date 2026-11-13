@@ -178,7 +178,7 @@ typedef struct
     gchar    *(*format_detail) (const struct _CalTradBackend *, const CalTradDate *);
 } CalTradBackend;
 ```
-- **内置农历**（`chinese-lunar.c`）：**运行时纯自算、零依赖**（独立源码模块的本意）——自己的压缩年表（每 guint32：闰月 4b + 各月大小 13b + 闰月大小 1b）+ 换算代码（查表累加 + 干支生肖数学推算），基准 1900-01-31=正月初一，覆盖 1900–2100。**年表数据由 `tools/gen-lunar-table.c` 离线一次性从 ICU chinese 历法生成**（生成器入仓、生成物入仓）：ICU 只参与开发期数据来源，运行时与 ICU 再无关系；数据可信度由生成来源背书 + meson test 逐日一致性互验（内置 vs ICU 两套独立实现）。
+- **内置农历**（`chinese-lunar.c`）：**运行时纯自算、零依赖**（独立源码模块的本意）——自己的压缩年表（每 guint32：闰月 4b + 各月大小位 + 闰月大小 1b）+ 换算代码（查表累加 + 干支生肖数学推算），基准 1900-01-31=正月初一，覆盖 1900–2100。**年表数据由 `tools/gen-lunar-table.py` 离线一次性从寿星算法（lunar-python）生成**（阶段 7 批次 F 换源，2026-11-14 用户定稿：ICU 新月近似与紫金山官方编算在 12 个农历年份分歧——实测 417/73384 天，置闰与月首漂移，含 2027 春节 ICU=02-07 vs 官方 02-06；寿星与官方对齐，节气对照 240/240、2026/2027 春节与法定假日数据互证；原 ICU 来源与生成器 `gen-lunar-table.c` 待批次 G 移除）：开发期数据来源更换，运行时仍与 ICU 无关；数据可信度由生成来源背书 + meson test 逐日比对寿星 oracle 样本（tests/lunar-oracle-sx.txt，每月初一/十五/月末 7458 行）。
 - **ICU 后端**（`icu-backend.c`）：**运行时可选依赖（用户要求的能力探测）**：
   - 编译期只用 ICU 头文件（meson `partial_dependency`，仅 include 不链接）；运行期 `g_module_open` 动态加载 `libicui18n`（候选 soname 列表逐一探测：.78/.77/…/无版本号），`g_module_symbol` 解析所需函数指针（ucal_open/ucal_setDate/ucal_get/ucal_close/udat_* 等少数几个）。
   - 探测时机：插件 construct 时一次，缓存结果。
@@ -435,10 +435,17 @@ enable = false
 - 换算失败（超范围）不视为错误，静默降级（UI 有提示）。
 - `week-start` 变更：弹窗关闭中→下次打开生效；打开中→重建网格。
 
-### 3.18 农历一致性测试（`tests/test-lunar-icu.c`，meson test）
-- 逐月首日 + 每月十五 + 每年最后日（1900–2100 约 3900 个采样日）：内置农历 vs ICU chinese 历法比对 year/month/day/leap_month，全部一致方通过。
-- 已知日期抽查：2025-01-29、2026-02-17 为春节正月初一。
-- 测试不安装、不进插件 .so，仅 `meson test` 运行。
+### 3.18 农历一致性测试（`tests/test-lunar-sx.c`，meson test；批次 F 改造）
+- **oracle = 寿星样本文件**（`tests/lunar-oracle-sx.txt`，由
+  `tools/gen-lunar-table.py --oracle` 生成入仓，7458 行）：每个农历月的
+  初一日、十五日、月末——**以真实公历日期为采样基准**（不再依赖被测
+  结果自评），字段 = 公历日期 + 期望农历年/月号/闰/日序。测试逐公历日
+  换算，与 oracle 两指针同步比对 year/month/day/leap_month。
+- 已知日期锚点：2025-01-29、2026-02-17 与 2027-02-06 春节正月初一、
+  2026-02-16 与 2027-02-05 除夕（2027 两岸分歧修正后）、2023 闰二月、
+  2025 闰六月；文本锚点（干支生肖/副行月名）；范围外静默失败。
+- 测试不安装、不进插件 .so，仅 `meson test` 运行（ORACLE_FILE 由
+  meson env 指向源码树内 oracle 文件）。
 
 ### 3.19 弹窗两栏布局框架（阶段 3；用户要求）
 - **布局模型（阶段 4 升级 v2，2026-11-08）**：每个模块一项布局记录 `{module_id, column, order, enabled}`；持久化为 xfconf 字符串 `popup-layout`，编码 `L:<order>:<module_id>:<0|1>,...`（末位 = 显示开关；**旧三段式 `L:<order>:<module_id>` 按 enabled=1 解析**），按 order 排序渲染（同 order 冲突时布局串内已列模块优先）；**未勾选模块保留原位置**（`:0`），重新勾选恢复原位。
