@@ -1366,35 +1366,6 @@ cal_festival_data_new_for_dir (const gchar *system_dir,
     return data;
 }
 
-/* 节气日期查询（阶段 6 U-4，design.md §3.22）：在生效条目中找
- * chinese-solar-term-hko 类别、指定年份与 slug 前缀的条目（条目 id =
- * <slug>-<year>-<MMDD>），返回其日期（当日 12:00 本地时）。 */
-GDateTime *
-cal_festival_data_get_solar_term_day (CalFestivalData *data,
-                                      gint             year,
-                                      const gchar     *slug)
-{
-    gchar prefix[32];
-    guint i;
-
-    g_return_val_if_fail (CAL_IS_FESTIVAL_DATA (data), NULL);
-    g_return_val_if_fail (slug != NULL && *slug != '\0', NULL);
-
-    g_snprintf (prefix, sizeof prefix, "%s-%d-", slug, year);
-    for (i = 0; i < data->items->len; i++)
-    {
-        CalFestivalItem *item = g_ptr_array_index (data->items, i);
-
-        if (g_strcmp0 (item->type_id, "chinese-solar-term-hko") != 0
-            || item->year != year
-            || !g_str_has_prefix (item->item_id, prefix))
-            continue;
-        return g_date_time_new_local (year, item->month, item->day,
-                                      12, 0, 0);
-    }
-    return NULL;
-}
-
 void
 cal_festival_data_reload (CalFestivalData *data)
 {
