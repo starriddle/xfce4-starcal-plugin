@@ -1,10 +1,10 @@
 /*
  * features/worldclock/worldclock-module.c - 世界时钟弹窗模块（design.md §3.20）
  *
- * 右栏第 1 位（world-clock）：第 1 行固定"本地 yyyy-mm-dd HH:MM:SS"
+ * 右栏第 1 位（world-clock）：第 1 行固定"本地 mm-dd HH:MM:SS"
  * （1s CalClock 秒级刷新），其后按设置列表顺序显示各城市
- * "名称 mm-dd HH:mm"（分钟与本地对齐刷新——分钟值只在本地分界翻动，
- * 每秒 tick 内仅本地分钟变化时才重渲染城市行）。每行城市数 1|2 由
+ * "名称 mm-dd HH:MM:SS"（批次 H 起与本地格式一致、含秒，逐秒重渲染
+ * ——原分钟对齐优化废止）。每行城市数 1|2 由
  * worldclock-per-row 设置；store 变化实时重建。
  *
  * 等宽数字经 Pango tnum 字体特性（避免 GTK3 CSS 兼容性问题）；
@@ -102,7 +102,7 @@ wc_render_city_rows (GPtrArray *rows, gint64 unix_time)
         WcRow *row = g_ptr_array_index (rows, i);
         GDateTime *utc = g_date_time_new_from_unix_utc (unix_time);
         GDateTime *city = g_date_time_to_timezone (utc, row->tz);
-        gchar *text = g_date_time_format (city, "%m-%d %H:%M");
+        gchar *text = g_date_time_format (city, "%m-%d %H:%M:%S");
 
         gtk_label_set_text (GTK_LABEL (row->time_label), text);
         g_free (text);
@@ -213,7 +213,6 @@ typedef struct
     CalClock *clock;            /* 1s，模块随弹窗销毁（"弹窗未打开不订阅"自动成立） */
     GtkWidget *local_time_label;
     GtkWidget *rows_box;
-    gint64 last_minute;         /* 本地分钟序号（unix/60）；变化才重渲染城市行 */
 } WcState;
 
 static void
@@ -231,17 +230,12 @@ wc_update_times (WcState *state, GDateTime *now)
     gchar *local_text;
     gint64 minute;
 
-    /* 行 1：本地 yyyy-mm-dd HH:MM:SS（每秒） */
-    local_text = g_date_time_format (now, "%Y-%m-%d %H:%M:%S");
+    /* 行 1：本地 mm-dd HH:MM:SS（每秒；批次 H 起与城市行格式一致） */
+    local_text = g_date_time_format (now, "%m-%d %H:%M:%S");
     gtk_label_set_text (GTK_LABEL (state->local_time_label), local_text);
     g_free (local_text);
 
-    /* 城市行：分钟对齐（IANA 现代偏移均为整分，本地分界即所有城市分界） */
-    minute = g_date_time_to_unix (now) / 60;
-    if (minute == state->last_minute)
-        return;
-    state->last_minute = minute;
-
+    /* 城市行：批次 H 起含秒，逐秒重渲染（原分钟对齐优化废止） */
     wc_render_city_rows (wc_rows_get (state->rows_box),
                          g_date_time_to_unix (now));
 }
@@ -280,7 +274,6 @@ wc_module_create (CalSettingsStore *store)
     local_cell = wc_city_cell_new (_ ("Local"), &time_label);
     state->local_time_label = time_label;
     state->rows_box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 2);
-    state->last_minute = -1;
     gtk_box_pack_start (GTK_BOX (box), local_cell, FALSE, FALSE, 0);
     gtk_box_pack_start (GTK_BOX (box), state->rows_box, FALSE, FALSE, 0);
 

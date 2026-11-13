@@ -127,7 +127,7 @@ msgstr "日期和时间"
 #: features/traditional/chinese-lunar.c:284
 #: features/traditional/traditional.c:599
 msgid "Lunar (built-in)"
-msgstr "农历（内置）"
+msgstr "中国农历"
 
 #: features/traditional/traditional.c:160
 msgid "Out of supported range (1900-2100)"
@@ -151,7 +151,7 @@ msgstr "传统历法"
 
 #: features/worldclock/worldclock-module.c:280
 msgid "Local"
-msgstr "本地时间"
+msgstr "本地"
 
 #: features/worldclock/worldclock-module.c:321
 #: features/worldclock/worldclock-module.c:339

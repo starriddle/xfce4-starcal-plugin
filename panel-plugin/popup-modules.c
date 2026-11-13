@@ -60,6 +60,15 @@ fill_festival_lines (CalSettingsStore *store, GtkWidget *lines,
     cats = hits->len > 0
         ? cal_festival_data_get_categories (data) : NULL;
 
+    /* 农历行与节日行之间空一行（批次 H；仅有命中时插入，无命中留白） */
+    if (hits->len > 0)
+    {
+        GtkWidget *spacer = gtk_label_new (" ");
+
+        gtk_widget_set_halign (spacer, GTK_ALIGN_START);
+        gtk_box_pack_start (GTK_BOX (lines), spacer, FALSE, FALSE, 0);
+    }
+
     for (i = 0; i < hits->len; i++)
     {
         CalFestivalItem *item = g_ptr_array_index (hits, i);

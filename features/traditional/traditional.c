@@ -100,12 +100,13 @@ compose_lunar_detail (const CalTradDate *ld, GDateTime *day)
      * 为日干支序（甲子=0；1949-10-01 甲子日与 lunar_python 多锚点校准） */
     didx = ((gint) (g_date_time_to_unix (day) / 86400) + 2440588 + 49) % 60;
 
-    /* 新格式（批次 E，2026-11-14 用户定稿）：
-     * 农历·{干支年}（{生肖}）年，{月名}（大/小），建{月建}，{日名}（{日干支}）
-     * 例：农历·丙午（马）年，十月（大），建亥，初六（壬辰）。月大小来自
-     * CalTradDate.month_days（内置年表各月大小位 / ICU 相邻月初差均已
-     * 填充）；农历月数序以冬至所在月为冬月（十一月）确定 */
-    return g_strdup_printf ("农历·%s（%s）年，%s（%s），建%s，%s（%s%s）",
+    /* 新格式（批次 H 调整，2026-11-14 用户定稿）：
+     * 中国农历·{干支年}（{生肖}）年，{月名}（大/小）建{月建}，{日名}（{日干支}）
+     * 例：中国农历·丙午（马）年，十月（大）建亥，初六（壬辰）。历法名称
+     * 前缀与设置下拉一致（"中国农历"）；月大小与建月之间无逗号。月大小
+     * 来自 CalTradDate.month_days；农历月数序以冬至所在月为冬月（十一月）
+     * 确定 */
+    return g_strdup_printf ("中国农历·%s（%s）年，%s（%s）建%s，%s（%s%s）",
                             gy, zodiac,
                             cal_lunar_month_name (ld->month,
                                                   ld->leap_month),
