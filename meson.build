@@ -115,9 +115,10 @@ shared_module(
     install_dir: plugin_libdir,
 )
 
-# 农历一致性测试（design.md §3.18，批次 F 换源）：内置农历 vs 寿星
-# oracle 样本（tests/lunar-oracle-sx.txt，gen-lunar-table.py --oracle
-# 生成），仅 meson test，不安装、不进插件 .so。
+# 农历运行时换算验证（design.md §3.18，批次 F）：C 查表换算 vs 寿星
+# 生成数据的期望样本（tests/lunar-oracle-sx.txt，gen-lunar-table.py
+# --oracle 生成；数据层即权威，验证对象为实现），仅 meson test，
+# 不安装、不进插件 .so。
 test_lunar_sx = executable(
     'test-lunar-sx',
     ['tests/test-lunar-sx.c', 'features/traditional/chinese-lunar.c'],
@@ -125,7 +126,7 @@ test_lunar_sx = executable(
     dependencies: [glib_dep],
     install: false,
 )
-test('lunar-consistency', test_lunar_sx,
+test('lunar-runtime', test_lunar_sx,
      env: ['ORACLE_FILE=' + join_paths(meson.current_source_dir(),
                                        'tests', 'lunar-oracle-sx.txt')])
 
