@@ -48,7 +48,7 @@ xfce4-calendar-plugin/
 │   └── timezones.{c,h}          #   IANA 时区枚举（阶段 4 使用）
 ├── features/                    # 可插拔功能（阶段 3 起）
 │   ├── feature-provider.h       #   统一接口定义 + 注册表
-│   ├── traditional/             #   传统历法 provider（ICU 后端 + 内置农历）
+│   ├── traditional/             #   传统历法 provider（内置农历；ICU 后端已移除）
 │   └── worldclock/              #   世界时钟 provider
 ├── po/                          # gettext（LINGUAS / POTFILES.in / *.po）
 ├── docs/                        # 本目录
@@ -157,7 +157,7 @@ struct _CalFeature
 - `XfceTitledDialog`（libxfce4ui），入口：部件右键菜单"属性"→ `configure-plugin` 回调。
 - 阶段 2"外观"页：格式预设下拉 + 自定义格式输入框、刷新间隔、tooltip 开关 + tooltip 格式。
 - 阶段 3 追加：
-  - **"传统历法"区块（provider 贡献）**：**单个下拉合并开关与选择**（用户要求）——第一项"无"=关闭，其余项=农历（内置）/农历（ICU）/佛历（ICU），ICU 项仅探测可用时显示；
+  - **"传统历法"区块（provider 贡献）**：**单个下拉合并开关与选择**（用户要求）——批次 G（2026-11-14）起历法仅"农历（内置）"一项（ICU 后端移除，多历法扩展位保留）；
   - **"副行优先级"列表**：类别顺序上移/下移，实时写 xfconf（农历日名兜底项不进列表）；
   - **"周起始"**：周一/周日下拉。
 - 阶段 4 追加：**"世界时间"区块（provider 贡献，§3.20）**——三列列表（名称/IANA 时区/UTC 偏移量）+ 符号按钮（添加 +、删除 −、上移 ↑、下移 ↓）+ 添加对话框（名称 / 区域+城市双下拉：手输仅筛选、点选候选确定 / UTC 只读行）；**"日历布局"区块改造（§3.19 v2）**——每行加显示复选框（未勾选 = 弹窗不构建该模块、不刷新），未实现模块（天气）占位置灰不可勾选。
@@ -179,7 +179,7 @@ typedef struct
 } CalTradBackend;
 ```
 - **内置农历**（`chinese-lunar.c`）：**运行时纯自算、零依赖**（独立源码模块的本意）——自己的压缩年表（每 guint32：闰月 4b + 各月大小位 + 闰月大小 1b）+ 换算代码（查表累加 + 干支生肖数学推算），基准 1900-01-31=正月初一，覆盖 1900–2100。**年表数据由 `tools/gen-lunar-table.py` 离线一次性从寿星算法（lunar-python）生成**（阶段 7 批次 F 换源，2026-11-14 用户定稿：ICU 新月近似与紫金山官方编算在 12 个农历年份分歧——实测 417/73384 天，置闰与月首漂移，含 2027 春节 ICU=02-07 vs 官方 02-06；寿星与官方对齐，节气对照 240/240、2026/2027 春节与法定假日数据互证；原 ICU 来源与生成器 `gen-lunar-table.c` 待批次 G 移除）：开发期数据来源更换，运行时仍与 ICU 无关；数据可信度由生成来源背书 + meson test 逐日比对寿星 oracle 样本（tests/lunar-oracle-sx.txt，每月初一/十五/月末 7458 行）。
-- **ICU 后端**（`icu-backend.c`）：**运行时可选依赖（用户要求的能力探测）**：
+- **ICU 后端**（`icu-backend.c`）：**已移除（批次 G，2026-11-14 用户定稿：传统历法一律内置算法/数据）**——原设计（运行时可选依赖 + 能力探测）存档如下；
   - 编译期只用 ICU 头文件（meson `partial_dependency`，仅 include 不链接）；运行期 `g_module_open` 动态加载 `libicui18n`（候选 soname 列表逐一探测：.78/.77/…/无版本号），`g_module_symbol` 解析所需函数指针（ucal_open/ucal_setDate/ucal_get/ucal_close/udat_* 等少数几个）。
   - 探测时机：插件 construct 时一次，缓存结果。
   - **不可用时的降级**（用户要求）：设置下拉中不显示任何 ICU 历法项；若 xfconf 中已存的 `traditional-calendar` 是 ICU 历法 → 自动回写为 `none`（即关闭）；日历界面不显示该历法信息。内置农历不受影响（纯静态数据表）。
@@ -225,7 +225,7 @@ typedef struct
 
 | 属性 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
-| `traditional-calendar` | string | `none` | **开关与选择合一（用户要求）**：`none`=第一项"无"（关闭）；选其他历法即开启。ICU 不可用时下拉不显示 ICU 项，已存的 ICU 值自动回写 `none` |
+| `traditional-calendar` | string | `lunar-zh` | **开关与选择合一（用户要求）**：批次 G 起历法仅 `lunar-zh`（内置农历）；旧配置残留的 icu:* 值由换算回退内置（下拉空白一次、重选恢复） |
 | `week-start` | int | 0（周日，**国际通用默认**，下拉框第一位） | 日历网格周起始：0–6 任意一天（0=周日…6=周六，与节日条目 `weekday` 键同一刻度）；设置 UI 为 7 项下拉，顺序=周日、周一…周六 |
 | `day-text-priority` | string | 空（空 = 全部类别启用、按注册默认排序） | **类别筛选 + 排序**（用户要求）：逗号分隔的类别 id 有序列表——列表中=启用（位置即优先级），不在列表中=停用；类别清单启动时从数据文件动态发现（含用户自建类型）。**UI**：启用/停用双列表（带滚动条），中间一列四按钮：上/下移=启用列表内排序，左/右移=启用/停用切换（用户确认） |
 | `popup-layout` | string | ""（空=内置默认布局） | 弹窗两栏模块布局编码（§3.19） |
@@ -270,7 +270,7 @@ name[zh_CN] = 中国传统节日
 [item/chunjie-1]
 name = 春节
 name[zh_CN] = 春节
-# 历法 id：gregorian / lunar / 运行时注册的 icu:* 等
+# 历法 id：gregorian / lunar / 运行时注册历法 id 等（批次 G 起 icu:* 后端已移除，此类条目自然未命中）
 type = lunar
 month = 1
 # 有 day → 按日期匹配
@@ -415,10 +415,10 @@ enable = false
 
 **i18n**：节气名按数据文件 locale 键机制（`name`/`name[zh_CN]`，与法定假日同语义）；类别显示名"节气"走数据文件 name 键。
 
-### 3.16 详情格式与 ICU 历法清单
+### 3.16 详情格式与历法清单（批次 G 后仅内置农历）
 - 内置农历详情：`<干支>年（<生肖>）[闰]<月名><日名>`，如"丙午年（马）十月初九"、"乙巳年（蛇）闰六月十五"；干支=（年-4）mod 60 取天干地支，生肖=地支对应。
 - 月名/日名用中文数字：正、二…冬、腊月；初一~三十（三十仅大月存在，小月廿九后直接次日初一）。
-- ICU 首批清单：islamic-umalqura（伊斯兰历-乌姆库拉）、hebrew（希伯来历）、buddhist（佛历）、persian（波斯历）；显示名带来源标注（如"伊斯兰历（ICU）"）。
+- 原 ICU 历法清单（islamic-umalqura/hebrew/buddhist/persian）随批次 G 移除——后续历法按需新增 backend 实现即可（框架保留扩展位）。
 - **副行/详情按历法定制（2026-11-07 用户定稿：每个历法绑定自己的显示规则，应用内直连、无设置）**：
   - 农历类（内置 lunar-zh 与 icu:chinese 同规则，共用 chinese-lunar.c 名称表）：
     副行 = 中文日名（初二…三十），**初一显示中文月名**（正月…腊月，闰月为"闰月"）；
@@ -427,7 +427,7 @@ enable = false
     2 天（12/31、1/1）显示"佛历 <BE年>"**，其余日期留空；详情 = 固定格式
     `佛历 <BE年>年<月><日>`（如"佛历 2569年11月07日"）。
   - 后续新增历法 = 实现其 format_day/format_detail 即绑定显示规则。
-- 范围：内置农历 1900-01-31 ~ 2100 年末之外换算失败 → 副行空、详情栏提示"超出支持范围（1900–2100）"；ICU 历法无此限制。
+- 范围：内置农历 1900-01-31 ~ 2100 年末之外换算失败 → 副行空、详情栏提示"超出支持范围（1900–2100）"。
 
 ### 3.17 边界与异常
 - `traditional-enabled=false`：网格无副行、无详情栏（弹窗布局收缩）， behaves as 阶段 1。
@@ -532,7 +532,7 @@ enable = false
   缺省 `lunar-zh`；新增 `traditional-enabled`（bool，缺省 FALSE）。
   存量迁移：旧值 `none` → enabled=FALSE + calendar=lunar-zh；其他值 →
   enabled=TRUE + calendar=原值。
-- **ICU 可用性探测改造**：icu-backend 新增 `cal_trad_icu_refresh()`
+- **ICU 可用性探测改造**（批次 G 废止）：icu-backend 新增 `cal_trad_icu_refresh()`
   （重探并更新缓存）；探测点 = 插件 construct（启动）、每次设置界面
   打开（渲染历法下拉前）、启动后首次打开弹窗（弹窗首次构建时）。
   原"ICU 值回写 none"逻辑随 schema 拆分**废除**。

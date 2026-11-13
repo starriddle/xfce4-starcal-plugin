@@ -99,3 +99,16 @@ libpng-tools  libxfce4util-dev  bzip2-doc
 ### 2026-11-04 ｜ 连带移除恢复（已完成 ✓）
 - **命令**：`sudo apt-get install -y engrampa file-roller lintian debhelper && sudo apt-mark manual bzip2 dpkg-dev build-essential`
 - **结果**：4 包恢复（ii）、3 包标记恢复 manual、`apt autoremove --simulate` 可移除清单归零，系统回到干净自洽状态
+
+## 2026-11-14 批次 G：ICU 依赖移除记录
+
+- **变更**：传统历法不再使用 ICU——icu-backend（运行时 dlopen 探测后端）、
+  ICU 年表生成器（tools/gen-lunar-table.c）、相关测试与 meson
+  partial_dependency 全部移除；农历年表改由 tools/gen-lunar-table.py
+  （寿星算法，lunar-python）离线生成。
+- **开发依赖**：`icu-dev` 不再被构建引用（此前为 ICU 头文件/链接所需）。
+  已安装的 icu-dev/libicu 系统包**保留不动**（不主动卸载；其他系统组件
+  可能依赖），仅构建不再引用。
+- **运行时依赖**：无变化（原 ICU 后端本就是运行时可选 dlopen，插件
+  二进制从未直链 ICU——批次 G 后 ldd 复核零 ICU 引用）。
+- **回退**：如需恢复 ICU 历法支持，回退批次 G 提交即可（git revert）。

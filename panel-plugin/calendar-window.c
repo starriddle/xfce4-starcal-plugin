@@ -15,7 +15,6 @@
 #include "calendar-grid.h"
 #include "popup-modules.h"
 #include "features/traditional/festival-data.h"
-#include "features/traditional/icu-backend.h"
 
 struct _CalCalendarWindow
 {
@@ -197,10 +196,6 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
 
     if (window->window == NULL)
     {
-        /* 阶段 6 U-1 探测点：启动后首次打开弹窗重探一次（若用户从未
-         * 打开设置界面，弹窗渲染也需要最新的 ICU 可用性） */
-        cal_trad_icu_refresh ();
-
         window->window = gtk_window_new (GTK_WINDOW_TOPLEVEL);
         gtk_widget_set_name (window->window, "calendar-popup");
 

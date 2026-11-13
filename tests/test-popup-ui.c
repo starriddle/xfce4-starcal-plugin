@@ -19,7 +19,6 @@
 #include "panel-plugin/popup-modules.h"
 #include "features/traditional/festival-data.h"
 #include "features/traditional/traditional.h"
-#include "features/traditional/icu-backend.h"
 
 static gint failures = 0;
 
@@ -306,8 +305,6 @@ test_traditional_settings_block (void)
     gint combos = 0;
     gint enabled_rows = 0;
 
-    cal_trad_icu_init ();
-
     features = cal_features_get_all (&n);
     for (i = 0; i < n; i++)
     {
@@ -399,9 +396,7 @@ test_traditional_calendar_row (void)
     GList *children, *iter;
     CalSettingsStore *store;
 
-    cal_trad_icu_init ();
-
-    /* NULL store：缺省未启用 + 缺省历法；下拉无"无"选项 */
+    /* NULL store：缺省未启用 + 缺省历法（批次 G 简化后仅"内置农历"一项） */
     row = cal_traditional_create_calendar_row (NULL);
     children = gtk_container_get_children (GTK_CONTAINER (row));
     iter = children;
@@ -415,13 +410,13 @@ test_traditional_calendar_row (void)
     g_assert_false (gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (check)));
     g_assert_cmpuint (
         gtk_tree_model_iter_n_children (
-            gtk_combo_box_get_model (GTK_COMBO_BOX (combo)), NULL), ==, 3);
+            gtk_combo_box_get_model (GTK_COMBO_BOX (combo)), NULL), ==, 1);
     gtk_widget_destroy (row);
 
-    /* 有 store：启用 + 已选 ICU 历法 → 勾选态与下拉选中一致 */
+    /* 有 store：启用 + 已选内置农历 → 勾选态与下拉选中一致 */
     store = g_object_new (CAL_TYPE_SETTINGS_STORE, NULL);
     g_object_set (store, "traditional-enabled", TRUE,
-                  "traditional-calendar", "icu:chinese", NULL);
+                  "traditional-calendar", "lunar-zh", NULL);
     row = cal_traditional_create_calendar_row (store);
     children = gtk_container_get_children (GTK_CONTAINER (row));
     iter = children;
@@ -432,57 +427,13 @@ test_traditional_calendar_row (void)
     g_list_free (children);
 
     g_assert_true (gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (check)));
-    g_assert_cmpint (gtk_combo_box_get_active (GTK_COMBO_BOX (combo)), ==, 1);
+    g_assert_cmpint (gtk_combo_box_get_active (GTK_COMBO_BOX (combo)), ==, 0);
     gtk_widget_destroy (row);
     g_object_unref (store);
 }
 
-/* 缺失备注（U-1）：ICU 探测失败 → 所选 ICU 历法附 (Missing) 保留并选中 */
-static void
-test_traditional_calendar_row_missing (void)
-{
-    GtkWidget *row, *combo = NULL;
-    GList *children, *iter;
-    CalSettingsStore *store;
-
-    /* 注入降级路径（探测失败），随行构建的 refresh 走缺失备注分支 */
-    {
-        const gchar *failing[] = { "libcal-no-such-icu.so", NULL };
-
-        cal_trad_icu_set_candidates (failing);
-        cal_trad_icu_refresh ();
-    }
-
-    store = g_object_new (CAL_TYPE_SETTINGS_STORE, NULL);
-    g_object_set (store, "traditional-enabled", TRUE,
-                  "traditional-calendar", "icu:buddhist", NULL);
-    row = cal_traditional_create_calendar_row (store);
-    children = gtk_container_get_children (GTK_CONTAINER (row));
-    for (iter = children; iter != NULL; iter = iter->next)
-        if (GTK_IS_COMBO_BOX_TEXT (iter->data))
-            combo = GTK_WIDGET (iter->data);
-    g_list_free (children);
-
-    g_assert_true (combo != NULL);
-    /* 内置农历（恒列出）+ 缺失备注的所选 ICU 项（仅此一项保留）= 2 */
-    g_assert_cmpuint (
-        gtk_tree_model_iter_n_children (
-            gtk_combo_box_get_model (GTK_COMBO_BOX (combo)), NULL), ==, 2);
-    g_assert_cmpint (gtk_combo_box_get_active (GTK_COMBO_BOX (combo)), ==, 1);
-    {
-        gchar *text = gtk_combo_box_text_get_active_text (
-            GTK_COMBO_BOX_TEXT (combo));
-
-        g_assert_nonnull (strstr (text, "Missing"));
-        g_free (text);
-    }
-    gtk_widget_destroy (row);
-    g_object_unref (store);
-
-    /* 恢复可用路径（本进程后续测试依赖） */
-    cal_trad_icu_set_candidates (NULL);
-    cal_trad_icu_refresh ();
-}
+/* （原 test_traditional_calendar_row_missing / ICU 缺失备注测试随批次 G
+ * ICU 移除废止——旧配置残留的历法 id 由 backend_by_id 回退内置农历） */
 
 /* ── 阶段 6 批次 C：U-4 农历详情新格式（design.md §3.22） ──────── */
 
@@ -581,7 +532,6 @@ main (int argc, char *argv[])
         test_grid_selection_signal ();
         test_traditional_settings_block ();
         test_traditional_calendar_row ();
-        test_traditional_calendar_row_missing ();
         test_lunar_detail_format ();
 
         if (show)

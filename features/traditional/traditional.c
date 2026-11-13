@@ -16,7 +16,6 @@
 #include "traditional.h"
 #include "festival-data.h"
 #include "chinese-lunar.h"
-#include "icu-backend.h"
 #include <glib/gi18n.h>
 
 /* ── 后端解析与可用性策略 ──────────────────────────────────────── */
@@ -28,17 +27,6 @@ backend_by_id (const gchar *id)
         return NULL;
     if (g_strcmp0 (id, "lunar-zh") == 0)
         return (CalTradBackend *) cal_trad_backend_lunar_zh ();
-    if (g_strcmp0 (id, "icu:chinese") == 0
-        || g_strcmp0 (id, "icu:buddhist") == 0)
-    {
-        /* 阶段 6 U-1：所选 ICU 历法缺失（包卸载）→ NULL（配置值保留，
-         * 详情行隐藏；重装后下一次探测恢复） */
-        if (!cal_trad_icu_available ())
-            return NULL;
-        return (g_strcmp0 (id, "icu:chinese") == 0)
-            ? cal_trad_backend_icu_chinese ()
-            : cal_trad_backend_icu_buddhist ();
-    }
     g_warning ("traditional-calendar 未知历法 id \"%s\"，回退内置农历", id);
     return (CalTradBackend *) cal_trad_backend_lunar_zh ();
 }
@@ -50,8 +38,8 @@ cal_traditional_backend_from_setting (CalSettingsStore *store)
 
     if (store == NULL)
         return NULL;
-    /* 阶段 6 U-1：启用开关与历法选择分离——未启用或历法缺失（icu:* 而
-     * 运行时不可用）均返回 NULL（详情行隐藏、无农历兜底） */
+    /* 阶段 6 U-1：启用开关与历法选择分离——未启用或历法 id 未知
+     * 均返回 NULL（详情行隐藏、无农历兜底） */
     if (!cal_settings_store_get_traditional_enabled (store))
         return NULL;
     return backend_by_id (cal_settings_store_get_traditional_calendar (store));
@@ -75,7 +63,7 @@ enabled_order_from_store (CalSettingsStore *store)
 
 /* ── 文本构建 ─────────────────────────────────────────────────── */
 
-/* 农历类（lunar-zh / icu:chinese）详情组合（阶段 6 U-4 + 阶段 7 批次 E
+/* 农历类（lunar-zh）详情组合（阶段 6 U-4 + 阶段 7 批次 E
  * 格式改版，design.md §3.22）：
  * `农历·{干支年}（{生肖}）年，{月名}（大/小），建{月建}，{日名}（{日干支}）`
  * ——干支日 = (JDN+49) mod 60（1949-10-01 甲子日等 4 锚点校准）；
@@ -127,13 +115,12 @@ compose_lunar_detail (const CalTradDate *ld, GDateTime *day)
                             GZ_STEMS[didx % 10], GZ_BRANCHES[didx % 12]);
 }
 
-/* 农历类后端判定（详情新格式适用面：内置农历与 ICU 农历） */
+/* 农历类后端判定（详情新格式适用面：内置农历） */
 static gboolean
 backend_is_lunar_type (const CalTradBackend *backend)
 {
     return backend != NULL
-        && (g_strcmp0 (backend->id, "lunar-zh") == 0
-            || g_strcmp0 (backend->id, "icu:chinese") == 0);
+        && g_strcmp0 (backend->id, "lunar-zh") == 0;
 }
 
 /* tooltip 传统历法行轻量格式（阶段 6 验收批 O 用户定稿）：仅
@@ -594,28 +581,24 @@ static void
 on_calendar_combo_changed (GtkComboBox *combo, TradRowState *state)
 {
     gint active = gtk_combo_box_get_active (combo);
-    const gchar *values[] = { "lunar-zh", "icu:chinese", "icu:buddhist" };
+    const gchar *values[] = { "lunar-zh" };
 
-    if (state->store == NULL || state->syncing || active < 0 || active > 2)
+    if (state->store == NULL || state->syncing || active < 0 || active > 0)
         return;
     cal_settings_store_set_traditional_calendar (state->store,
                                                  values[active]);
 }
 
-/* 下拉渲染（阶段 6 U-1，design.md §3.22）：无"无"选项；ICU 项仅在
- * 可用时列出；**所选历法缺失 → 该项以缺失备注保留下拉**（仅此一项；
- * 用户改选其他历法后，缺失项在下一次打开设置界面时消失） */
+/* 下拉渲染（阶段 6 U-1，design.md §3.22；批次 G 简化）：无"无"选项；
+ * 历法仅"内置农历"一项（ICU 后端已移除，多历法扩展位保留）；旧配置
+ * 残留的历法 id（如 icu:*）由 backend_by_id 回退内置农历 */
 static void
 calendar_combo_refresh (TradRowState *state)
 {
-    const gchar *current;
     struct { const gchar *id; const gchar *msgid; } entries[] = {
-        { "lunar-zh",     N_ ("Lunar (built-in)") },
-        { "icu:chinese",  N_ ("Lunar (ICU)") },
-        { "icu:buddhist", N_ ("Buddhist (ICU)") },
+        { "lunar-zh", N_ ("Lunar (built-in)") },
     };
-    gboolean icu_ok = cal_trad_icu_available ();
-    gint i, active = -1, visible = 0;
+    gint i, active = -1;
 
     state->syncing = TRUE;
     for (i = gtk_tree_model_iter_n_children (
@@ -624,27 +607,14 @@ calendar_combo_refresh (TradRowState *state)
          i >= 0; i--)
         gtk_combo_box_text_remove (GTK_COMBO_BOX_TEXT (state->combo), i);
 
-    current = cal_settings_store_get_traditional_calendar (state->store);
-    for (i = 0; i < 3; i++)
+    for (i = 0; i < (gint) G_N_ELEMENTS (entries); i++)
     {
-        if (g_str_has_prefix (entries[i].id, "icu:") && !icu_ok)
-            continue;                       /* 不可用：下拉不显示 ICU 项 */
         gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (state->combo),
                                         _ (entries[i].msgid));
-        if (g_strcmp0 (entries[i].id, current) == 0)
-            active = visible;
-        visible++;
-    }
-    /* 所选历法缺失：附缺失备注保留下拉并选中（追加位 = 当前条目数） */
-    if (active < 0 && current != NULL && *current != '\0')
-    {
-        gchar *text = g_strdup_printf ("%s (%s)", _ (current),
-                                       _ ("Missing"));
-
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (state->combo),
-                                        text);
-        active = visible;
-        g_free (text);
+        if (g_strcmp0 (entries[i].id,
+                       cal_settings_store_get_traditional_calendar (
+                           state->store)) == 0)
+            active = i;
     }
     gtk_combo_box_set_active (GTK_COMBO_BOX (state->combo), active);
     state->syncing = FALSE;
@@ -679,8 +649,6 @@ cal_traditional_create_calendar_row (CalSettingsStore *store)
     GtkWidget *label;
 
     state->store = (store != NULL) ? g_object_ref (store) : NULL;
-    cal_trad_icu_refresh ();        /* 设置界面打开 → 重探（探测点，§3.22） */
-
     state->check = gtk_check_button_new ();
     gtk_toggle_button_set_active (
         GTK_TOGGLE_BUTTON (state->check),

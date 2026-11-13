@@ -46,9 +46,8 @@ cal_settings_store_set_traditional_enabled (CalSettingsStore *store,
                                             gboolean          value);
 
 /* 传统历法选择：仅历法 id（无 "none"），缺省 "lunar-zh"；
- * 取值 "lunar-zh" / "icu:chinese" / "icu:buddhist"。
- * 注：所选历法缺失（如 ICU 卸载）时**保留该值**（缺失备注临时显示，
- * design.md §3.22），由 UI 层决定渲染 */
+ * 取值批次 G 起仅 "lunar-zh"（内置农历；旧配置残留的 icu:* 值由
+ * 换算回退内置，无缺失备注机制）。 */
 const gchar *
 cal_settings_store_get_traditional_calendar (CalSettingsStore *store);
 

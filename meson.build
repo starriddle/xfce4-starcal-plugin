@@ -14,15 +14,12 @@ panel_dep = dependency('libxfce4panel-2.0', version: '>= 4.20.0')
 ui_dep = dependency('libxfce4ui-2', version: '>= 4.20.0')
 xfconf_dep = dependency('libxfconf-0', version: '>= 4.20.0')
 
-# 开发期依赖：GLib（工具/测试可直接链接）与 ICU（农历年表生成器、一致性测试、
-# 批次 C 起 icu-backend 仅头文件编译——运行时 dlopen，插件不链接 ICU）
+# 开发期依赖：GLib（工具/测试可直接链接）
+# （批次 G：ICU 全面移除——年表改由 tools/gen-lunar-table.py 从寿星算法生成，
+# 运行时与传统历法不再有任何 ICU 依赖）
 glib_dep = dependency('glib-2.0')
-gmodule_dep = dependency('gmodule-2.0')    # icu-backend 运行时 dlopen
-icu_dep = dependency('icu-i18n')
-icu_headers_dep = icu_dep.partial_dependency(compile_args: true, includes: true)
 
 plugin_deps = [gtk_dep, panel_dep, ui_dep, xfconf_dep]
-plugin_deps += icu_headers_dep    # 批次 C：仅头文件（partial_dependency，不链接）
 
 prefix = get_option('prefix')
 plugin_libdir = join_paths(prefix, get_option('libdir'), 'xfce4', 'panel', 'plugins')
@@ -40,21 +37,10 @@ configure_file(
     configuration: conf,
 )
 
-# 开发期依赖：GLib（工具/测试可直接链接）与 ICU（农历年表生成器、一致性测试、
-# 批次 C 起 icu-backend 仅头文件编译——运行时 dlopen，插件不链接 ICU）
-# （定义已上移至 plugin_deps 之前）
 
 inc = include_directories('.')
 
-# 农历压缩年表离线生成器（design.md §3.10）：一次性开发期工具，不入安装。
-# 用法：./build/tools/gen-lunar-table > features/traditional/lunar-table.h
-executable(
-    'gen-lunar-table',
-    'tools/gen-lunar-table.c',
-    include_directories: inc,
-    dependencies: [glib_dep, icu_dep],
-    install: false,
-)
+# 农历压缩年表生成器已改由 tools/gen-lunar-table.py（寿星，批次 F/G）承担。
 
 # 插件描述文件（msgfmt --desktop 由 po 合并本地化）
 i18n.merge_file(
@@ -97,7 +83,6 @@ plugin_sources = files(
     'features/traditional/chinese-lunar.c',
     'features/traditional/festival-data.c',
     'features/traditional/traditional.c',
-    'features/traditional/icu-backend.c',
     'features/worldclock/worldclock.c',
     'features/worldclock/worldclock-module.c',
     'features/worldclock/worldclock-settings.c',
@@ -137,28 +122,14 @@ test_festival_data = executable(
         'tests/test-festival-data.c',
         'features/traditional/festival-data.c',
         'features/traditional/chinese-lunar.c',
-        'features/traditional/icu-backend.c',
     ],
     include_directories: inc,
-    dependencies: [glib_dep, gmodule_dep, icu_dep, dependency('gio-2.0')],
+    dependencies: [glib_dep, dependency('gio-2.0')],
     install: false,
 )
 test('festival-data', test_festival_data)
 
-# ICU 运行时后端测试（批次 C）：可用路径 + 降级注入（全链接 icu-i18n 与 gmodule）
-test_icu_backend = executable(
-    'test-icu-backend',
-    [
-        'tests/test-icu-backend.c',
-        'features/traditional/icu-backend.c',
-        'features/traditional/festival-data.c',
-        'features/traditional/chinese-lunar.c',
-    ],
-    include_directories: inc,
-    dependencies: [glib_dep, icu_dep, dependency('gio-2.0'), dependency('gmodule-2.0')],
-    install: false,
-)
-test('icu-backend', test_icu_backend)
+# （ICU 运行时后端测试随批次 G ICU 移除删除）
 
 # 弹窗框架与网格结构测试（widget 阶段需显示环境；--show 进入截图模式）
 test_popup_ui = executable(
@@ -174,13 +145,12 @@ test_popup_ui = executable(
         'features/traditional/chinese-lunar.c',
         'features/traditional/festival-data.c',
         'features/traditional/traditional.c',
-        'features/traditional/icu-backend.c',
         'features/worldclock/worldclock.c',
         'features/worldclock/worldclock-module.c',
         'features/worldclock/worldclock-settings.c',
     ],
     include_directories: inc,
-    dependencies: plugin_deps + [glib_dep, gmodule_dep],
+    dependencies: plugin_deps + [glib_dep],
     install: false,
 )
 test('popup-ui', test_popup_ui)
@@ -206,11 +176,9 @@ test_solar_terms = executable(
         'tests/test-solar-terms.c',
         'features/traditional/festival-data.c',
         'features/traditional/chinese-lunar.c',
-        'features/traditional/icu-backend.c',
     ],
     include_directories: inc,
-    dependencies: [glib_dep, gmodule_dep, icu_headers_dep,
-                   dependency('gio-2.0')],
+    dependencies: [glib_dep, dependency('gio-2.0')],
     install: false,
 )
 test('solar-terms', test_solar_terms)

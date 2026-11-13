@@ -18,7 +18,6 @@
 #include "settings-dialog.h"
 #include "settings-store.h"
 #include "features/traditional/traditional.h"
-#include "features/traditional/icu-backend.h"
 
 typedef struct
 {
@@ -109,7 +108,6 @@ calendar_construct (XfcePanelPlugin *panel_plugin)
 
     /* ICU 可用性探测（阶段 6 U-1：探测点 = 启动/每次设置界面打开/启动后
      * 首次打开弹窗；结果随重探更新，配置值不再回写） */
-    cal_trad_icu_init ();
 
     plugin->dialog = NULL;
     plugin->button = cal_panel_button_new (panel_plugin, plugin->store);
