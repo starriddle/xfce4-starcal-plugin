@@ -76,6 +76,7 @@ install_data(
         'data/festivals/chinese-statutory-holidays-2027.conf',
         'data/festivals/international-days.conf',
         'data/festivals/chinese-solar-term-hko.conf',
+        'data/festivals/chinese-solar-term-sx.conf',
         'data/festivals/custom.conf.template',
         'data/festivals/new-festivals.conf.template',
     ),

@@ -25,6 +25,20 @@ static const SolarAnchor ANCHORS[] = {
     { 2026, 12, 22, "冬至",  4, 50 },
 };
 
+/* 寿星锚点（chinese-solar-term-sx.conf，秒级；2024 小雪为与官方
+ * ±31s 对照的边界条目——真值 :30 附近，寿星算到 :31） */
+typedef struct
+{
+    gint year, month, day;
+    const gchar *zh;
+    gint hour, minute, second;
+} SolarSxAnchor;
+
+static const SolarSxAnchor SX_ANCHORS[] = {
+    { 2024, 11, 22, "小雪",  3, 56, 31 },
+    { 2027,  4,  5, "清明",  8, 17, 31 },
+};
+
 static gboolean locale_is_zh = FALSE;
 
 int
@@ -48,10 +62,10 @@ main (void)
     usr_dir = g_dir_make_tmp ("cal-solar-usr-XXXXXX", NULL);
     data = cal_festival_data_new_for_dir (FESTIVAL_DATADIR, usr_dir);
 
-    /* 类别注册 */
+    /* 类别注册（双源：HKO 官方 + 寿星全量，批次 C） */
     {
         GPtrArray *cats = cal_festival_data_get_categories (data);
-        gboolean has_solar = FALSE;
+        gboolean has_solar = FALSE, has_sx = FALSE;
         guint i;
 
         for (i = 0; i < cats->len; i++)
@@ -60,10 +74,14 @@ main (void)
 
             if (g_strcmp0 (cat->type_id, "chinese-solar-term-hko") == 0)
                 has_solar = TRUE;
+            if (g_strcmp0 (cat->type_id, "chinese-solar-term-sx") == 0)
+                has_sx = TRUE;
         }
         g_ptr_array_unref (cats);
         if (!has_solar)
             g_error ("类别 chinese-solar-term-hko 未注册（数据文件未安装或解析失败）");
+        if (!has_sx)
+            g_error ("类别 chinese-solar-term-sx 未注册（数据文件未安装或解析失败）");
     }
 
     /* 锚点：日期 + 时刻 + 名称 */
@@ -97,10 +115,39 @@ main (void)
                      an->year, an->month, an->day, an->zh);
     }
 
-    /* 2026 年内计数（24）与间隔合理性（14–16 天） */
+    /* 寿星锚点：日期 + 秒级时刻（has_second 必须为真） */
+    for (a = 0; a < (gint) G_N_ELEMENTS (SX_ANCHORS); a++)
+    {
+        const SolarSxAnchor *an = &SX_ANCHORS[a];
+        GDateTime *day = g_date_time_new_local (an->year, an->month,
+                                                an->day, 12, 0, 0);
+        GPtrArray *hits = cal_festival_data_get_hits (data, day, NULL);
+        gboolean found = FALSE;
+        guint i;
+
+        for (i = 0; i < hits->len && !found; i++)
+        {
+            CalFestivalItem *item = g_ptr_array_index (hits, i);
+
+            if (g_strcmp0 (item->type_id, "chinese-solar-term-sx") != 0)
+                continue;
+            found = TRUE;
+            g_assert_true (item->has_time && item->has_second);
+            g_assert_cmpint (item->hour, ==, an->hour);
+            g_assert_cmpint (item->minute, ==, an->minute);
+            g_assert_cmpint (item->second, ==, an->second);
+        }
+        g_ptr_array_unref (hits);
+        g_date_time_unref (day);
+        if (!found)
+            g_error ("寿星锚点未命中：%04d-%02d-%02d %s",
+                     an->year, an->month, an->day, an->zh);
+    }
+
+    /* 2026 年内计数（双源各 24）与间隔合理性（14–16 天，按 HKO 序） */
     {
         gint64 prev_unix = 0;
-        gint count = 0;
+        gint count = 0, count_sx = 0;
         gint d;
 
         for (d = 1; d <= 365; d++)
@@ -114,24 +161,60 @@ main (void)
             {
                 CalFestivalItem *item = g_ptr_array_index (hits, i);
 
-                if (g_strcmp0 (item->type_id, "chinese-solar-term-hko") != 0)
-                    continue;
-                count++;
-                if (prev_unix != 0)
+                if (g_strcmp0 (item->type_id, "chinese-solar-term-hko") == 0)
                 {
-                    gint64 gap = (g_date_time_to_unix (cur) - prev_unix)
-                                 / 86400;
+                    count++;
+                    if (prev_unix != 0)
+                    {
+                        gint64 gap = (g_date_time_to_unix (cur) - prev_unix)
+                                     / 86400;
 
-                    g_assert_cmpint (gap, >=, 14);
-                    g_assert_cmpint (gap, <=, 16);
+                        g_assert_cmpint (gap, >=, 14);
+                        g_assert_cmpint (gap, <=, 16);
+                    }
+                    prev_unix = g_date_time_to_unix (cur);
                 }
-                prev_unix = g_date_time_to_unix (cur);
+                else if (g_strcmp0 (item->type_id,
+                                    "chinese-solar-term-sx") == 0)
+                {
+                    count_sx++;
+                }
             }
             g_ptr_array_unref (hits);
             g_date_time_unref (cur);
             g_date_time_unref (day);
         }
         g_assert_cmpint (count, ==, 24);
+        g_assert_cmpint (count_sx, ==, 24);
+    }
+
+    /* 寿星全量边界：1900 起点 / 2100 终点条目存在 */
+    {
+        const gint bounds[2][3] = { { 1900, 1, 6 }, { 2100, 1, 5 } };
+        gint b;
+
+        for (b = 0; b < 2; b++)
+        {
+            GDateTime *day = g_date_time_new_local (bounds[b][0],
+                                                    bounds[b][1],
+                                                    bounds[b][2], 12, 0, 0);
+            GPtrArray *hits = cal_festival_data_get_hits (data, day, NULL);
+            gboolean found = FALSE;
+            guint i;
+
+            for (i = 0; i < hits->len && !found; i++)
+            {
+                CalFestivalItem *item = g_ptr_array_index (hits, i);
+
+                if (g_strcmp0 (item->type_id, "chinese-solar-term-sx") == 0)
+                    found = TRUE;
+            }
+            g_ptr_array_unref (hits);
+            g_date_time_unref (day);
+            if (!found)
+                g_error ("寿星全量边界缺失：%04d-%02d-%02d",
+                         bounds[b][0], bounds[b][1], bounds[b][2]);
+        }
     }
 
     /* 副行解析：节气日源链命中 = 节气名（sname 回退 name） */
@@ -189,7 +272,7 @@ main (void)
 
     g_object_unref (data);
     g_free (usr_dir);
-    g_print ("OK: 节气数据测试通过（锚点 4/计数 24/间隔/副行/行格式，locale %s）\n",
+    g_print ("OK: 节气数据测试通过（双源：HKO 锚点 4/寿星锚点 2+边界 2/计数各 24/间隔/副行/行格式，locale %s）\n",
              locale_is_zh ? "zh_CN" : "C");
     return 0;
 }
