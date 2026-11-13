@@ -1,82 +1,115 @@
 /*
- * tests/test-lunar-icu.c - 内置农历 vs ICU chinese 历法一致性测试（design.md §3.18）
+ * tests/test-lunar-sx.c - 内置农历 vs 寿星 oracle 一致性测试（批次 F，
+ * design.md §3.18；数据源换版：原"内置 vs ICU"系同源互证，改为表 vs
+ * 寿星样本文件——tests/lunar-oracle-sx.txt 由
+ * tools/gen-lunar-table.py --oracle 生成，数据源 = lunar-python，
+ * 与紫金山官方对齐）
  *
- * 采样（约 1900–2100 全公历日逐日换算后筛选）：
- *   - 每个农历月的初一并、十五并；
- *   - 每个农历年的末日（腊月末，含闰腊月形态）；
- * 全部与 ICU chinese 历法（权威 oracle）比对 year/month/day/leap_month。
+ * oracle 口径：每个农历月的初一日、十五日、月末（7458 行；为原 ICU
+ * 采样口径"初一/十五/腊月末"的扩展——且以真实公历日期为采样基准，
+ * 不再依赖被测结果自评）。字段 = 公历年 月 日 | 期望农历年 月号
+ * 闰(0/1) 月内日序。测试逐公历日换算，与 oracle 两指针同步比对。
  * 另含已知日期锚点（2025-01-29、2026-02-17 春节正日、2026-02-16 除夕、
  * 2023/2025 闰月样本、干支生肖文本、范围外静默失败）。
- *
- * ICU 字段语义（生成器同款）：EXTENDED_YEAR = 正月初一所在公历年；
- * MONTH = 月号-1（闰月与基础月共用月号，IS_LEAP 区分）。
- * 测试不安装、不进插件 .so，仅 meson test 运行。
+ * 测试不安装、不进插件 .so，仅 meson test 运行（ORACLE_FILE 由
+ * meson test env 指向源码树内 oracle 文件）。
  */
 
 #include <glib.h>
 #include <glib/gi18n.h>
 #include <stdio.h>
-#include <unicode/ucal.h>
 
 #include "features/traditional/chinese-lunar.h"
 
-static UCalendar *oracle = NULL;
+typedef struct
+{
+    gint gy, gm, gd;            /* 公历日期 */
+    gint year, month, day;      /* 期望农历 */
+    gint leap;                  /* 0/1（gint 便于 sscanf 直读） */
+} OracleRow;
+
+static OracleRow *rows = NULL;
+static gsize n_rows = 0;
+static gsize row_idx = 0;
 static gint failures = 0;
 static gint samples = 0;
 static gint leap_samples = 0;
 
-static UCalendar *
-open_oracle (void)
-{
-    UErrorCode ec = U_ZERO_ERROR;
-    static const UChar utc[] = { 'U', 'T', 'C', 0 };
-
-    UCalendar *cal = ucal_open (utc, 3, "en_US@calendar=chinese",
-                                UCAL_TRADITIONAL, &ec);
-    if (U_FAILURE (ec))
-        g_error ("打开 ICU chinese 历法失败: %s", u_errorName (ec));
-    return cal;
-}
-
-/* ICU 权威读数（月号已还原为 1 基） */
 static void
-oracle_query (gint y, gint m, gint d,
-              gint *year, gint *month_no, gint *is_leap, gint *dom)
+load_oracle (void)
 {
-    UErrorCode ec = U_ZERO_ERROR;
-    GDateTime *dt = g_date_time_new_utc (y, m, d, 12, 0, 0);
+    const gchar *path = g_getenv ("ORACLE_FILE");
+    FILE *fp;
+    gchar line[256];
+    GArray *arr;
+    gint prev = 0;
 
-    ucal_setMillis (oracle, (UDate) (g_date_time_to_unix (dt) * G_GINT64_CONSTANT (1000)), &ec);
-    g_date_time_unref (dt);
-    if (U_FAILURE (ec))
-        g_error ("ucal_setMillis(%d-%d-%d) 失败: %s", y, m, d, u_errorName (ec));
+    if (path == NULL || *path == '\0')
+        g_error ("ORACLE_FILE 未设置（meson test env 应指向 "
+                 "tests/lunar-oracle-sx.txt）");
+    fp = fopen (path, "r");
+    if (fp == NULL)
+        g_error ("oracle 文件打开失败: %s", path);
 
-    *year = (gint) ucal_get (oracle, UCAL_EXTENDED_YEAR, &ec);
-    *month_no = (gint) ucal_get (oracle, UCAL_MONTH, &ec) + 1;
-    *is_leap = (gint) ucal_get (oracle, UCAL_IS_LEAP_MONTH, &ec);
-    *dom = (gint) ucal_get (oracle, UCAL_DAY_OF_MONTH, &ec);
+    arr = g_array_new (FALSE, FALSE, sizeof (OracleRow));
+    while (fgets (line, sizeof line, fp) != NULL)
+    {
+        OracleRow r;
+        gint y, m, d, ly, lm, lp, dom;
+
+        if (line[0] == '#')
+            continue;
+        if (sscanf (line, "%d %d %d %d %d %d %d",
+                    &y, &m, &d, &ly, &lm, &lp, &dom) != 7)
+            continue;
+        if (y * 10000 + m * 100 + d <= prev)
+            g_error ("oracle 文件日期非递增: %04d-%02d-%02d", y, m, d);
+        prev = y * 10000 + m * 100 + d;
+
+        r.gy = y; r.gm = m; r.gd = d;
+        r.year = ly; r.month = lm; r.leap = lp; r.day = dom;
+        g_array_append_vals (arr, &r, 1);
+    }
+    fclose (fp);
+    n_rows = arr->len;
+    rows = (OracleRow *) g_array_free (arr, FALSE);
+    if (n_rows == 0)
+        g_error ("oracle 文件为空: %s", path);
 }
 
+/* oracle 两指针同步比对：本日在 oracle 口径内才比对 */
 static void
 compare_sample (gint gy, gint gm, gint gd, const CalTradDate *mine)
 {
-    gint oy, omn, oleap, odom;
+    OracleRow *r;
 
-    oracle_query (gy, gm, gd, &oy, &omn, &oleap, &odom);
+    while (row_idx < n_rows
+           && (rows[row_idx].gy < gy
+               || (rows[row_idx].gy == gy
+                   && (rows[row_idx].gm < gm
+                       || (rows[row_idx].gm == gm
+                           && rows[row_idx].gd < gd)))))
+        row_idx++;
+
+    if (row_idx >= n_rows || rows[row_idx].gy != gy
+        || rows[row_idx].gm != gm || rows[row_idx].gd != gd)
+        return;
+
+    r = &rows[row_idx];
     samples++;
     if (mine->leap_month)
         leap_samples++;
 
-    if (mine->year != oy || mine->month != omn || mine->day != odom
-        || mine->leap_month != (oleap != 0))
+    if (mine->year != r->year || mine->month != r->month
+        || mine->day != r->day || mine->leap_month != (r->leap != 0))
     {
         failures++;
         g_printerr ("不一致: 公历 %04d-%02d-%02d  内置=(%d, %d月%s, %d)  "
-                    "ICU=(%d, %d月%s, %d)\n",
+                    "寿星=(%d, %d月%s, %d)\n",
                     gy, gm, gd,
                     mine->year, mine->month,
                     mine->leap_month ? "闰" : "", mine->day,
-                    oy, omn, oleap ? "闰" : "", odom);
+                    r->year, r->month, r->leap ? "闰" : "", r->day);
     }
 }
 
@@ -109,9 +142,9 @@ main (void)
     GDate *day = g_date_new_dmy (31, G_DATE_JANUARY, 1900);
     gint   last_gy = 0, last_gm = 0, last_gd = 0;
 
-    oracle = open_oracle ();
+    load_oracle ();
 
-    /* 逐公历日换算，按采样条件比对（1900-01-31 .. 2100-12-31） */
+    /* 逐公历日换算，oracle 两指针同步比对（1900-01-31 .. 2100-12-31） */
     while (g_date_get_year (day) <= 2100)
     {
         gint gy = (gint) g_date_get_year (day);
@@ -129,8 +162,7 @@ main (void)
             failures++;
             g_printerr ("换算失败: %04d-%02d-%02d（表范围内不应发生）\n", gy, gm, gd);
         }
-        else if (mine.day == 1 || mine.day == 15
-                 || (mine.month == 12 && mine.day == mine.month_days))
+        else
         {
             compare_sample (gy, gm, gd, &mine);
         }
@@ -140,10 +172,12 @@ main (void)
     }
     g_date_free (day);
 
-    /* 已知日期锚点（design.md §3.18 + 用户数据） */
+    /* 已知日期锚点（design.md §3.18 + 用户法定假日数据） */
     expect_anchor (2025, 1, 29, 2025, 1, 1, FALSE, "2025 春节");
     expect_anchor (2026, 2, 17, 2026, 1, 1, FALSE, "2026 春节");
     expect_anchor (2026, 2, 16, 2025, 12, 29, FALSE, "2026 除夕（腊月小）");
+    expect_anchor (2027, 2, 5, 2026, 12, 29, FALSE, "2027 除夕（寿星：腊月小）");
+    expect_anchor (2027, 2, 6, 2027, 1, 1, FALSE, "2027 春节（ICU 分歧修正后）");
     expect_anchor (2023, 3, 22, 2023, 2, 1, TRUE, "2023 闰二月初一");
     expect_anchor (2025, 7, 25, 2025, 6, 1, TRUE, "2025 闰六月初一");
 
@@ -217,7 +251,7 @@ main (void)
         return 1;
     }
 
-    g_print ("OK: 内置农历与 ICU chinese 一致（采样 %d 日，其中闰月 %d；扫描至 %04d-%02d-%02d）\n",
+    g_print ("OK: 内置农历与寿星 oracle 一致（采样 %d 日，其中闰月 %d；扫描至 %04d-%02d-%02d）\n",
              samples, leap_samples, last_gy, last_gm, last_gd);
     return 0;
 }

@@ -115,16 +115,19 @@ shared_module(
     install_dir: plugin_libdir,
 )
 
-# 农历一致性测试（design.md §3.18）：内置农历 vs ICU 权威，仅 meson test，
-# 不安装、不进插件 .so。插件本体在批次 C 才引入 ICU 头文件依赖（运行时 dlopen）。
-test_lunar_icu = executable(
-    'test-lunar-icu',
-    ['tests/test-lunar-icu.c', 'features/traditional/chinese-lunar.c'],
+# 农历一致性测试（design.md §3.18，批次 F 换源）：内置农历 vs 寿星
+# oracle 样本（tests/lunar-oracle-sx.txt，gen-lunar-table.py --oracle
+# 生成），仅 meson test，不安装、不进插件 .so。
+test_lunar_sx = executable(
+    'test-lunar-sx',
+    ['tests/test-lunar-sx.c', 'features/traditional/chinese-lunar.c'],
     include_directories: inc,
-    dependencies: [glib_dep, icu_dep],
+    dependencies: [glib_dep],
     install: false,
 )
-test('lunar-icu-consistency', test_lunar_icu)
+test('lunar-consistency', test_lunar_sx,
+     env: ['ORACLE_FILE=' + join_paths(meson.current_source_dir(),
+                                       'tests', 'lunar-oracle-sx.txt')])
 
 # 节日数据加载器无头单测（design.md §3.15）：夹具两级目录 + 真实安装数据冒烟
 test_festival_data = executable(

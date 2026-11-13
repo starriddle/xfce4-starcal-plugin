@@ -63,35 +63,10 @@ test_available_path (void)
     expect_convert (chinese, 2026, 2, 16, 2025, 12, 29, FALSE, "2026 除夕");
     expect_convert (chinese, 2025, 7, 25, 2025, 6, 1, TRUE, "2025 闰六月初一");
 
-    /* chinese 与内置农历逐日交叉验证（2025–2027 全部天数） */
-    {
-        CalTradBackend *builtin = (CalTradBackend *) cal_trad_backend_lunar_zh ();
-        GDateTime *day = g_date_time_new_local (2025, 1, 1, 12, 0, 0);
-        gint checked = 0;
-
-        while (g_date_time_get_year (day) <= 2027)
-        {
-            CalTradDate a = { 0, }, b = { 0, };
-            GDateTime *next;
-
-            g_assert_true (builtin->convert (builtin, day, &a));
-            g_assert_true (chinese->convert (chinese, day, &b));
-            g_assert_cmpint (a.year, ==, b.year);
-            g_assert_cmpint (a.month, ==, b.month);
-            g_assert_cmpint (a.day, ==, b.day);
-            g_assert_cmpint (a.leap_month, ==, b.leap_month);
-            g_assert_cmpint (a.month_days, ==, b.month_days);
-            checked++;
-
-            next = g_date_time_add_days (day, 1);
-            g_date_time_unref (day);
-            day = next;
-        }
-        g_date_time_unref (day);
-        g_print ("chinese vs 内置农历逐日一致（%d 天）\n", checked);
-    }
-
     /* buddhist：BE 年 = 公历 + 543，月日同公历 */
+    /* （原"chinese vs 内置农历逐日交叉验证"已删——批次 F 换源寿星后
+     * ICU 数据为待废弃错误源，两源对比无意义；本测试整个将在批次 G
+     * 随 ICU 移除删除） */
     expect_convert (buddhist, 2026, 2, 17, 2026 + 543, 2, 17, FALSE, "buddhist 2569");
     expect_convert (buddhist, 1941, 12, 7, 1941 + 543, 12, 7, FALSE, "buddhist 2484");
 
