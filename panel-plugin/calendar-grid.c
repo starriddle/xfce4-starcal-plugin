@@ -541,6 +541,21 @@ cal_calendar_grid_on_picker_changed (GtkEditable *editable, gpointer user_data)
         picker_text_valid (spin, PICKER_MONTH_MIN, PICKER_MONTH_MAX);
 }
 
+/* 滚轮步进统一（批次 A2）：原生滚轮不提交文本——scroll 直接
+ * real_spin（gtkspinbutton.c :1442-1458），从最近提交值步进，与其他
+ * 步进源（箭头/键盘/失焦均先 update 提交）不一致。此处先 update 落盘
+ * 当前文本再放行，滚轮即与键盘/箭头/失焦同语义 */
+static gboolean
+cal_calendar_grid_on_picker_scroll (GtkWidget *widget, GdkEventScroll *event,
+                                    gpointer user_data)
+{
+    (void) event;
+    (void) user_data;
+
+    gtk_spin_button_update (GTK_SPIN_BUTTON (widget));
+    return FALSE;                   /* 放行原生滚轮步进（提交后步进） */
+}
+
 /* "今日"：切回当前月并选中当天（已选中当天时为无动作，无闪烁） */
 static void
 cal_calendar_grid_on_today_clicked (GtkButton *button, CalCalendarGrid *grid)
@@ -765,6 +780,12 @@ cal_calendar_grid_new (CalSettingsStore *store)
         g_signal_connect (G_OBJECT (grid->picker_month), "activate",
                           G_CALLBACK (cal_calendar_grid_on_picker_activate),
                           grid);
+        g_signal_connect (G_OBJECT (grid->picker_year), "scroll-event",
+                          G_CALLBACK (cal_calendar_grid_on_picker_scroll),
+                          NULL);
+        g_signal_connect (G_OBJECT (grid->picker_month), "scroll-event",
+                          G_CALLBACK (cal_calendar_grid_on_picker_scroll),
+                          NULL);
     }
 
     /* 表头 + 42 格 */
