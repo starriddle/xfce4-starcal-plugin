@@ -243,7 +243,9 @@ docs/
 
 ### 阶段 7：遗留完善项与后期计划（**原阶段 6 更名**，2026-11-09；冻结的 stage3/stage4 验收清单中"阶段 6"字样即指本阶段）
 
-- [ ] **年月选择器改版：双 GtkSpinButton**（2026-11-14 定稿〔四轮讨论〕，
+- [x] **年月选择器改版：双 GtkSpinButton**（**批次 A 完成 dd3a6b9**，
+  验证清单 docs/manual-test-checklist-stage7.md 批次 A，待用户真机验收；
+  2026-11-14 定稿〔四轮讨论〕，
   替代原"下拉高度封顶"路线——combo 封顶方案已核实可行但整体作废，根除
   201 行下拉）：年/月两个 GtkSpinButton 替换两个 GtkComboBoxText，
   popover 结构与确定/取消不变。**以控件默认行为为主，全公开 API、零
