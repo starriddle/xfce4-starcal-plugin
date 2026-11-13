@@ -8,8 +8,10 @@
 #   发布——实测探测（2026-11-14）仅 2019–2028 可获取，新年份发布后
 #   重跑本脚本增补）
 #
-# 用法（开发期，产物入仓）：
-#   PYTHONPATH=/tmp/lunar-py/lunar_python-<ver> python3 tools/gen-solar-terms.py \
+# 用法（开发期，产物入仓；Python 依赖一律装虚拟环境，禁止全局安装）：
+#   uv venv /tmp/solar-venv
+#   uv pip install --python /tmp/solar-venv/bin/python lunar-python
+#   /tmp/solar-venv/bin/python tools/gen-solar-terms.py \
 #     > data/festivals/chinese-solar-term-hko.conf
 #   可选 --verify：用 lunar-python（寿星算法）对全部官方年份做分钟级
 #   全量对照（四舍五入到分钟一致才通过，任一不一致即报错退出）。
@@ -20,6 +22,7 @@
 
 import re
 import sys
+import time
 import urllib.request
 
 BASE = ("https://www.hko.gov.hk/en/gts/astronomy/data/files/"
@@ -58,17 +61,26 @@ EN = {zh: en for zh, _, en in TERMS}
 ROW_RE = re.compile(r"<M>(\d{2})</M><D>(\d{2})</D><hm>(\d{2}):(\d{2})</hm>")
 
 
-def fetch_year(year):
-    """官方 XML → [(slug, y, m, d, hour, minute, zh)]；404 = 尚未发布。"""
+def fetch_year(year, retries=3):
+    """官方 XML → [(slug, y, m, d, hour, minute, zh)]；404 = 尚未发布。
+    网络类错误（超时/连接失败）重试若干次（HKO 偶发瞬断）。"""
     url = BASE.format(year=year)
-    try:
-        with urllib.request.urlopen(url, timeout=30) as resp:
-            text = resp.read().decode("utf-8")
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            print(f"提示：{year} 官方尚未发布（404），跳过", file=sys.stderr)
-            return None
-        raise
+    for attempt in range(retries + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as resp:
+                text = resp.read().decode("utf-8")
+            break
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                print(f"提示：{year} 官方尚未发布（404），跳过", file=sys.stderr)
+                return None
+            raise
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            if attempt == retries:
+                raise
+            print(f"提示：{year} 网络错误（{e}），重试 {attempt + 1}/{retries}",
+                  file=sys.stderr)
+            time.sleep(3)
     rows = ROW_RE.findall(text)
     if len(rows) != 24:
         sys.exit(f"{year} 官方数据行数异常：{len(rows)}（应 24）")
