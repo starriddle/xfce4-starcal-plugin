@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: xfce4-calendar-plugin 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-09 04:17+0800\n"
+"POT-Creation-Date: 2026-11-14 01:55+0800\n"
 "PO-Revision-Date: 2026-11-04 03:00+0800\n"
 "Last-Translator: chen\n"
 "Language-Team: Chinese (Simplified)\n"
@@ -15,95 +15,96 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: panel-plugin/settings-dialog.c:276 features/traditional/traditional.c:351
+#: panel-plugin/settings-dialog.c:277 features/traditional/traditional.c:353
 msgid "Custom"
 msgstr "自定义"
 
-#: panel-plugin/settings-dialog.c:336
-msgid "Font:"
-msgstr "字体："
-
-#: panel-plugin/settings-dialog.c:336 panel-plugin/settings-dialog.c:376
-msgid "Default font:"
-msgstr "默认字体："
-
-#: panel-plugin/settings-dialog.c
+#: panel-plugin/settings-dialog.c:347
 msgid "Selected font:"
 msgstr "字体选择："
 
-#: panel-plugin/settings-dialog.c:465
+#: panel-plugin/settings-dialog.c:347 panel-plugin/settings-dialog.c:389
+msgid "Default font:"
+msgstr "默认字体："
+
+#: panel-plugin/settings-dialog.c:478
 msgid "Week starts on:"
 msgstr "周起始："
 
-#: panel-plugin/settings-dialog.c:496
+#: panel-plugin/settings-dialog.c:509
 msgid "Month label format:"
 msgstr "年月格式："
 
-#: panel-plugin/settings-dialog.c:639
+#: panel-plugin/settings-dialog.c:652
 msgid "Weather"
 msgstr "天气"
 
-#: panel-plugin/settings-dialog.c:1012
+#: panel-plugin/settings-dialog.c:1025
 msgid "Left column"
 msgstr "左栏"
 
-#: panel-plugin/settings-dialog.c:1014
+#: panel-plugin/settings-dialog.c:1027
 msgid "Right column"
 msgstr "右栏"
 
-#: panel-plugin/settings-dialog.c:1072
+#: panel-plugin/settings-dialog.c:1081
 msgid "Calendar"
 msgstr "日历"
 
-#: panel-plugin/settings-dialog.c:1076
+#: panel-plugin/settings-dialog.c:1087
 msgid "_Close"
 msgstr "关闭(_C)"
 
-#: panel-plugin/settings-dialog.c:1086
+#: panel-plugin/settings-dialog.c:1101
 msgid "Panel time"
 msgstr "面板时间"
 
-#: panel-plugin/settings-dialog.c:1092
+#: panel-plugin/settings-dialog.c:1107
 msgid "Display format:"
 msgstr "显示格式："
 
-#: panel-plugin/settings-dialog.c:1094
+#: panel-plugin/settings-dialog.c:1109
 msgid "Tooltip format:"
 msgstr "提示格式："
 
-#: panel-plugin/settings-dialog.c:1111
+#: panel-plugin/settings-dialog.c:1120
 msgid "Month calendar"
 msgstr "月历面板"
 
-#: panel-plugin/settings-dialog.c:1143
+#: panel-plugin/settings-dialog.c:1156
 msgid "World clock"
 msgstr "世界时钟"
 
-#: panel-plugin/settings-dialog.c:1158
+#: panel-plugin/settings-dialog.c:1175
 msgid "Festival selection"
 msgstr "节日选择"
 
-#: panel-plugin/settings-dialog.c:1173
+#: panel-plugin/settings-dialog.c:1194
 msgid "Window layout"
 msgstr "窗口布局"
 
-#: panel-plugin/calendar-grid.c:638
+#: panel-plugin/calendar-grid.c:522
+#, c-format
+msgid "Valid range: %d-%d"
+msgstr "有效范围：%d-%d"
+
+#: panel-plugin/calendar-grid.c:702
 msgid "Today"
 msgstr "今日"
 
-#: panel-plugin/calendar-grid.c:653
+#: panel-plugin/calendar-grid.c:725
 msgid "OK"
 msgstr "确定"
 
-#: panel-plugin/calendar-grid.c:654
+#: panel-plugin/calendar-grid.c:726
 msgid "Cancel"
 msgstr "取消"
 
-#: panel-plugin/calendar-grid.c:861
+#: panel-plugin/calendar-grid.c:942
 msgid "Month grid"
 msgstr "月历面板"
 
-#: panel-plugin/popup-modules.c:71
+#: panel-plugin/popup-modules.c:72
 msgid "Date details"
 msgstr "日期详情"
 
@@ -124,43 +125,43 @@ msgid "Date and time"
 msgstr "日期和时间"
 
 #: features/traditional/chinese-lunar.c:284
-#: features/traditional/traditional.c:842
+#: features/traditional/traditional.c:844
 msgid "Lunar (built-in)"
 msgstr "农历（内置）"
 
-#: features/traditional/traditional.c:215
+#: features/traditional/traditional.c:216
 msgid "Out of supported range (1900-2100)"
 msgstr "超出支持范围（1900–2100）"
 
-#: features/traditional/traditional.c:843
+#: features/traditional/traditional.c:845
 msgid "Lunar (ICU)"
 msgstr "农历（ICU）"
 
-#: features/traditional/traditional.c:844
+#: features/traditional/traditional.c:846
 msgid "Buddhist (ICU)"
 msgstr "佛历（ICU）"
 
-#: features/traditional/traditional.c:871
+#: features/traditional/traditional.c:873
 msgid "Missing"
 msgstr "缺失"
 
-#: features/traditional/traditional.c:921
+#: features/traditional/traditional.c:923
 msgid "Traditional calendar:"
 msgstr "传统历法："
 
-#: features/traditional/traditional.c:995
+#: features/traditional/traditional.c:997
 msgid "Enabled"
 msgstr "启用"
 
-#: features/traditional/traditional.c:997
+#: features/traditional/traditional.c:999
 msgid "Disabled"
 msgstr "停用"
 
-#: features/traditional/traditional.c:1021
+#: features/traditional/traditional.c:1023
 msgid "Festival Info"
 msgstr "节日信息"
 
-#: features/traditional/traditional.c:1053
+#: features/traditional/traditional.c:1055
 msgid "Traditional Calendar"
 msgstr "传统历法"
 
@@ -222,7 +223,9 @@ msgstr "UTC 偏移量"
 msgid "Cities per row:"
 msgstr "每行城市数："
 
-#, fuzzy
+#~ msgid "Font:"
+#~ msgstr "字体："
+
 #~ msgid "Show tooltip:"
 #~ msgstr "显示悬浮提示(_T)"
 

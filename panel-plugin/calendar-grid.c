@@ -39,8 +39,8 @@ struct _CalCalendarGrid
 
     GtkWidget *label_month;         /* "年月"标签（点击弹选择器） */
     GtkWidget *popover;             /* 年月选择器 */
-    GtkWidget *picker_year;         /* 年份下拉 */
-    GtkWidget *picker_month;        /* 月份下拉 */
+    GtkWidget *picker_year;         /* 年份输入框（GtkSpinButton） */
+    GtkWidget *picker_month;        /* 月份输入框（GtkSpinButton） */
     GtkWidget *grid;                /* 7 列 GtkGrid：表头 + 42 格 */
 };
 
@@ -247,7 +247,8 @@ static const gchar grid_css[] =
     ".cal-sub { font-size: 80%; opacity: 0.8; }\n"
     ".cal-header { font-weight: bold; opacity: 0.75; }\n"
     /* 弹窗内全部直角（2026-11-07 用户要求；Yaru 等主题按钮默认圆角） */
-    "#calendar-popup button, #calendar-popup combobox { border-radius: 0; }\n"
+    "#calendar-popup button, #calendar-popup combobox,"
+    "#calendar-popup spinbutton { border-radius: 0; }\n"
     "#calendar-popup separator { background-color: @borders; }\n"
     "#calendar-popup popover, popover { border-radius: 0; }\n";
 
@@ -484,16 +485,60 @@ cal_calendar_grid_on_scroll (GtkWidget      *widget,
     return TRUE;
 }
 
-/* 清空 GtkComboBoxText 全部条目 */
-static void
-combo_text_clear (GtkComboBoxText *combo)
-{
-    GtkTreeModel *model = gtk_combo_box_get_model (GTK_COMBO_BOX (combo));
-    gint n = gtk_tree_model_iter_n_children (model, NULL);
-    gint i;
+/* ── 年月选择器（2026-11-14 批次 A 改版：双 GtkSpinButton） ──────────
+ * 手动输入 + 滚轮/箭头/键盘步进（控件原生），年份范围 = 农历表范围。
+ * 非法输入（非数字/非整数/越界）实时 error 红框 + 范围 tooltip；
+ * 应用仅回车/确定且两框均合法，非法时确定无效（红框保留）；失焦/步进
+ * 遇非法文本走原生回退（最近提交值）。语义定稿见 plan.md 阶段 7。 */
 
-    for (i = n - 1; i >= 0; i--)
-        gtk_combo_box_text_remove (combo, i);
+#define PICKER_YEAR_MIN  1900
+#define PICKER_YEAR_MAX  2100
+#define PICKER_MONTH_MIN 1
+#define PICKER_MONTH_MAX 12
+
+/* 输入校验：文本须为范围内的整数（"01" 合法 = 1；"1.5"/"abc"/越界非法）。
+ * 随校验结果切换主题 error 红框与悬停范围 tooltip。返回值 = 是否合法 */
+static gboolean
+picker_text_valid (GtkSpinButton *spin, gint min, gint max)
+{
+    const gchar *text = gtk_entry_get_text (GTK_ENTRY (spin));
+    GtkStyleContext *ctx = gtk_widget_get_style_context (GTK_WIDGET (spin));
+    gchar *end = NULL;
+    gdouble val;
+    gboolean valid;
+
+    val = g_strtod (text, &end);
+    valid = (end != text && *end == '\0' &&
+             val == (gdouble) (gint) val &&
+             val >= (gdouble) min && val <= (gdouble) max);
+
+    if (valid)
+    {
+        gtk_style_context_remove_class (ctx, GTK_STYLE_CLASS_ERROR);
+        gtk_widget_set_tooltip_text (GTK_WIDGET (spin), NULL);
+    }
+    else
+    {
+        gchar *tip = g_strdup_printf (_ ("Valid range: %d-%d"), min, max);
+
+        gtk_style_context_add_class (ctx, GTK_STYLE_CLASS_ERROR);
+        gtk_widget_set_tooltip_text (GTK_WIDGET (spin), tip);
+        g_free (tip);
+    }
+    return valid;
+}
+
+/* 任一输入框 "changed"：实时校验（只提示，不改文本） */
+static void
+cal_calendar_grid_on_picker_changed (GtkEditable *editable, gpointer user_data)
+{
+    CalCalendarGrid *grid = user_data;
+    GtkSpinButton *spin = GTK_SPIN_BUTTON (editable);
+
+    if (GTK_SPIN_BUTTON (grid->picker_year) == spin)
+        picker_text_valid (spin, PICKER_YEAR_MIN, PICKER_YEAR_MAX);
+    else
+        picker_text_valid (spin, PICKER_MONTH_MIN, PICKER_MONTH_MAX);
 }
 
 /* "今日"：切回当前月并选中当天（已选中当天时为无动作，无闪烁） */
@@ -518,21 +563,35 @@ cal_calendar_grid_on_nav_next (GtkButton *button, CalCalendarGrid *grid)
     cal_calendar_grid_flip_month (grid, +1);
 }
 
-/* 年月选择器：确定 → 切换显示年月；取消/关闭 → 原样 */
+/* 应用年月：两框文本均合法时提交并切换显示、关闭选择器。
+ * 调用前须已通过校验（update 落盘不会回退） */
+static void
+picker_apply (CalCalendarGrid *grid)
+{
+    gtk_spin_button_update (GTK_SPIN_BUTTON (grid->picker_year));
+    gtk_spin_button_update (GTK_SPIN_BUTTON (grid->picker_month));
+    grid->shown_year =
+        gtk_spin_button_get_value_as_int (GTK_SPIN_BUTTON (grid->picker_year));
+    grid->shown_month =
+        gtk_spin_button_get_value_as_int (GTK_SPIN_BUTTON (grid->picker_month));
+    rebuild_grid (grid);
+    gtk_popover_popdown (GTK_POPOVER (grid->popover));
+}
+
+/* 确定 = 应用（两框均合法才执行；任一非法时确定无效——不应用、不关闭，
+ * 红框保留，用户修正或取消/Esc） */
 static void
 cal_calendar_grid_on_picker_ok (GtkButton *button, CalCalendarGrid *grid)
 {
-    gint year = gtk_combo_box_get_active (GTK_COMBO_BOX (grid->picker_year));
-    gint month = gtk_combo_box_get_active (GTK_COMBO_BOX (grid->picker_month));
+    gboolean valid;
 
     (void) button;
-    if (year >= 0 && month >= 0)
-    {
-        grid->shown_year = 1900 + year;
-        grid->shown_month = month + 1;
-        rebuild_grid (grid);
-    }
-    gtk_popover_popdown (GTK_POPOVER (grid->popover));
+    valid = picker_text_valid (GTK_SPIN_BUTTON (grid->picker_year),
+                               PICKER_YEAR_MIN, PICKER_YEAR_MAX) &&
+            picker_text_valid (GTK_SPIN_BUTTON (grid->picker_month),
+                               PICKER_MONTH_MIN, PICKER_MONTH_MAX);
+    if (valid)
+        picker_apply (grid);
 }
 
 static void
@@ -542,37 +601,41 @@ cal_calendar_grid_on_picker_cancel (GtkButton *button, CalCalendarGrid *grid)
     gtk_popover_popdown (GTK_POPOVER (grid->popover));
 }
 
+/* 回车 = 确定（接管 activate，先于原生 update 运行）：任一框非法 →
+ * 拦截，保留非法文本与红框（原生失焦式回退不发生）；合法 → 同确定按钮 */
+static void
+cal_calendar_grid_on_picker_activate (GtkEntry *entry, gpointer user_data)
+{
+    CalCalendarGrid *grid = user_data;
+    gboolean valid;
+
+    valid = picker_text_valid (GTK_SPIN_BUTTON (grid->picker_year),
+                               PICKER_YEAR_MIN, PICKER_YEAR_MAX) &&
+            picker_text_valid (GTK_SPIN_BUTTON (grid->picker_month),
+                               PICKER_MONTH_MIN, PICKER_MONTH_MAX);
+    if (valid)
+        picker_apply (grid);
+    /* 合法路径已自行 update 提交并关闭，非法路径保留现场：
+     * 两种情况均阻止原生 activate（其 update） */
+    g_signal_stop_emission_by_name (entry, "activate");
+}
+
 static void
 cal_calendar_grid_on_month_clicked (GtkEventBox *box, GdkEventButton *event,
                                     CalCalendarGrid *grid)
 {
-    gchar buf[8];
-    gint i;
-
     (void) box;
 
     if (event->button != 1)
         return;
 
-    /* 打开前重置为当前显示年月 */
-    combo_text_clear (GTK_COMBO_BOX_TEXT (grid->picker_year));
-    combo_text_clear (GTK_COMBO_BOX_TEXT (grid->picker_month));
-    for (i = 0; i <= 2100 - 1900; i++)
-    {
-        g_snprintf (buf, sizeof (buf), "%d", 1900 + i);
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (grid->picker_year),
-                                        buf);
-    }
-    for (i = 0; i < 12; i++)
-    {
-        g_snprintf (buf, sizeof (buf), "%02d", i + 1);
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (grid->picker_month),
-                                        buf);
-    }
-    gtk_combo_box_set_active (GTK_COMBO_BOX (grid->picker_year),
-                              grid->shown_year - 1900);
-    gtk_combo_box_set_active (GTK_COMBO_BOX (grid->picker_month),
-                              grid->shown_month - 1);
+    /* 打开前重置为当前显示年月并聚焦年份框（即点即输）；set_value 触发
+     * changed 校验，红框/tooltip 自动复位 */
+    gtk_spin_button_set_value (GTK_SPIN_BUTTON (grid->picker_year),
+                               grid->shown_year);
+    gtk_spin_button_set_value (GTK_SPIN_BUTTON (grid->picker_month),
+                               grid->shown_month);
+    gtk_widget_grab_focus (grid->picker_year);
 
     gtk_popover_popup (GTK_POPOVER (grid->popover));
 }
@@ -645,14 +708,26 @@ cal_calendar_grid_new (CalSettingsStore *store)
     }
     gtk_box_pack_start (GTK_BOX (grid), nav, FALSE, FALSE, 2);
 
-    /* 年月选择器（popover：双下拉 + 确定/取消；Esc 原生关闭） */
+    /* 年月选择器（popover：双输入框 + 确定/取消；Esc 原生关闭。
+     * 2026-11-14 批次 A 改版：GtkComboBoxText 下拉 → GtkSpinButton，
+     * 语义与实现要点见文件内"年月选择器"段落注释） */
     {
         GtkWidget *picker_box, *btn_ok, *btn_cancel;
 
-        grid->picker_year = gtk_combo_box_text_new ();
-        grid->picker_month = gtk_combo_box_text_new ();
+        grid->picker_year = gtk_spin_button_new_with_range (
+            PICKER_YEAR_MIN, PICKER_YEAR_MAX, 1);
+        gtk_spin_button_set_digits (GTK_SPIN_BUTTON (grid->picker_year), 0);
+        gtk_entry_set_width_chars (GTK_ENTRY (grid->picker_year), 6);
+        grid->picker_month = gtk_spin_button_new_with_range (
+            PICKER_MONTH_MIN, PICKER_MONTH_MAX, 1);
+        gtk_spin_button_set_digits (GTK_SPIN_BUTTON (grid->picker_month), 0);
+        gtk_entry_set_width_chars (GTK_ENTRY (grid->picker_month), 4);
         btn_ok = gtk_button_new_with_label (_ ("OK"));
         btn_cancel = gtk_button_new_with_label (_ ("Cancel"));
+        /* 按钮不取键盘焦点：点击确定/取消不让输入框失焦（失焦回退会抢先
+         * 吞掉非法文本，破坏"非法时确定无效"语义） */
+        gtk_widget_set_can_focus (btn_ok, FALSE);
+        gtk_widget_set_can_focus (btn_cancel, FALSE);
 
         picker_box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
         {
@@ -660,13 +735,6 @@ cal_calendar_grid_new (CalSettingsStore *store)
 
             gtk_box_pack_start (GTK_BOX (row), grid->picker_year, TRUE, TRUE, 0);
             gtk_box_pack_start (GTK_BOX (row), grid->picker_month, TRUE, TRUE, 0);
-            gtk_box_pack_start (GTK_BOX (picker_box), row, FALSE, FALSE, 0);
-        }
-        {
-            GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
-
-            gtk_box_pack_start (GTK_BOX (row), btn_ok, TRUE, TRUE, 0);
-            gtk_box_pack_start (GTK_BOX (row), btn_cancel, TRUE, TRUE, 0);
             gtk_box_pack_start (GTK_BOX (picker_box), row, FALSE, FALSE, 0);
         }
         {
@@ -685,6 +753,18 @@ cal_calendar_grid_new (CalSettingsStore *store)
                           G_CALLBACK (cal_calendar_grid_on_picker_ok), grid);
         g_signal_connect (G_OBJECT (btn_cancel), "clicked",
                           G_CALLBACK (cal_calendar_grid_on_picker_cancel), grid);
+        g_signal_connect (G_OBJECT (grid->picker_year), "changed",
+                          G_CALLBACK (cal_calendar_grid_on_picker_changed),
+                          grid);
+        g_signal_connect (G_OBJECT (grid->picker_month), "changed",
+                          G_CALLBACK (cal_calendar_grid_on_picker_changed),
+                          grid);
+        g_signal_connect (G_OBJECT (grid->picker_year), "activate",
+                          G_CALLBACK (cal_calendar_grid_on_picker_activate),
+                          grid);
+        g_signal_connect (G_OBJECT (grid->picker_month), "activate",
+                          G_CALLBACK (cal_calendar_grid_on_picker_activate),
+                          grid);
     }
 
     /* 表头 + 42 格 */
