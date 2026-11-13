@@ -5,12 +5,14 @@
 # 数据源（权威）：香港天文台《二十四節氣的日期及時間資料》逐年 XML
 #   https://www.hko.gov.hk/en/gts/astronomy/data/files/24SolarTerms_<Year>.xml
 #   （HM Nautical Almanac Office 天文年历数据，UTC+8，逐分钟；官方逐年
-#   发布——目前覆盖 2021–2028，新年份发布后重跑本脚本增补）
+#   发布——实测探测（2026-11-14）仅 2019–2028 可获取，新年份发布后
+#   重跑本脚本增补）
 #
 # 用法（开发期，产物入仓）：
-#   /tmp/solar-venv/bin/python tools/gen-solar-terms.py > data/festivals/chinese-solar-term.conf
-#   可选 --verify：用 lunar-python（寿星算法，需 venv）对重叠年份做
-#   分钟级全量对照（为后期全量生成的算法路线积累验证证据）。
+#   PYTHONPATH=/tmp/lunar-py/lunar_python-<ver> python3 tools/gen-solar-terms.py \
+#     > data/festivals/chinese-solar-term-hko.conf
+#   可选 --verify：用 lunar-python（寿星算法）对全部官方年份做分钟级
+#   全量对照（四舍五入到分钟一致才通过，任一不一致即报错退出）。
 #
 # 精度：日期与时刻直接取自官方表（与紫金山天文台《中国天文年历》同源
 #   历书），无算法误差；时刻到分钟（second 键不出现 → 显示 HH:MM）。
@@ -22,7 +24,7 @@ import urllib.request
 
 BASE = ("https://www.hko.gov.hk/en/gts/astronomy/data/files/"
         "24SolarTerms_{year}.xml")
-YEARS = range(2021, 2031)          # 缺失年份（404）自动跳过并提示
+YEARS = range(2019, 2031)          # 缺失年份（404）自动跳过并提示
 
 # XML 行序 = 年内时间序（小寒 → 冬至）
 TERMS = [
@@ -77,16 +79,15 @@ def fetch_year(year):
 
 
 def verify_with_lunar_python(all_rows):
-    """寿星算法（lunar-python）对照（需 venv；可选）。
-
-    比对规则：官方表为四舍五入到分钟 → 容差 ±31 秒；表中"冬至"等
-    中文键存的是上一个冬天，跨年拼音键（DONG_ZHI 等）才是当年——
-    统一按 名称归一 + 年份 全表匹配。"""
+    """寿星算法（lunar-python）对照：分钟级一致才通过（2026-11-14 用户
+    定稿）。比对规则：官方表为四舍五入到分钟 → 算法时刻同样四舍五入
+    （差 ≤30 秒视为同一分钟）；表中"冬至"等中文键存的是上一个冬天，
+    跨年拼音键（DONG_ZHI 等）才是当年——统一按 名称归一 + 年份 全表
+    匹配；任一条目缺失或不一致即报错退出。"""
     try:
         from lunar_python import Solar
     except ImportError:
-        print("提示：lunar-python 不可用，跳过算法对照", file=sys.stderr)
-        return
+        sys.exit("lunar-python 不可用（PYTHONPATH 指向解包目录），无法对照")
     PINYIN = {"DA_XUE": "大雪", "DONG_ZHI": "冬至", "XIAO_HAN": "小寒",
               "DA_HAN": "大寒", "LI_CHUN": "立春", "YU_SHUI": "雨水",
               "JING_ZHE": "惊蛰"}
@@ -101,18 +102,21 @@ def verify_with_lunar_python(all_rows):
             found = got
             break
         if found is None:
-            continue                     # 表窗口未覆盖（理论不应发生）
+            mismatch += 1
+            print(f"对照缺失：{y} {zh} 官方 {m:02d}-{d:02d} {hh:02d}:{mm:02d}"
+                  f" —— 算法表未覆盖", file=sys.stderr)
+            continue
         delta = abs((found.getHour() * 3600 + found.getMinute() * 60
                      + found.getSecond()) - (hh * 3600 + mm * 60))
-        if delta > 31:
+        if delta > 30:
             mismatch += 1
             print(f"对照不一致：{y} {zh} 官方 {m:02d}-{d:02d} {hh:02d}:{mm:02d}"
                   f" vs 寿星 {found.toYmdHms()}", file=sys.stderr)
     total = len(all_rows)
-    print(f"寿星算法对照：{total - mismatch}/{total} 一致（±31s 容差）",
+    print(f"寿星算法对照：{total - mismatch}/{total} 分钟级一致（四舍五入）",
           file=sys.stderr)
     if mismatch:
-        sys.exit("算法对照存在不一致（见上），数据仍按官方表输出")
+        sys.exit(f"算法对照未达分钟级全量一致（{mismatch}/{total} 失配）")
 
 
 def main():
@@ -135,18 +139,18 @@ def main():
         sys.exit("条目 id 重复")
 
     out = sys.stdout
-    out.write("# 中国二十四节气 — 公历固定条目（含交节时刻）\n")
+    out.write("# 中国二十四节气（HKO 官方）— 公历固定条目（含交节时刻）\n")
     out.write("# 数据来源：香港天文台《二十四節氣的日期及時間資料》\n")
     out.write("#   （HM Nautical Almanac Office 天文年历数据，UTC+8，逐分钟）\n")
     out.write(f"# 范围：{years[0]}–{years[-1]}（官方已发布年份；新年份发布后\n")
     out.write("#   重跑 tools/gen-solar-terms.py 增补）。本文件为生成产物，\n")
     out.write("#   请勿手工修改\n")
     out.write("# 时刻到分钟（无 second 键 → 显示 HH:MM）\n")
-    out.write("# 条目 id = <slug>-<year>-<MMDD>；隐藏示例：[chinese-solar-term/qingming-*]\n")
+    out.write("# 条目 id = <slug>-<year>-<MMDD>；隐藏示例：[chinese-solar-term-hko/qingming-*]\n")
     out.write("\n[general]\n")
-    out.write("id = chinese-solar-term\n")
-    out.write("name = Chinese Solar Terms\n")
-    out.write("name[zh_CN] = 节气\n\n")
+    out.write("id = chinese-solar-term-hko\n")
+    out.write("name = HKO Solar Terms\n")
+    out.write("name[zh_CN] = HKO 节气\n\n")
     cur_year = None
     for slug, y, m, d, hh, mm, zh in all_rows:
         if y != cur_year:

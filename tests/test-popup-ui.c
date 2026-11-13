@@ -358,14 +358,14 @@ test_traditional_settings_block (void)
          * 依赖；xfconf 绑定在 _new 中，此处不涉及） */
         store = g_object_new (CAL_TYPE_SETTINGS_STORE, NULL);
         g_object_set (store, "day-text-priority",
-                      "chinese-traditional-festival,chinese-solar-term,"
+                      "chinese-traditional-festival,chinese-solar-term-hko,"
                       "chinese-modern-observance", NULL);
         {
             GtkWidget *block2 =
                 cal_feature_traditional ()->create_settings_block (store);
             GtkWidget *le = NULL, *ld = NULL;
             const gchar *want[] = { "chinese-traditional-festival",
-                                    "chinese-solar-term",
+                                    "chinese-solar-term-hko",
                                     "chinese-modern-observance" };
             gsize wi;
 

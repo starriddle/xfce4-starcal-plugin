@@ -1,7 +1,7 @@
 /*
  * tests/test-solar-terms.c - 节气数据测试（阶段 5 批次 A，design.md §3.21）
  *
- * 依据已安装的官方数据文件（香港天文台，2021–2028）验证：类别注册、
+ * 依据已安装的官方数据文件（香港天文台，2019–2028）验证：类别注册、
  * 锚点时刻、年内计数与间隔合理性、副行解析。读取 FESTIVAL_DATADIR
  * （未安装则跳过）；时刻键解析的单元测试在 test-festival-data.c。
  */
@@ -58,12 +58,12 @@ main (void)
         {
             CalFestivalCategory *cat = g_ptr_array_index (cats, i);
 
-            if (g_strcmp0 (cat->type_id, "chinese-solar-term") == 0)
+            if (g_strcmp0 (cat->type_id, "chinese-solar-term-hko") == 0)
                 has_solar = TRUE;
         }
         g_ptr_array_unref (cats);
         if (!has_solar)
-            g_error ("类别 chinese-solar-term 未注册（数据文件未安装或解析失败）");
+            g_error ("类别 chinese-solar-term-hko 未注册（数据文件未安装或解析失败）");
     }
 
     /* 锚点：日期 + 时刻 + 名称 */
@@ -80,7 +80,7 @@ main (void)
         {
             CalFestivalItem *item = g_ptr_array_index (hits, i);
 
-            if (g_strcmp0 (item->type_id, "chinese-solar-term") != 0)
+            if (g_strcmp0 (item->type_id, "chinese-solar-term-hko") != 0)
                 continue;
             found = TRUE;
             g_assert_true (item->has_time);
@@ -114,7 +114,7 @@ main (void)
             {
                 CalFestivalItem *item = g_ptr_array_index (hits, i);
 
-                if (g_strcmp0 (item->type_id, "chinese-solar-term") != 0)
+                if (g_strcmp0 (item->type_id, "chinese-solar-term-hko") != 0)
                     continue;
                 count++;
                 if (prev_unix != 0)
@@ -158,7 +158,7 @@ main (void)
         {
             CalFestivalItem *item = g_ptr_array_index (hits, i);
 
-            if (g_strcmp0 (item->type_id, "chinese-solar-term") == 0)
+            if (g_strcmp0 (item->type_id, "chinese-solar-term-hko") == 0)
                 solar = item;
         }
         g_assert_true (solar != NULL && solar->has_time
