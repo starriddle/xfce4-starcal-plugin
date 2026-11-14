@@ -365,8 +365,8 @@ docs/manual-test-checklist-stage7.md〔已冻结〕；集中验证项移入阶�
   set_active 钩子 + set_active_all 广播 + 世界时钟时钟显隐生灭 +
   calendar-window 三处接线；**回验 ③ 暴露既有 recenter 自旋（perf
   实锤 79% recenter_idle、~1.6 万循环/秒、wrapper ~50% + Xorg ~55%
-  CPU、弹窗打开门控）→ 修复批次 W2 收敛守卫消除，回验项 W2-回验
-  1/2/3 见清单**）+ xfconf-query 手工项
+  CPU、弹窗打开门控）→ 修复批次 W2 收敛守卫消除；**B-5/W/W2 全部
+  回验通过（2026-11-14），本项关闭**）+ xfconf-query 手工项
   （C-5 布局串 v2 兼容为真正未验项；D-7 配置显示、E-3 手工条目、
   J-1/L-1 相关检查系阶段 4 第 7 轮已过项，按原计划归入集中执行做
   当前构建下快速复核）
