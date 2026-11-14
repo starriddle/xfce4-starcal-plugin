@@ -13,7 +13,9 @@
 
 #include <gtk/gtk.h>
 #include <locale.h>
+#include <libintl.h>
 #include <string.h>
+#include "config.h"
 
 #include "panel-plugin/calendar-grid.h"
 #include "panel-plugin/popup-modules.h"
@@ -518,6 +520,13 @@ main (int argc, char *argv[])
     int i;
 
     setlocale (LC_ALL, "");
+    /* 复刻 plugin.c construct 的 xfce_textdomain 三步：gi18n.h 的 _() 是
+     * 无域名参数的 plain gettext（默认域 "messages"），插件进程内由
+     * xfce_textdomain 把默认域设为本插件包——测试进程须同样设置，
+     * 否则历法显示名等 _() 查不到目录 */
+    bindtextdomain (GETTEXT_PACKAGE, LOCALEDIR);
+    bind_textdomain_codeset (GETTEXT_PACKAGE, "UTF-8");
+    textdomain (GETTEXT_PACKAGE);
     for (i = 1; i < argc; i++)
         if (g_strcmp0 (argv[i], "--show") == 0)
             show = TRUE;

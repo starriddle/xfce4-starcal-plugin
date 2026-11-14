@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: xfce4-calendar-plugin 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-14 07:14+0800\n"
+"POT-Creation-Date: 2026-11-14 13:27+0800\n"
 "PO-Revision-Date: 2026-11-04 03:00+0800\n"
 "Last-Translator: chen\n"
 "Language-Team: Chinese (Simplified)\n"
@@ -15,7 +15,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: panel-plugin/settings-dialog.c:277 panel-plugin/popup-modules.c:72
+#: panel-plugin/settings-dialog.c:277 panel-plugin/popup-modules.c:81
 msgid "Custom"
 msgstr "自定义"
 
@@ -104,7 +104,7 @@ msgstr "取消"
 msgid "Month grid"
 msgstr "月历面板"
 
-#: panel-plugin/popup-modules.c:182
+#: panel-plugin/popup-modules.c:191
 msgid "Date details"
 msgstr "日期详情"
 
@@ -125,36 +125,40 @@ msgid "Date and time"
 msgstr "日期和时间"
 
 #: features/traditional/chinese-lunar.c:284
-#: features/traditional/traditional.c:599
 msgid "Lunar (built-in)"
+msgstr ""
+
+#: features/traditional/traditional.c:112
+#: features/traditional/traditional.c:603
+msgid "chinese-lunar"
 msgstr "中国农历"
 
-#: features/traditional/traditional.c:160
+#: features/traditional/traditional.c:164
 msgid "Out of supported range (1900-2100)"
 msgstr "超出支持范围（1900–2100）"
 
-#: features/traditional/traditional.c:660
+#: features/traditional/traditional.c:663
 msgid "Traditional calendar:"
 msgstr "传统历法："
 
-#: features/traditional/traditional.c:734
+#: features/traditional/traditional.c:737
 msgid "Enabled"
 msgstr "启用"
 
-#: features/traditional/traditional.c:736
+#: features/traditional/traditional.c:739
 msgid "Disabled"
 msgstr "停用"
 
-#: features/traditional/traditional.c:781
+#: features/traditional/traditional.c:784
 msgid "Traditional Calendar"
 msgstr "传统历法"
 
-#: features/worldclock/worldclock-module.c:280
+#: features/worldclock/worldclock-module.c:274
 msgid "Local"
 msgstr "本地"
 
-#: features/worldclock/worldclock-module.c:321
-#: features/worldclock/worldclock-module.c:339
+#: features/worldclock/worldclock-module.c:314
+#: features/worldclock/worldclock-module.c:332
 msgid "World Time"
 msgstr "世界时钟"
 
@@ -231,5 +235,5 @@ msgstr "每行城市数："
 #~ msgid "None"
 #~ msgstr "无"
 
-msgid "Calendar panel plugin with traditional calendars and world clock"
-msgstr "日历面板插件：支持传统历法与世界时钟"
+#~ msgid "Calendar panel plugin with traditional calendars and world clock"
+#~ msgstr "日历面板插件：支持传统历法与世界时钟"

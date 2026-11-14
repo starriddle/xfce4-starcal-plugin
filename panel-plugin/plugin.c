@@ -106,9 +106,6 @@ calendar_construct (XfcePanelPlugin *panel_plugin)
     plugin->plugin = panel_plugin;
     plugin->store = cal_settings_store_new (panel_plugin);
 
-    /* ICU 可用性探测（阶段 6 U-1：探测点 = 启动/每次设置界面打开/启动后
-     * 首次打开弹窗；结果随重探更新，配置值不再回写） */
-
     plugin->dialog = NULL;
     plugin->button = cal_panel_button_new (panel_plugin, plugin->store);
 

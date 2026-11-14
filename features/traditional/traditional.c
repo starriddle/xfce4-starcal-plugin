@@ -65,7 +65,9 @@ enabled_order_from_store (CalSettingsStore *store)
 
 /* 农历类（lunar-zh）详情组合（阶段 6 U-4 + 阶段 7 批次 E
  * 格式改版，design.md §3.22）：
- * `农历·{干支年}（{生肖}）年，{月名}（大/小），建{月建}，{日名}（{日干支}）`
+ * `{历法显示名}·{干支年}（{生肖}）年，{月名}（大/小）建{月建}，{日名}（{日干支}）`
+ * （前缀 = 历法显示名，语言相关：gettext 键 "chinese-lunar"，zh=中国农历、
+ * en=Chinese Lunar；历法内容按中文显示，语言无关）
  * ——干支日 = (JDN+49) mod 60（1949-10-01 甲子日等 4 锚点校准）；
  * 月建 = 地支建月（月支按农历月序、闰月沿用所闰月；无月干月柱）；
  * 月大小 = CalTradDate.month_days；年段 = 农历年干支（正月初一界，
@@ -100,13 +102,14 @@ compose_lunar_detail (const CalTradDate *ld, GDateTime *day)
      * 为日干支序（甲子=0；1949-10-01 甲子日与 lunar_python 多锚点校准） */
     didx = ((gint) (g_date_time_to_unix (day) / 86400) + 2440588 + 49) % 60;
 
-    /* 新格式（批次 H 调整，2026-11-14 用户定稿）：
-     * 中国农历·{干支年}（{生肖}）年，{月名}（大/小）建{月建}，{日名}（{日干支}）
-     * 例：中国农历·丙午（马）年，十月（大）建亥，初六（壬辰）。历法名称
-     * 前缀与设置下拉一致（"中国农历"）；月大小与建月之间无逗号。月大小
-     * 来自 CalTradDate.month_days；农历月数序以冬至所在月为冬月（十一月）
-     * 确定 */
-    return g_strdup_printf ("中国农历·%s（%s）年，%s（%s）建%s，%s（%s%s）",
+    /* 新格式（批次 H/I 调整，2026-11-14 用户定稿）：
+     * {历法显示名}·{干支年}（{生肖}）年，{月名}（大/小）建{月建}，{日名}（{日干支}）
+     * 例（zh）：中国农历·丙午（马）年，十月（大）建亥，初六（壬辰）。
+     * 前缀 = 历法显示名（语言相关，gettext 键 = 历法键 "chinese-lunar"，
+     * 与设置下拉一致）；历法内容按中文显示（语言无关）。月大小与建月
+     * 之间无逗号。月大小来自 CalTradDate.month_days；农历月数序以冬至
+     * 所在月为冬月（十一月）确定 */
+    return g_strdup_printf ("%s·%s（%s）年，%s（%s）建%s，%s（%s%s）", _ ("chinese-lunar"),
                             gy, zodiac,
                             cal_lunar_month_name (ld->month,
                                                   ld->leap_month),
@@ -597,7 +600,7 @@ static void
 calendar_combo_refresh (TradRowState *state)
 {
     struct { const gchar *id; const gchar *msgid; } entries[] = {
-        { "lunar-zh", N_ ("Lunar (built-in)") },
+        { "lunar-zh", N_ ("chinese-lunar") },   /* msgid = 历法键，各语言给显示名 */
     };
     gint i, active = -1;
 

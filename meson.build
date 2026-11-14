@@ -153,7 +153,8 @@ test_popup_ui = executable(
     dependencies: plugin_deps + [glib_dep],
     install: false,
 )
-test('popup-ui', test_popup_ui)
+test('popup-ui', test_popup_ui,
+     env: ['LANGUAGE=zh_CN', 'LC_ALL=zh_CN.UTF-8'])   # 历法显示名等 _() 断言确定性
 
 # 世界时钟数据层单测（阶段 4 批次 A，design.md §3.20）：条目编解码/时区校验/
 # UTC 偏移量/zone.tab 候选表
