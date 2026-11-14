@@ -107,10 +107,6 @@ calendar_construct (XfcePanelPlugin *panel_plugin)
     plugin->plugin = panel_plugin;
     plugin->store = cal_settings_store_new (panel_plugin);
 
-    /* 阶段 9 批次 C：内置（系统级来源）类别默认启用集——键缺失时写入；
-     * 用户目录来源（扩展/自建/custom）默认停用，由节日选择列表显式启用 */
-    cal_traditional_ensure_priority_defaults (plugin->store);
-
     plugin->dialog = NULL;
     plugin->button = cal_panel_button_new (panel_plugin, plugin->store);
 

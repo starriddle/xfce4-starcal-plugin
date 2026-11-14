@@ -60,34 +60,6 @@ cal_traditional_backend_from_setting (CalSettingsStore *store)
 
 /* ── 节日选择列表：启用顺序解析 ──────────────────────────────────── */
 
-/* 阶段 9 批次 C：构造期默认启用集（见 traditional.h）。仅内置（系统级
- * 来源）类别写入；用户目录来源（扩展/自建/custom）不写入 = 默认停用 */
-void
-cal_traditional_ensure_priority_defaults (CalSettingsStore *store)
-{
-    CalFestivalData *data = cal_festival_data_get_default ();
-    GPtrArray *cats = cal_festival_data_get_categories (data);
-    GString *out = g_string_new (NULL);
-    guint i;
-
-    g_return_if_fail (store == NULL || CAL_IS_SETTINGS_STORE (store));
-    if (store == NULL)
-        return;
-
-    for (i = 0; i < cats->len; i++)
-    {
-        CalFestivalCategory *cat = g_ptr_array_index (cats, i);
-
-        if (cat->builtin)
-            g_string_append_printf (out, "%s%s",
-                                    out->len > 0 ? "," : "", cat->type_id);
-    }
-    g_ptr_array_unref (cats);
-    if (out->len > 0)
-        cal_settings_store_ensure_day_text_priority (store, out->str);
-    g_string_free (out, TRUE);
-}
-
 /* 启用顺序解析（阶段 9 批次 C 语义升级）：store 为 NULL = 离屏测试/
  * 无过滤路径，返回 NULL（get_hits 视为全部放行）；真实 store **永不**
  * 返回 NULL——空串 = 显式空启用集（全部停用，禁用全选语义保留），
@@ -326,7 +298,10 @@ priority_list_commit (TradSettingsState *state)
         const gchar *id = g_object_get_data (G_OBJECT (iter->data),
                                              "cal-category-id");
 
-        if (id != NULL)
+        /* custom 钉顶行不落盘（恒参与恒最前由 get_hits 直通契约保证） */
+        if (id != NULL &&
+            g_object_get_data (G_OBJECT (iter->data),
+                               "cal-category-pinned") == NULL)
         {
             if (out->len > 0)
                 g_string_append_c (out, ',');
@@ -380,13 +355,33 @@ priority_list_refresh (TradSettingsState *state)
                               GTK_WIDGET (iter->data));
     g_list_free (children);
 
+    /* 阶段 9 批次 C：custom 类别恒启用恒最前（不受列表启停约束，
+     * 与 get_hits 的 custom 直通契约一致）——钉在启用帧顶部渲染、
+     * 不可选中、不参与 commit 与移动；其余类别 = 未列出即停用 */
+    for (i = 0; i < cats->len; i++)
+    {
+        CalFestivalCategory *cat = g_ptr_array_index (cats, i);
+        GtkWidget *row;
+
+        if (g_strcmp0 (cat->type_id, "custom") != 0)
+            continue;
+        row = category_row_new (cat->type_id, cat->display_name);
+        gtk_list_box_row_set_selectable (GTK_LIST_BOX_ROW (row), FALSE);
+        g_object_set_data (G_OBJECT (row), "cal-category-pinned",
+                           GINT_TO_POINTER (TRUE));
+        gtk_list_box_insert (GTK_LIST_BOX (state->enabled_list), row, -1);
+        break;
+    }
+
     if (order == NULL)
     {
-        /* 空设置 = 全部启用、按类别发现序（与源链默认序一致） */
+        /* 无 store（离屏测试/展示路径）= 全部启用、按类别发现序 */
         for (i = 0; i < cats->len; i++)
         {
             CalFestivalCategory *cat = g_ptr_array_index (cats, i);
 
+            if (g_strcmp0 (cat->type_id, "custom") == 0)
+                continue;           /* custom 已钉顶 */
             gtk_list_box_insert (GTK_LIST_BOX (state->enabled_list),
                                  category_row_new (cat->type_id,
                                                    cat->display_name), -1);
@@ -396,8 +391,12 @@ priority_list_refresh (TradSettingsState *state)
     {
         /* 非空设置：启用行按存储顺序渲染（批次 N 修复——此前按发现序
          * 插入、忽略存储序，重开设置总是回到字母序，同阶段 4 批次 G
-         * 布局列表问题）；未列出的类别 = 停用（发现序追加） */
+         * 布局列表问题）；未列出的类别 = 停用（发现序追加）。
+         * 旧串中的 "custom" 条目跳过（custom 已钉顶、不落盘） */
         for (j = 0; order[j] != NULL; j++)
+        {
+            if (g_strcmp0 (order[j], "custom") == 0)
+                continue;
             for (i = 0; i < cats->len; i++)
             {
                 CalFestivalCategory *cat = g_ptr_array_index (cats, i);
@@ -411,11 +410,14 @@ priority_list_refresh (TradSettingsState *state)
                     break;
                 }
             }
+        }
         for (i = 0; i < cats->len; i++)
         {
             CalFestivalCategory *cat = g_ptr_array_index (cats, i);
             gboolean listed = FALSE;
 
+            if (g_strcmp0 (cat->type_id, "custom") == 0)
+                continue;           /* custom 钉顶，不进停用列表 */
             for (j = 0; order[j] != NULL && !listed; j++)
                 listed = g_strcmp0 (order[j], cat->type_id) == 0;
             if (!listed)
@@ -490,12 +492,18 @@ priority_move_selected (TradSettingsState *state, gint delta,
                         GtkListBox *list)
 {
     GtkListBoxRow *row = gtk_list_box_get_selected_row (list);
-    gint pos;
+    GtkListBoxRow *first;
+    gint pos, min_pos = 0;
 
     if (row == NULL)
         return;
+    /* 启用列表顶部若钉有 custom 行（恒最前），其余行不得越过它 */
+    first = gtk_list_box_get_row_at_index (list, 0);
+    if (first != NULL && g_object_get_data (G_OBJECT (first),
+                                            "cal-category-pinned") != NULL)
+        min_pos = 1;
     pos = gtk_list_box_row_get_index (row);
-    if (pos + delta < 0)
+    if (pos + delta < min_pos)
         return;
     list_row_reinsert (list, row, list, pos + delta);
     priority_list_commit (state);

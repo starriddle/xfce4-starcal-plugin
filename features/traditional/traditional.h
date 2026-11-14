@@ -38,12 +38,6 @@ cal_traditional_build_tooltip_text (CalSettingsStore *store, GDateTime *day);
 const CalTradBackend *
 cal_traditional_backend_from_setting (CalSettingsStore *store);
 
-/* 阶段 9 批次 C：day-text-priority 键缺失（用户从未配置）时写入初始
- * 启用集——内置（系统级来源）类别按发现序；用户目录来源（扩展/自建/
- * custom）不写入 = 默认停用，须在节日选择列表显式启用。键已存在
- * （含空串）不动。插件构造期调用一次 */
-void
-cal_traditional_ensure_priority_defaults (CalSettingsStore *store);
 
 /* 设置界面"月历面板"块第二行：启用勾选框 + "传统历法：" + 历法下拉
  * （无"无"选项；所选历法缺失时该项附缺失备注并保留下拉，§3.22）。

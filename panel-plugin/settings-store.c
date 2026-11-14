@@ -490,29 +490,6 @@ cal_settings_store_set_day_text_priority (CalSettingsStore *store,
     g_object_set (store, "day-text-priority", value, NULL);
 }
 
-gboolean
-cal_settings_store_ensure_day_text_priority (CalSettingsStore *store,
-                                             const gchar      *initial)
-{
-    gchar *current;
-
-    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), FALSE);
-    g_return_val_if_fail (initial != NULL && *initial != '\0', FALSE);
-
-    /* 键缺失（用户从未配置）与空串（显式全部停用）语义不同，必须以
-     * xfconf 键存在性区分——bind 默认值下两者都表现为属性空串 */
-    current = xfconf_channel_get_string (store->channel,
-                                         XFCONF_PROP_DAY_TEXT_PRIORITY, NULL);
-    if (current != NULL)
-    {
-        g_free (current);
-        return FALSE;           /* 键已存在：尊重用户状态，不写入 */
-    }
-    xfconf_channel_set_string (store->channel,
-                               XFCONF_PROP_DAY_TEXT_PRIORITY, initial);
-    return TRUE;
-}
-
 const gchar *
 cal_settings_store_get_popup_layout (CalSettingsStore *store)
 {

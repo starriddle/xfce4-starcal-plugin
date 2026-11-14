@@ -73,12 +73,6 @@ void
 cal_settings_store_set_day_text_priority (CalSettingsStore *store,
                                           const gchar      *value);
 
-/* 阶段 9 批次 C：键缺失（用户从未配置）时写入初始启用集（调用方计算：
- * 内置类别默认启用、用户目录来源默认停用）；键已存在（含空串=显式
- * 全部停用）则不动。返回是否发生了写入 */
-gboolean
-cal_settings_store_ensure_day_text_priority (CalSettingsStore *store,
-                                             const gchar      *initial);
 
 /* 弹窗两栏布局编码（design.md §3.19）；空 = 内置默认布局 */
 const gchar *

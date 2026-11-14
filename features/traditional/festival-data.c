@@ -1073,26 +1073,10 @@ assemble (CalFestivalData *data,
         }
         if (has_active)
         {
-            /* 阶段 9 批次 C：builtin = 类别在系统级目录有定义（含用户级
-             * 覆盖内置的场景——用户只是定制内置内容而非新增类别）；
-             * 纯用户目录来源 = 默认停用，须显式启用 */
-            gboolean has_system = FALSE;
-
-            for (j = 0; j < group->len; j++)
-            {
-                FileContent *fc = g_ptr_array_index (group, j);
-
-                if (!fc->is_user)
-                {
-                    has_system = TRUE;
-                    break;
-                }
-            }
             CalFestivalCategory *cat = g_slice_new0 (CalFestivalCategory);
 
             cat->type_id = g_strdup (tid);
             cat->display_name = g_strdup (display_name);
-            cat->builtin = has_system;
             g_ptr_array_add (data->categories, cat);
         }
     }
