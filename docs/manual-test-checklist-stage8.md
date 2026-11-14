@@ -181,21 +181,24 @@ B-1a 观察到回退显示 → **用户定夺改语义：未知 id 不回退、�
 实际在 `.xsession-errors`（**非 journalctl**，wrapper stderr 不进
 journal，原清单查询位置写错）但系 lunar-zh 未知 id **逐渲染刷屏
 342 条**（解析层每渲染调用一次）；W5 一并加警告去重（每进程每 id
-一次）。**B-1a/b 语义按 W5 改写，待复验**：
+一次）。**B-1a/b 语义按 W5 改写；W5 后复验全部通过（2026-11-14），
+本项关闭**：
 
 - 预置（如需指定其他未知 id；键已存在则去掉 `-n -t …`）：
   `xfconf-query -c xfce4-panel -p <base>/traditional-enabled -n -t bool -s true`
   `xfconf-query -c xfce4-panel -p <base>/traditional-calendar -n -t string -s "icu:buddhist"`
   → `xfce4-panel -r` 重载（≥60s 间隔）。
-- [ ] **B-1a′ 不回退不显示**：配置未知 id + enabled=true → 弹窗详情
-  **农历行整行隐藏**（等同未启用，I-2 语义）、副行无农历文本、无崩溃。
-- [ ] **B-1b′ 警告恰一次**：`grep "未知历法 id" ~/.xsession-errors |
-  grep "忽略不显示" | tail -2` ——所测 id 恰 **1 条**（每进程每 id
-  去重），多次开合弹窗不增加。
+- [x] **B-1a′ 不回退不显示**（2026-11-14 用户确认通过）：配置未知 id
+  + enabled=true → 弹窗详情**农历行整行隐藏**（等同未启用，I-2 语义）、
+  副行无农历文本、无崩溃。
+- [x] **B-1b′ 警告恰一次**（2026-11-14 用户确认通过）：所测 id 在
+  `.xsession-errors` 恰 **1 条**（每进程每 id 去重），多次开合弹窗
+  不增加。
 - [x] **B-1c 存量值不自动改写**（2026-11-14 通过）：设置下拉**无选中项**
   （空白——存量 id 无匹配项，预期语义）；xfconf 值保持所写入的未知 id。
-- [ ] **B-1d 恢复路径**：在设置中重选"中国农历" → xfconf 值归一为
-  `chinese-lunar`，农历行恢复显示；重载后保持。
+- [x] **B-1d 恢复路径**（2026-11-14 用户确认通过）：在设置中重选
+  "中国农历" → xfconf 值归一为 `chinese-lunar`，农历行恢复显示；
+  重载后保持。**本项（B-1/W4/W5 整线）关闭**。
 - 备注：T-11（佛历显示）随 ICU 移除已不可复现——佛历后续按需重新
   实现（框架扩展位保留，plan 阶段 7 批次 G 已记录）。
 
