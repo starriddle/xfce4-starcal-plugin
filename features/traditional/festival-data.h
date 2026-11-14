@@ -95,7 +95,7 @@ cal_festival_data_new_for_dir (const gchar *system_dir,
 CalFestivalData *
 cal_festival_data_get_default (void);
 
-/* 类型类别快照（设置"副行优先级"列表用；顺序 = 注册默认排序。
+/* 类型类别快照（设置节日选择列表用；顺序 = 注册默认排序。
  * 返回 GPtrArray(CalFestivalCategory*)，调用方释放数组与元素）。
  * custom 不入列表（固定最高优先、豁免空类型规则）。 */
 GPtrArray *

@@ -25,4 +25,4 @@ cp <文件>.conf ~/.config/xfce4-calendar-plugin/festivals/
 | `chinese-solar-term-sx.conf` | 二十四节气（寿星算法源，1900–2100，秒级） |
 
 同 `id` 的用户目录文件覆盖系统级文件；`custom.conf` 中的自定义条目
-不受影响；不需要的类型在设置"副行优先级"中停用即可。
+不受影响；不需要的类型在设置"节日选择列表"中停用即可。

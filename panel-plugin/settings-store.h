@@ -63,7 +63,7 @@ cal_settings_store_get_week_start (CalSettingsStore *store);
 void
 cal_settings_store_set_week_start (CalSettingsStore *store, gint value);
 
-/* 副行优先级：逗号分隔类别 id 有序列表；空 = 全部启用按注册默认序 */
+/* 节日选择列表：逗号分隔类别 id 有序列表；空 = 全部启用按注册默认序 */
 const gchar *
 cal_settings_store_get_day_text_priority (CalSettingsStore *store);
 

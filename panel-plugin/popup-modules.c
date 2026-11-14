@@ -10,7 +10,7 @@
 #include <glib/gi18n.h>
 
 /* ── 节日命中行（批次 E 自 traditional.c fill_special_days 迁移） ──
- * 类别标注 + 带时刻格式，无命中留白（U-3）；副行优先级
+ * 类别标注 + 带时刻格式，无命中留白（U-3）；节日选择列表
  * （day-text-priority）同样生效 */
 
 static gchar **

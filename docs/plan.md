@@ -87,7 +87,7 @@ docs/
 - [x] 3.6 `features/traditional/traditional.c` feature 实现（**分类化日文本源链 + 优先级解析器**：按 day-text-priority 排序逐源询问；贡献 traditional-detail/special-days 两个弹窗模块；设置区块）——设置区块部分归批次 E
 - [x] 3.7 `panel-plugin/calendar-grid.{c,h}` 自绘网格（表头/42 格/导航/**年月选择器（双下拉+确定取消）**/选中/高亮/tooltip，design.md §3.14）
 - [x] 3.8 **弹窗两栏模块框架**（design.md §3.19）：CalPopupModule 表、核心模块（month-grid/gregorian-detail）、布局解析与 GtkPaned 装箱、模块 update 广播——paned-position 持久化归批次 E 接 store
-- [x] 3.9 store：traditional-calendar（默认 none，开关与选择合一）、week-start（**0–6 任意一天，7 项下拉**）、**day-text-priority**、**popup-layout / paned-position**；设置对话框加"传统历法"区块（合并下拉，ICU 项按探测可用性显示，类型列表含用户自建类型）、"周起始"、**副行优先级列表（双列表+四按钮：上下排序/左右启停）**、**"日历布局"区块（左右列表 + 移动/排序按钮）**
+- [x] 3.9 store：traditional-calendar（默认 none，开关与选择合一）、week-start（**0–6 任意一天，7 项下拉**）、**day-text-priority**、**popup-layout / paned-position**；设置对话框加"传统历法"区块（合并下拉，ICU 项按探测可用性显示，类型列表含用户自建类型）、"周起始"、**节日选择列表（双列表+四按钮：上下排序/左右启停）**、**"日历布局"区块（左右列表 + 移动/排序按钮）**
 - [x] 3.10 meson：插件仅含 ICU 头文件（partial_dependency 不链接，运行时 dlopen，ldd 验证零 ICU 直链）；`tools/gen-lunar-table.c` 全链接 icu-i18n；`tests/test-lunar-icu.c` 一致性测试（meson test，全链接，5171 采样日全绿）
 - [x] 3.11 i18n 新增串（节日/历法名/区块标题）+ po 更新（N_ 关键字修正后 pot 全量提取，zh_CN 25 条全翻）
 - [x] 3.12 验证（一致性测试全绿 + 权威历表抽查 + UI 手测清单）→ 提交（自动化部分完成；真面板手测清单见 docs/manual-test-checklist-stage3.md，待用户验收）
@@ -294,7 +294,7 @@ docs/manual-test-checklist-stage7.md〔已冻结〕；集中验证项移入阶�
 - [x] ~~详情栏追加节气标记~~（2026-11-14 讨论定稿：需求取消——节气已在
   festival-info 模块显示（阶段 5 S-2），详情栏不再重复展示）
 - [x] **节气数据全量 1900–2100**（原阶段 5 后期计划；**路线定稿
-  2026-11-14：双源并存，由用户在副行优先级自行选择**；验证清单 stage7
+  2026-11-14：双源并存，由用户在节日选择列表自行选择**；验证清单 stage7
   批次 B/C）：
   - **批次 B（HKO 官方源）**：官方数据增补 **2019–2028 十年 240 条**
     （HKO 实测探测 1900–2100 仅此十年可获取，2029+ 逐年发布后重跑脚本

@@ -9,7 +9,7 @@
  *   显示"—"；custom 条目标注"自定义"。
  * - 网格副行文本：festival-data 源链解析（custom → 启用类别按优先级 →
  *   所选后端日名兜底）。
- * - 设置区块：传统历法合并下拉（ICU 项按探测可用性显示）+ 副行优先级
+ * - 设置区块：传统历法合并下拉（ICU 项按探测可用性显示）+ 节日选择列表
  *   双列表（上/下排序、左/右启停，design.md §3.8/§3.12）。
  * - 数据热重载：GFileMonitor → "reloaded" 信号 → 各模块即时刷新。
  */
@@ -58,7 +58,7 @@ cal_traditional_backend_from_setting (CalSettingsStore *store)
     return backend_by_id (cal_settings_store_get_traditional_calendar (store));
 }
 
-/* ── 副行优先级：启用顺序解析 ──────────────────────────────────── */
+/* ── 节日选择列表：启用顺序解析 ──────────────────────────────────── */
 
 /* 当前生效的启用顺序（设置串；空 = 注册默认序）。返回 g_strfreev 可释放数组 */
 static gchar **
@@ -692,7 +692,7 @@ cal_traditional_create_calendar_row (CalSettingsStore *store)
     return row;
 }
 
-/* 节日选择块：副行优先级双列表（阶段 6 U-1 拆分——传统历法行移入
+/* 节日选择块：节日选择双列表（阶段 6 U-1 拆分——传统历法行移入
  * "月历面板"块，本块仅剩优先级列表） */
 static GtkWidget *
 traditional_create_settings_block (CalSettingsStore *store)
@@ -702,7 +702,7 @@ traditional_create_settings_block (CalSettingsStore *store)
 
     state->store = (store != NULL) ? g_object_ref (store) : NULL;
 
-    /* 副行优先级：双列表 + 四按钮（上下排序 / 左右启停，用户确认） */
+    /* 节日选择列表：双列表 + 四按钮（上下排序 / 左右启停，用户确认） */
     {
         GtkWidget *lists = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
         GtkWidget *btns = gtk_box_new (GTK_ORIENTATION_VERTICAL, 4);

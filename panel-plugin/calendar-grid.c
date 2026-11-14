@@ -665,7 +665,7 @@ cal_calendar_grid_on_week_start_changed (GObject *store, GParamSpec *pspec,
         grid, cal_settings_store_get_week_start (CAL_SETTINGS_STORE (store)));
 }
 
-/* 传统历法/副行优先级变更 → 副行文本立即重建（弹窗打开中即时生效，
+/* 传统历法/节日选择列表变更 → 副行文本立即重建（弹窗打开中即时生效，
  * 2026-11-07 用户反馈，同 week-start 模式） */
 static void
 cal_calendar_grid_on_sources_changed (GObject *store, GParamSpec *pspec,
