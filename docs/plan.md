@@ -402,7 +402,7 @@ docs/manual-test-checklist-stage8.md〔已冻结〕；2026-11-14 用户决定自
   day-text-priority 未列出=停用（真实 store 永不 NULL、空串=显式全停，
   保留禁用全选语义）；get_hits 非 NULL 启用集严格过滤、custom 直通
   保留（恒参与恒最前恒显示的既有契约）；UI 钉顶渲染（custom 行固定
-  启用帧顶部、不可选、不落盘、上移钳位）；初版 ensure/builtin 标记
+  启用列表最顶部、不可选、不落盘、上移钳位）；初版 ensure/builtin 标记
   机制按定夺删除；design.md §3.15/存储表语义注记
 - [ ] 人工验收（docs/manual-test-checklist-stage9.md）：重载后内置
   卸载效果（无 chinese 数据时副行/节日行为空、国际日照常、无崩溃）、
