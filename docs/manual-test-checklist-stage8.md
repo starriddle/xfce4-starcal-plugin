@@ -169,24 +169,33 @@ configure 自触发 → 死循环 ~1.6 万循环/秒。弹窗关闭即归零（�
 
 ## 批次 B 阶段 6 移入项（2026-11-14 重定范围）
 
-### B-1 T-4′ 存量 icu:* 旧配置回退内置（承接 stage6 T-4 重定）
+### B-1 T-4′ 存量未知 id 配置处理（承接 stage6 T-4 重定；**批次 W5 重定
+语义：2026-11-14 用户定夺未知 id 不回退内置、等同未启用——农历行隐藏；
+测试载体直接用 W4 后存量的未知 id `lunar-zh`（与 icu:buddhist 等价，
+用户实测确认无需预置）**）
 
-模拟"阶段 3–6 老配置升级到当前版"：存量选择为已不存在的 `icu:buddhist`。
+首轮（W4 构建下，2026-11-14）：B-1c 通过（下拉空白、存量值不改写）；
+B-1a 观察到回退显示 → **用户定夺改语义：未知 id 不回退、不显示历法**
+（批次 W5：backend_by_id 未知 id 返回 NULL，与阶段 6 U-1 注释"未启用
+或历法 id 未知均返回 NULL"对齐）；B-1b 未观察到警告——后查明警告
+实际在 `.xsession-errors`（**非 journalctl**，wrapper stderr 不进
+journal，原清单查询位置写错）但系 lunar-zh 未知 id **逐渲染刷屏
+342 条**（解析层每渲染调用一次）；W5 一并加警告去重（每进程每 id
+一次）。**B-1a/b 语义按 W5 改写，待复验**：
 
-- 预置（键已存在则去掉 `-n -t …`）：
+- 预置（如需指定其他未知 id；键已存在则去掉 `-n -t …`）：
   `xfconf-query -c xfce4-panel -p <base>/traditional-enabled -n -t bool -s true`
   `xfconf-query -c xfce4-panel -p <base>/traditional-calendar -n -t string -s "icu:buddhist"`
   → `xfce4-panel -r` 重载（≥60s 间隔）。
-- [ ] **B-1a 回退显示**：弹窗详情农历行照常显示**内置中国农历**内容
-  （批次 H 终稿格式），无崩溃、无空行残留。
-- [ ] **B-1b 告警记录**：`journalctl --user -b 0 | grep "未知历法 id"`
-  出现 g_warning（`traditional-calendar 未知历法 id "icu:buddhist"，
-  回退内置农历`），且仅此一次、不刷屏。
-- [ ] **B-1c 存量值不自动改写**：设置下拉**无选中项**（空白——存量 id
-  无匹配项，当前实现语义，非缺陷记录）；重开设置前后 xfconf 值仍为
-  `icu:buddhist`。
+- [ ] **B-1a′ 不回退不显示**：配置未知 id + enabled=true → 弹窗详情
+  **农历行整行隐藏**（等同未启用，I-2 语义）、副行无农历文本、无崩溃。
+- [ ] **B-1b′ 警告恰一次**：`grep "未知历法 id" ~/.xsession-errors |
+  grep "忽略不显示" | tail -2` ——所测 id 恰 **1 条**（每进程每 id
+  去重），多次开合弹窗不增加。
+- [x] **B-1c 存量值不自动改写**（2026-11-14 通过）：设置下拉**无选中项**
+  （空白——存量 id 无匹配项，预期语义）；xfconf 值保持所写入的未知 id。
 - [ ] **B-1d 恢复路径**：在设置中重选"中国农历" → xfconf 值归一为
-  `chinese-lunar`，显示一切正常；重载后保持。
+  `chinese-lunar`，农历行恢复显示；重载后保持。
 - 备注：T-11（佛历显示）随 ICU 移除已不可复现——佛历后续按需重新
   实现（框架扩展位保留，plan 阶段 7 批次 G 已记录）。
 

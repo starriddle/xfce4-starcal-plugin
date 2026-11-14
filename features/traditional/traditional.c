@@ -20,6 +20,10 @@
 
 /* ── 后端解析与可用性策略 ──────────────────────────────────────── */
 
+/* 未知历法 id 警告去重（解析发生在每次渲染，不去重会随渲染刷屏——
+ * 2026-11-14 实测 W4 后存量未知 id 刷 342 条；每进程每 id 恰一次） */
+static gchar *warned_unknown_id = NULL;
+
 static const CalTradBackend *
 backend_by_id (const gchar *id)
 {
@@ -27,8 +31,16 @@ backend_by_id (const gchar *id)
         return NULL;
     if (g_strcmp0 (id, "chinese-lunar") == 0)
         return (CalTradBackend *) cal_trad_backend_chinese_lunar ();
-    g_warning ("traditional-calendar 未知历法 id \"%s\"，回退内置农历", id);
-    return (CalTradBackend *) cal_trad_backend_chinese_lunar ();
+    /* 批次 W5（2026-11-14 用户定夺）：未知 id 不回退内置——等同未启用
+     * （农历行整行隐藏，与 from_setting 注释的阶段 6 U-1 语义对齐）；
+     * 配置残留问题由一次性警告暴露，重选历法即归一 */
+    if (g_strcmp0 (warned_unknown_id, id) != 0)
+    {
+        g_warning ("traditional-calendar 未知历法 id \"%s\"，忽略不显示", id);
+        g_free (warned_unknown_id);
+        warned_unknown_id = g_strdup (id);
+    }
+    return NULL;
 }
 
 const CalTradBackend *
@@ -597,7 +609,8 @@ on_calendar_combo_changed (GtkComboBox *combo, TradRowState *state)
 
 /* 下拉渲染（阶段 6 U-1，design.md §3.22；批次 G 简化）：无"无"选项；
  * 历法仅"内置农历"一项（ICU 后端已移除，多历法扩展位保留）；旧配置
- * 残留的历法 id（如 icu:*）由 backend_by_id 回退内置农历 */
+ * 残留的历法 id（如 icu:*、W4 前的 lunar-zh）被 backend_by_id 拒绝——
+ * 不显示历法（批次 W5 用户定夺，不回退） */
 static void
 calendar_combo_refresh (TradRowState *state)
 {
