@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: xfce4-calendar-plugin 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-14 13:27+0800\n"
+"POT-Creation-Date: 2026-11-14 14:14+0800\n"
 "PO-Revision-Date: 2026-11-04 03:00+0800\n"
 "Last-Translator: chen\n"
 "Language-Team: Chinese (Simplified)\n"
@@ -104,7 +104,11 @@ msgstr "取消"
 msgid "Month grid"
 msgstr "月历面板"
 
-#: panel-plugin/popup-modules.c:191
+#: panel-plugin/popup-modules.c:163
+msgid "gregorian"
+msgstr "公历"
+
+#: panel-plugin/popup-modules.c:187
 msgid "Date details"
 msgstr "日期详情"
 
@@ -137,19 +141,19 @@ msgstr "中国农历"
 msgid "Out of supported range (1900-2100)"
 msgstr "超出支持范围（1900–2100）"
 
-#: features/traditional/traditional.c:663
+#: features/traditional/traditional.c:664
 msgid "Traditional calendar:"
 msgstr "传统历法："
 
-#: features/traditional/traditional.c:737
+#: features/traditional/traditional.c:738
 msgid "Enabled"
 msgstr "启用"
 
-#: features/traditional/traditional.c:739
+#: features/traditional/traditional.c:740
 msgid "Disabled"
 msgstr "停用"
 
-#: features/traditional/traditional.c:784
+#: features/traditional/traditional.c:785
 msgid "Traditional Calendar"
 msgstr "传统历法"
 

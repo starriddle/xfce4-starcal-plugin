@@ -157,16 +157,12 @@ date_detail_update (CalSettingsStore *store, GtkWidget *widget,
 {
     DateDetailWidgets *w = g_object_get_data (G_OBJECT (widget),
                                               "cal-date-detail");
-    /* 批次 E：首行固定格式（2026-11-14 用户定稿）"公历·xxxx年xx月xx日，
-     * 星期x"——取代原区域默认格式 %x %A */
-    static const gchar *const WK[] =
-        { "一", "二", "三", "四", "五", "六", "日" };
-    gint dow = g_date_time_get_day_of_week (selected);
-    gchar *date_line = g_strdup_printf ("公历·%04d年%02d月%02d日，星期%s",
-                                        g_date_time_get_year (selected),
-                                        g_date_time_get_month (selected),
-                                        g_date_time_get_day_of_month (selected),
-                                        WK[dow - 1]);
+    /* 批次 I：首行语言相关（2026-11-14 用户定稿）——历法显示名（gettext）
+     * · 区域日期 %x + 星期 %A（zh：公历·2026年11月14日 星期六；
+     * en：Gregorian·11/14/2026 Saturday）。原批次 E 固定中文格式废止 */
+    gchar *date_line = g_strdup_printf ("%s·%s", _ ("gregorian"),
+                                        g_date_time_format (selected,
+                                                            "%x %A"));
     gchar *trad_line = cal_traditional_build_detail_text (store, selected);
 
     gtk_label_set_text (GTK_LABEL (w->gregorian), date_line);
