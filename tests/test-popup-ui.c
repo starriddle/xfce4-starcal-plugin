@@ -425,7 +425,7 @@ test_traditional_calendar_row (void)
     /* 有 store：启用 + 已选内置农历 → 勾选态与下拉选中一致 */
     store = g_object_new (CAL_TYPE_SETTINGS_STORE, NULL);
     g_object_set (store, "traditional-enabled", TRUE,
-                  "traditional-calendar", "lunar-zh", NULL);
+                  "traditional-calendar", "chinese-lunar", NULL);
     row = cal_traditional_create_calendar_row (store);
     children = gtk_container_get_children (GTK_CONTAINER (row));
     iter = children;
@@ -472,7 +472,7 @@ test_lunar_detail_format (void)
         gchar *text;
 
         g_object_set (off, "traditional-enabled", FALSE,
-                      "traditional-calendar", "lunar-zh", NULL);
+                      "traditional-calendar", "chinese-lunar", NULL);
         text = cal_traditional_build_detail_text (off, day);
         g_assert_null (text);
         g_free (text);
@@ -482,7 +482,7 @@ test_lunar_detail_format (void)
         CalSettingsStore *store2 = g_object_new (CAL_TYPE_SETTINGS_STORE, NULL);
 
         g_object_set (store2, "traditional-enabled", TRUE,
-                      "traditional-calendar", "lunar-zh", NULL);
+                      "traditional-calendar", "chinese-lunar", NULL);
         day = g_date_time_new_local (1899, 12, 31, 12, 0, 0);
         text = cal_traditional_build_detail_text (store2, day);
         g_assert_null (text);
@@ -493,7 +493,7 @@ test_lunar_detail_format (void)
     gsize i;
 
     g_object_set (store, "traditional-enabled", TRUE,
-                  "traditional-calendar", "lunar-zh", NULL);
+                  "traditional-calendar", "chinese-lunar", NULL);
 
     for (i = 0; i < G_N_ELEMENTS (cases); i++)
     {

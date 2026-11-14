@@ -434,7 +434,7 @@ test_matching (CalFestivalData *data)
 static void
 test_priority_and_resolve (CalFestivalData *data)
 {
-    CalTradBackend *lunar = (CalTradBackend *) cal_trad_backend_lunar_zh ();
+    CalTradBackend *lunar = (CalTradBackend *) cal_trad_backend_chinese_lunar ();
     GDateTime *day;
     gchar *text;
 
@@ -650,7 +650,7 @@ test_real_installed_data (void)
     /* 农历节日：传统中秋（农历八月十五）与法定 zhongqiu-1（9/25）应为同一天；
      * 用内置换算从 2026 春节（2/17，用户确认数据）正向扫描求八月十五公历日 */
     {
-        CalTradBackend *lunar = (CalTradBackend *) cal_trad_backend_lunar_zh ();
+        CalTradBackend *lunar = (CalTradBackend *) cal_trad_backend_chinese_lunar ();
         GDateTime *probe = g_date_time_new_local (2026, 2, 17, 12, 0, 0);
         gint found_m = 0, found_d = 0;
         guint step;

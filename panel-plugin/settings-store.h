@@ -37,7 +37,7 @@ cal_settings_store_get_tooltip_format (CalSettingsStore *store);
 /* ── 阶段 3 追加（design.md §3.12；阶段 6 U-1 拆分） ───────────── */
 
 /* 传统历法启用开关（阶段 6 U-1：与历法选择分离；缺省 FALSE）。
- * 存量迁移见 cal_settings_store_new：旧值 "none" → FALSE + lunar-zh */
+ * 存量迁移见 cal_settings_store_new：旧值 "none" → FALSE + chinese-lunar */
 gboolean
 cal_settings_store_get_traditional_enabled (CalSettingsStore *store);
 
@@ -45,8 +45,8 @@ void
 cal_settings_store_set_traditional_enabled (CalSettingsStore *store,
                                             gboolean          value);
 
-/* 传统历法选择：仅历法 id（无 "none"），缺省 "lunar-zh"；
- * 取值批次 G 起仅 "lunar-zh"（内置农历；旧配置残留的 icu:* 值由
+/* 传统历法选择：仅历法 id（无 "none"），缺省 "chinese-lunar"；
+ * 取值批次 G 起仅 "chinese-lunar"（内置农历；旧配置残留的 icu:* 值由
  * 换算回退内置，无缺失备注机制）。 */
 const gchar *
 cal_settings_store_get_traditional_calendar (CalSettingsStore *store);

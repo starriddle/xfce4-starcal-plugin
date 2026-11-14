@@ -26,7 +26,7 @@ typedef struct
 typedef struct _CalTradBackend CalTradBackend;
 struct _CalTradBackend
 {
-    const gchar *id;            /* "lunar-zh" / "icu:chinese" / "icu:buddhist" / ... */
+    const gchar *id;            /* "chinese-lunar" / "icu:chinese" / "icu:buddhist" / ... */
     const gchar *display_name;  /* msgid（N_ 标记），使用处经 _() 翻译，含来源标注 */
 
     /* 公历日 → 本历法日期；不支持/超出范围返回 FALSE（静默降级，非错误） */

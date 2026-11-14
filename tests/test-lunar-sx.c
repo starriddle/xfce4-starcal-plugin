@@ -120,7 +120,7 @@ expect_anchor (gint gy, gint gm, gint gd,
                gint year, gint month, gint day, gboolean leap,
                const gchar *context)
 {
-    CalTradBackend *backend = (CalTradBackend *) cal_trad_backend_lunar_zh ();
+    CalTradBackend *backend = (CalTradBackend *) cal_trad_backend_chinese_lunar ();
     GDateTime *dt = g_date_time_new_local (gy, gm, gd, 12, 0, 0);
     CalTradDate out = { 0, };
     gboolean ok;
@@ -140,7 +140,7 @@ expect_anchor (gint gy, gint gm, gint gd,
 int
 main (void)
 {
-    CalTradBackend *backend = (CalTradBackend *) cal_trad_backend_lunar_zh ();
+    CalTradBackend *backend = (CalTradBackend *) cal_trad_backend_chinese_lunar ();
     GDate *day = g_date_new_dmy (31, G_DATE_JANUARY, 1900);
     gint   last_gy = 0, last_gm = 0, last_gd = 0;
 

@@ -1450,7 +1450,7 @@ calendar_lookup_converter (CalFestivalData *data, const gchar *calendar_id)
 static gboolean
 builtin_lunar_convert (GDateTime *day, CalTradDate *out)
 {
-    CalTradBackend *lunar = (CalTradBackend *) cal_trad_backend_lunar_zh ();
+    CalTradBackend *lunar = (CalTradBackend *) cal_trad_backend_chinese_lunar ();
 
     return lunar->convert (lunar, day, out);
 }

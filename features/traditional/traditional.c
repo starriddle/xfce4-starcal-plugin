@@ -25,10 +25,10 @@ backend_by_id (const gchar *id)
 {
     if (id == NULL || *id == '\0' || g_strcmp0 (id, "none") == 0)
         return NULL;
-    if (g_strcmp0 (id, "lunar-zh") == 0)
-        return (CalTradBackend *) cal_trad_backend_lunar_zh ();
+    if (g_strcmp0 (id, "chinese-lunar") == 0)
+        return (CalTradBackend *) cal_trad_backend_chinese_lunar ();
     g_warning ("traditional-calendar 未知历法 id \"%s\"，回退内置农历", id);
-    return (CalTradBackend *) cal_trad_backend_lunar_zh ();
+    return (CalTradBackend *) cal_trad_backend_chinese_lunar ();
 }
 
 const CalTradBackend *
@@ -63,7 +63,7 @@ enabled_order_from_store (CalSettingsStore *store)
 
 /* ── 文本构建 ─────────────────────────────────────────────────── */
 
-/* 农历类（lunar-zh）详情组合（阶段 6 U-4 + 阶段 7 批次 E
+/* 农历类（chinese-lunar）详情组合（阶段 6 U-4 + 阶段 7 批次 E
  * 格式改版，design.md §3.22）：
  * `{历法显示名}·{干支年}（{生肖}）年，{月名}（大/小）建{月建}，{日名}（{日干支}）`
  * （前缀 = 历法显示名，语言相关：gettext 键 "chinese-lunar"，zh=中国农历、
@@ -124,7 +124,7 @@ static gboolean
 backend_is_lunar_type (const CalTradBackend *backend)
 {
     return backend != NULL
-        && g_strcmp0 (backend->id, "lunar-zh") == 0;
+        && g_strcmp0 (backend->id, "chinese-lunar") == 0;
 }
 
 /* tooltip 传统历法行轻量格式（阶段 6 验收批 O 用户定稿）：仅
@@ -587,7 +587,7 @@ static void
 on_calendar_combo_changed (GtkComboBox *combo, TradRowState *state)
 {
     gint active = gtk_combo_box_get_active (combo);
-    const gchar *values[] = { "lunar-zh" };
+    const gchar *values[] = { "chinese-lunar" };
 
     if (state->store == NULL || state->syncing || active < 0 || active > 0)
         return;
@@ -602,7 +602,7 @@ static void
 calendar_combo_refresh (TradRowState *state)
 {
     struct { const gchar *id; const gchar *msgid; } entries[] = {
-        { "lunar-zh", N_ ("chinese-lunar") },   /* msgid = 历法键，各语言给显示名 */
+        { "chinese-lunar", N_ ("chinese-lunar") },   /* msgid = 历法键，各语言给显示名 */
     };
     gint i, active = -1;
 

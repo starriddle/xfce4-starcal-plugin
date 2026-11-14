@@ -278,9 +278,9 @@ cal_lunar_sub_name (gint month, gint day, gboolean leap_month)
 
 /* ---- 后端单例 ---- */
 
-static const CalTradBackend lunar_zh_backend =
+static const CalTradBackend chinese_lunar_backend =
 {
-    "lunar-zh",
+    "chinese-lunar",
     N_ ("Lunar (built-in)"),
     backend_convert,
     backend_format_day,
@@ -288,7 +288,7 @@ static const CalTradBackend lunar_zh_backend =
 };
 
 const CalTradBackend *
-cal_trad_backend_lunar_zh (void)
+cal_trad_backend_chinese_lunar (void)
 {
-    return &lunar_zh_backend;
+    return &chinese_lunar_backend;
 }

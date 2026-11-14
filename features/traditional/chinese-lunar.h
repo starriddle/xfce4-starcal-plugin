@@ -42,9 +42,9 @@ cal_lunar_month_name (gint month, gboolean leap);
 const gchar *
 cal_lunar_day_name (gint day);
 
-/* 内置农历后端单例（id: "lunar-zh"）；display_name 为 msgid，使用处经 _() 翻译 */
+/* 内置农历后端单例（id: "chinese-lunar"）；display_name 为 msgid，使用处经 _() 翻译 */
 const CalTradBackend *
-cal_trad_backend_lunar_zh (void);
+cal_trad_backend_chinese_lunar (void);
 
 G_END_DECLS
 

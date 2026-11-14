@@ -399,7 +399,7 @@ cal_settings_store_new (XfcePanelPlugin *plugin)
     /* 传统历法 schema 迁移（阶段 6 U-1，design.md §3.22）：旧编码
      * traditional-calendar="none"（=关闭且丢选择）拆分为
      * traditional-enabled + 无 "none" 的 traditional-calendar。
-     * 迁移规则：旧 "none" → enabled=FALSE + calendar=lunar-zh；
+     * 迁移规则：旧 "none" → enabled=FALSE + calendar=chinese-lunar；
      * 其他既有值 → enabled=TRUE + calendar=原值 */
     {
         gchar *legacy = xfconf_channel_get_string (
@@ -409,7 +409,7 @@ cal_settings_store_new (XfcePanelPlugin *plugin)
         {
             xfconf_channel_set_string (store->channel,
                                        XFCONF_PROP_TRADITIONAL_CALENDAR,
-                                       "lunar-zh");
+                                       "chinese-lunar");
             xfconf_channel_set_bool (store->channel,
                                      XFCONF_PROP_TRADITIONAL_ENABLED, FALSE);
         }

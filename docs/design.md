@@ -177,7 +177,7 @@ struct _CalFeature
 typedef struct { gint year, month, day; gboolean leap_month; gint month_days; } CalTradDate;
 typedef struct
 {
-    const gchar *id;           /* "lunar-zh" / "icu:islamic-umalqura" / ... */
+    const gchar *id;           /* "chinese-lunar" / "icu:islamic-umalqura" / ... */
     const gchar *display_name; /* 本地化，含来源标注：农历（内置）/ 伊斯兰历（ICU） */
     gboolean (*convert)      (const struct _CalTradBackend *, GDateTime *day, CalTradDate *out);
     gchar    *(*format_day)    (const struct _CalTradBackend *, const CalTradDate *);
@@ -231,7 +231,7 @@ typedef struct
 
 | 属性 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
-| `traditional-calendar` | string | `lunar-zh` | **开关与选择合一（用户要求）**：批次 G 起历法仅 `lunar-zh`（内置农历）；旧配置残留的 icu:* 值由换算回退内置（下拉空白一次、重选恢复） |
+| `traditional-calendar` | string | `chinese-lunar` | **开关与选择合一（用户要求）**：批次 G 起历法仅 `chinese-lunar`（内置农历）；旧配置残留的 icu:* 值由换算回退内置（下拉空白一次、重选恢复） |
 | `week-start` | int | 0（周日，**国际通用默认**，下拉框第一位） | 日历网格周起始：0–6 任意一天（0=周日…6=周六，与节日条目 `weekday` 键同一刻度）；设置 UI 为 7 项下拉，顺序=周日、周一…周六 |
 | `day-text-priority` | string | 空（空 = 全部类别启用、按注册默认排序） | **类别筛选 + 排序**（用户要求）：逗号分隔的类别 id 有序列表——列表中=启用（位置即优先级），不在列表中=停用；类别清单启动时从数据文件动态发现（含用户自建类型）。**UI**：启用/停用双列表（带滚动条），中间一列四按钮：上/下移=启用列表内排序，左/右移=启用/停用切换（用户确认） |
 | `popup-layout` | string | ""（空=内置默认布局） | 弹窗两栏模块布局编码（§3.19） |
@@ -426,7 +426,7 @@ enable = false
 - 月名/日名用中文数字：正、二…冬、腊月；初一~三十（三十仅大月存在，小月廿九后直接次日初一）。
 - 原 ICU 历法清单（islamic-umalqura/hebrew/buddhist/persian）随批次 G 移除——后续历法按需新增 backend 实现即可（框架保留扩展位）。
 - **副行/详情按历法定制（2026-11-07 用户定稿：每个历法绑定自己的显示规则，应用内直连、无设置）**：
-  - 农历类（内置 lunar-zh 与 icu:chinese 同规则，共用 chinese-lunar.c 名称表）：
+  - 农历类（内置 chinese-lunar 与 icu:chinese 同规则，共用 chinese-lunar.c 名称表）：
     副行 = 中文日名（初二…三十），**初一显示中文月名**（正月…腊月，闰月为"闰月"）；
     详情 = `<干支>年（<生肖>）[闰]<月名><日名>`。
   - icu:buddhist（太阳历，月/日与公历一致、仅年份体系不同）：副行仅在**换年前后
@@ -437,7 +437,7 @@ enable = false
 
 ### 3.17 边界与异常
 - `traditional-enabled=false`：网格无副行、无详情栏（弹窗布局收缩）， behaves as 阶段 1。
-- `traditional-calendar` 指向的 id 未注册（配置残留）：回退 `lunar-zh` 并以 warning 记录。
+- `traditional-calendar` 指向的 id 未注册（配置残留）：回退 `chinese-lunar` 并以 warning 记录。
 - 换算失败（超范围）不视为错误，静默降级（UI 有提示）。
 - `week-start` 变更：弹窗关闭中→下次打开生效；打开中→重建网格。
 
@@ -535,8 +535,8 @@ enable = false
   - 行 2：勾选框 + "传统历法：" + 传统历法下拉（**无"无"选项**）。
 - **传统历法 schema 拆分**（未发布直接改，同 `traditional-enabled`
   先例）：`traditional-calendar` 语义变更——仅历法 id（无 "none"），
-  缺省 `lunar-zh`；新增 `traditional-enabled`（bool，缺省 FALSE）。
-  存量迁移：旧值 `none` → enabled=FALSE + calendar=lunar-zh；其他值 →
+  缺省 `chinese-lunar`；新增 `traditional-enabled`（bool，缺省 FALSE）。
+  存量迁移：旧值 `none` → enabled=FALSE + calendar=chinese-lunar；其他值 →
   enabled=TRUE + calendar=原值。
 - **ICU 可用性探测改造**（批次 G 废止）：icu-backend 新增 `cal_trad_icu_refresh()`
   （重探并更新缓存）；探测点 = 插件 construct（启动）、每次设置界面
@@ -572,7 +572,7 @@ enable = false
 - **唯有农历日的两种纪法毫无关联**（干支纪日是连续环，与月序/年序
   脱钩）。
 
-**U-4 日期详情格式（批次 E 改版，2026-11-14 用户定稿；内置 lunar-zh
+**U-4 日期详情格式（批次 E 改版，2026-11-14 用户定稿；内置 chinese-lunar
 与 icu:chinese 同规则——批次 G 移除 ICU 后仅内置农历）**
 - **农历行**：`中国农历·{干支年}（{生肖}）年，{月名}（大/小）建{地支}，
   {日名}（{日干支}）`——例：2026-11-14 →
