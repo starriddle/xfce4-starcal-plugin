@@ -17,16 +17,19 @@
 2. **T-12（阶段 6）"阶段 1–5 回归"期望值换源**：阶段 7 批次 F 起内置
    农历数据源自寿星（官方），ICU 数据不再存在于任何路径。回归锚点
    一律用寿星官方事实（**2027 春节 = 02-06**，非 ICU 的 02-07；见 B-2）。
-3. **B-5（阶段 4）"关闭弹窗时钟即停"开工结构性审查已完成**（2026-11-14，
-   结论记录于 A-1）：**结构性认可不成立**——处置（接受现状修订验收
-   标准 / 修复启停）待用户定夺后回填。
+3. **B-5（阶段 4）"关闭弹窗时钟即停"**：开工结构性审查判定结构性认可
+   不成立 → **2026-11-14 用户定夺修复**（方案 2：各自 tick、显隐销毁
+   联动），修复批次 W 已实施（实现与验证记录见 A-1），回验项
+   W-回验1/W-回验2。
 
-## 验收前基线（2026-11-14 开工核对）
+## 验收前基线（2026-11-14 开工核对；修复批次 W 后更新）
 
-- meson test **5/5 全绿**（solar-terms / popup-ui / lunar-runtime 等）。
+- meson test **5/5 全绿**（solar-terms / popup-ui / lunar-runtime 等；
+  popup-ui 含 W 新增 set_active 往返用例）。
 - 安装新鲜度：build `libcalendar.so` 与
   `~/.local/lib/x86_64-linux-gnu/xfce4/panel/plugins/libcalendar.so`
-  md5 一致（`6c750c0d24ac74b8ef52c513fb7cc92c`）——无需重装。
+  md5 一致（`830aeb445f8812e9074582f5d686dec1`，修复批次 W 后重装
+  核对）——可直接 `xfce4-panel -r` 重载开测。
   **手测全程注意**：任何重新 `meson install` 后必须重核两侧 md5
   （阶段 7 新鲜度坑），再 `xfce4-panel -r` 重载。
 - `xfce4-panel -r` 间隔 ≥60s（60s 内多次重启会误报"崩溃循环"提示）。
@@ -37,27 +40,47 @@
 
 ## 批次 A 阶段 4 暂缓项（B-5 + xfconf-query 手工项）
 
-### A-1 B-5 关闭弹窗时钟即停（承接 stage4 B-5，2026-11-14 结构性审查完成）
+### A-1 B-5 关闭弹窗时钟即停（承接 stage4 B-5；**处置定夺 2026-11-14：
+修复，修复批次 W 已实施**，待回验）
 
-结构性审查结论（已核 `plugin.c`/`panel-button.c`/`calendar-window.c`/
-`worldclock-module.c`）：
+结构性审查结论（2026-11-14 开工，已核 `plugin.c`/`panel-button.c`/
+`calendar-window.c`/`worldclock-module.c`）：
 
-- 构造期仅建 window 结构（`cal_calendar_window_new`）；模块面板在
-  **首次点开弹窗时才构建**（`cal_calendar_window_toggle` 的
-  `window->window == NULL` 分支）→ **未打开过弹窗 = 零秒级 tick** 成立。
+- 构造期仅建 window 结构；模块面板在**首次点开弹窗时才构建** →
+  未打开过弹窗 = 零秒级 tick 成立。
 - 关闭弹窗 = 仅 `gtk_widget_hide`，窗口与模块复用（阶段 4 批次 I
   实锤），1s CalClock 自首次打开起**常驻 tick 至插件卸载/布局重建**
-  （销毁路径仅 `cal_calendar_window_free`）→ **"关闭即停"不成立**；
-  `WcState` 注释"模块随弹窗销毁（弹窗未打开不订阅自动成立）"已过时。
+  → **"关闭即停"不成立**；`WcState` 过时注释随之更正。
 
-- [ ] **观测项（可选）**：`sudo powertop`（校准后 Wakeups 页找
-  `pgrep -af libcalendar` 的进程）——①未点开过弹窗 ≈0 次/秒；
-  ②点开过再关闭后 ≈1 次/秒（审查结论②的实测印证）。
-- [ ] **处置定夺**：
-  ①**接受现状**——验收标准修订为"未打开过弹窗零 tick；打开后常驻
-  逐秒至卸载/重建"（tick 为 µs 级，成本可忽略），本项按修订标准关闭；
-  ②**修复**——CalClock 增加启停（stop/start 或 interval 0 停驻）+
-  弹窗 show/hide 联动（届时另立修复批次，修复后回验"关闭即停"）。
+**用户定夺（2026-11-14 三案讨论）**：选**方案 2（各自 tick，一旦不显示
+即销毁）**；共享 tick hub 暂不做（评估：边际收益 ≤1–2 wake/s 且仅在
+"弹窗开+标签带秒"重叠窗口，不值 ~100 行跨层抽象——留作未来有更多
+秒级消费者时再议）；形态取 tooltip 同款"销毁重建"（非 CalClock 启停
+API）。实现（修复批次 W）：
+
+- `CalPopupModule` 增可选 `set_active` 钩子（NULL = 不参与，
+  date-detail/month-grid 显式 NULL）+ `cal_popup_modules_set_active_all`
+  显隐广播（与 update_all 同构遍历）；
+- 世界时钟 `wc_clock_start`/`wc_clock_stop`（幂等守卫；启动即渲染防
+  陈旧），`wc_module_create` 不再创建时钟；
+- calendar-window 三处接线：on_show → TRUE、on_hide → FALSE、布局
+  重建且弹窗可见 → TRUE；
+- **秒边界对齐共识确认（无需改动）**：`core/clock.c` 秒模式每次触发
+  重算"下一整秒边界"延迟（不锁启动相位、自校正不漂移）——显示秒时
+  在毫秒 ≈0 处刷新，误差 = 调度延迟（常态 1–15ms），不存在 500ms 类
+  稳定错相。
+
+- 自动验证：`rm -rf build` 全新配置全量重编**零警告**（顺带修掉批次 H
+  留下的 `minute` 未用变量潜伏警告——增量编译未重编该目标故未暴露，
+  批次 I"quiet meson 隐藏陈旧目标"教训重演）+ meson test 5/5 全绿
+  （popup-ui 新增 set_active 往返幂等用例）。
+
+- [ ] **W-回验1 关闭即停（powertop 观测）**：`sudo powertop`（Wakeups
+  页找 `pgrep -af libcalendar` 进程）——①未点开过弹窗 ≈0 次/秒；
+  ②点开弹窗 ≈1 次/秒；③关闭弹窗后归 ≈0（重开恢复 ≈1）。
+- [ ] **W-回验2 功能回归**：弹窗世界时钟打开即显示且逐秒照常（无陈旧
+  时间）；关闭重开正常；翻月/选中日/设置增删城市联动不受影响；弹窗
+  开着时改布局（面板重建）时钟照常逐秒。
 
 ### A-2 C-5 布局串 v2 兼容（承接 stage4 C-5，真正未验项）
 
