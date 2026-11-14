@@ -105,9 +105,6 @@ msgid "Month grid"
 msgstr ""
 
 #: panel-plugin/popup-modules.c:163
-msgid "gregorian"
-msgstr "Gregorian"
-
 #: panel-plugin/popup-modules.c:187
 msgid "Date details"
 msgstr ""

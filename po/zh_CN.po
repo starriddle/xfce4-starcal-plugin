@@ -105,9 +105,6 @@ msgid "Month grid"
 msgstr "月历面板"
 
 #: panel-plugin/popup-modules.c:163
-msgid "gregorian"
-msgstr "公历"
-
 #: panel-plugin/popup-modules.c:192
 msgid "Date details"
 msgstr "日期详情"
