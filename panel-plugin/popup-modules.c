@@ -13,6 +13,10 @@
  * 类别标注 + 带时刻格式，无命中留白（U-3）；节日选择列表
  * （day-text-priority）同样生效 */
 
+/* 启用顺序解析（阶段 9 批次 C 语义升级）：store 为 NULL = 离屏测试/
+ * 无过滤路径，返回 NULL（get_hits 视为全部放行）；真实 store **永不**
+ * 返回 NULL——空串 = 显式空启用集（全部停用，禁用全选语义保留），
+ * 未列出的类别 = 停用（新发现的用户目录来源类别默认停用即由此表达） */
 static gchar **
 enabled_order_from_store (CalSettingsStore *store)
 {
@@ -21,9 +25,7 @@ enabled_order_from_store (CalSettingsStore *store)
     if (store == NULL)
         return NULL;
     setting = cal_settings_store_get_day_text_priority (store);
-    if (setting == NULL || *setting == '\0')
-        return NULL;
-    return g_strsplit (setting, ",", -1);
+    return g_strsplit (setting == NULL ? "" : setting, ",", -1);
 }
 
 static GtkWidget *

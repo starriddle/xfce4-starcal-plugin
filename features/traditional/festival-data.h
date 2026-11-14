@@ -58,6 +58,9 @@ typedef struct
 {
     gchar *type_id;
     gchar *display_name;   /* 按 locale 解析 */
+    gboolean builtin;      /* 阶段 9 批次 C：来源 = 系统级目录（内置）？
+                            * 用户目录来源（扩展/自建/custom）默认停用，
+                            * 须在节日选择列表显式启用 */
 } CalFestivalCategory;
 
 /* 类别快照元素释放 */

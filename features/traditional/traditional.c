@@ -60,7 +60,38 @@ cal_traditional_backend_from_setting (CalSettingsStore *store)
 
 /* ── 节日选择列表：启用顺序解析 ──────────────────────────────────── */
 
-/* 当前生效的启用顺序（设置串；空 = 注册默认序）。返回 g_strfreev 可释放数组 */
+/* 阶段 9 批次 C：构造期默认启用集（见 traditional.h）。仅内置（系统级
+ * 来源）类别写入；用户目录来源（扩展/自建/custom）不写入 = 默认停用 */
+void
+cal_traditional_ensure_priority_defaults (CalSettingsStore *store)
+{
+    CalFestivalData *data = cal_festival_data_get_default ();
+    GPtrArray *cats = cal_festival_data_get_categories (data);
+    GString *out = g_string_new (NULL);
+    guint i;
+
+    g_return_if_fail (store == NULL || CAL_IS_SETTINGS_STORE (store));
+    if (store == NULL)
+        return;
+
+    for (i = 0; i < cats->len; i++)
+    {
+        CalFestivalCategory *cat = g_ptr_array_index (cats, i);
+
+        if (cat->builtin)
+            g_string_append_printf (out, "%s%s",
+                                    out->len > 0 ? "," : "", cat->type_id);
+    }
+    g_ptr_array_unref (cats);
+    if (out->len > 0)
+        cal_settings_store_ensure_day_text_priority (store, out->str);
+    g_string_free (out, TRUE);
+}
+
+/* 启用顺序解析（阶段 9 批次 C 语义升级）：store 为 NULL = 离屏测试/
+ * 无过滤路径，返回 NULL（get_hits 视为全部放行）；真实 store **永不**
+ * 返回 NULL——空串 = 显式空启用集（全部停用，禁用全选语义保留），
+ * 未列出的类别 = 停用（新发现的用户目录来源类别默认停用即由此表达） */
 static gchar **
 enabled_order_from_store (CalSettingsStore *store)
 {
@@ -69,9 +100,7 @@ enabled_order_from_store (CalSettingsStore *store)
     if (store == NULL)
         return NULL;
     setting = cal_settings_store_get_day_text_priority (store);
-    if (setting == NULL || *setting == '\0')
-        return NULL;
-    return g_strsplit (setting, ",", -1);
+    return g_strsplit (setting == NULL ? "" : setting, ",", -1);
 }
 
 /* ── 文本构建 ─────────────────────────────────────────────────── */

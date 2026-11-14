@@ -1073,10 +1073,26 @@ assemble (CalFestivalData *data,
         }
         if (has_active)
         {
+            /* 阶段 9 批次 C：builtin = 类别在系统级目录有定义（含用户级
+             * 覆盖内置的场景——用户只是定制内置内容而非新增类别）；
+             * 纯用户目录来源 = 默认停用，须显式启用 */
+            gboolean has_system = FALSE;
+
+            for (j = 0; j < group->len; j++)
+            {
+                FileContent *fc = g_ptr_array_index (group, j);
+
+                if (!fc->is_user)
+                {
+                    has_system = TRUE;
+                    break;
+                }
+            }
             CalFestivalCategory *cat = g_slice_new0 (CalFestivalCategory);
 
             cat->type_id = g_strdup (tid);
             cat->display_name = g_strdup (display_name);
+            cat->builtin = has_system;
             g_ptr_array_add (data->categories, cat);
         }
     }
@@ -1647,6 +1663,9 @@ cal_festival_data_get_hits (CalFestivalData    *data,
     {
         CalFestivalItem *item = g_ptr_array_index (data->items, i);
 
+        /* custom 条目恒参与不受列表约束（既有契约：个人数据始终显示，
+         * 测试锚定 test_priority_and_resolve）；列表启停仅约束类别。
+         * NULL = 无 store（离屏测试/无过滤路径）→ 全部放行 */
         if (item->is_custom)
         {
             if (item_matches_day (data, item, day))
@@ -1654,14 +1673,12 @@ cal_festival_data_get_hits (CalFestivalData    *data,
             continue;
         }
 
-        if (enabled_order == NULL || enabled_order[0] == NULL)
-        {
-            /* NULL/空 = 全部类别按注册默认序（items 即该序） */
-        }
-        else if (!category_enabled (enabled_order, item->type_id))
-        {
+        /* 阶段 9 批次 C：非 NULL 启用集（含空集 = 显式全部停用）严格
+         * 过滤——未列出的类别 = 停用（新发现的用户目录来源类别默认
+         * 停用即由此表达） */
+        if (enabled_order != NULL &&
+            !category_enabled (enabled_order, item->type_id))
             continue;
-        }
 
         if (item_matches_day (data, item, day))
             g_ptr_array_add (hits, item);

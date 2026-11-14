@@ -397,6 +397,13 @@ docs/manual-test-checklist-stage8.md〔已冻结〕；2026-11-14 用户决定自
   （CAL_FESTIVAL_SYSTEM_DIR/USER_DIR）；陈旧安装副本清理
 - [x] 文档：README 扩展数据安装节 + design.md §3.15 分发模型注记 +
   data/festivals-extra/README.md；全量零警告 + meson test 5/5
+- [x] **批次 C（默认停用语义，2026-11-14 用户定夺）**：新发现的用户
+  目录来源类别默认停用、须在节日选择列表显式启用——day-text-priority
+  未列出=停用（真实 store 永不 NULL、空串=显式全停）；festival-data
+  类别加 builtin 来源标记（系统级定义=内置，含用户级覆盖场景）；
+  构造期 ensure 键缺失时写入内置类别启用集（plugin.c 调用）；custom
+  条目恒参与不受列表约束（既有契约保留）；测试更新；design.md §3.15/
+  存储表语义注记
 - [ ] 人工验收（docs/manual-test-checklist-stage9.md）：重载后内置
   卸载效果（无 chinese 数据时副行/节日行为空、国际日照常、无崩溃）、
   扩展安装到用户目录恢复显示、热加载/custom 保护回归
