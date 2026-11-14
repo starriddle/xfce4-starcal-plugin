@@ -80,9 +80,15 @@ API）。实现（修复批次 W）：
   批次 I"quiet meson 隐藏陈旧目标"教训重演）+ meson test 5/5 全绿
   （popup-ui 新增 set_active 往返幂等用例）。
 
-- [ ] **W-回验1 关闭即停（powertop 观测）**：`sudo powertop`（Wakeups
-  页找 `pgrep -af libcalendar` 进程）——①未点开过弹窗 ≈0 次/秒；
-  ②点开弹窗 ≈1 次/秒；③关闭弹窗后归 ≈0（重开恢复 ≈1）。
+- [ ] **W-回验1 关闭即停（唤醒观测；powertop 未安装，2026-11-14 改
+  用 /proc 计数法，零安装）**：`PID=$(pgrep -f libcalendar.so | head -1)`
+  （多实例时逐个观察）；每个状态采样 60 秒——前后各执行一次
+  `grep ctxt /proc/$PID/status`，voluntary + nonvoluntary 求差——
+  ①未点开过弹窗：≈1–2 次/分（仅按钮分钟钟）；②弹窗打开：≈60 次/分
+  （世界时钟 +1/秒）；③关闭弹窗：回落 ≈1–2 次/分（重开恢复 ≈60）。
+  佐证 = 结构性证据已成立（W 批：create 不建时钟 / hide 销毁 +
+  set_active 往返幂等测试 + 安装 md5 一致）；如仍需 powertop 物理
+  印证，按 docs/system-packages.md 依赖记录政策安装后可复核。
 - [ ] **W-回验2 功能回归**：弹窗世界时钟打开即显示且逐秒照常（无陈旧
   时间）；关闭重开正常；翻月/选中日/设置增删城市联动不受影响；弹窗
   开着时改布局（面板重建）时钟照常逐秒。
