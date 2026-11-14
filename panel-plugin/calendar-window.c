@@ -26,6 +26,13 @@ struct _CalCalendarWindow
     GDateTime *selected;  /* 当前选中日 */
     guint recenter_scheduled;   /* 居中 idle 去重标记 */
     GtkWidget *grid;      /* 月历网格（弹窗隐藏前收起其选择器用） */
+    /* 修复批次 W2 收敛守卫：上次 recenter 计算目标。目标未变而窗口未
+     * 到位 = 上次 move 未生效（X 迟滞/WM 干预），继续重试只会自激
+     * configure→recenter 死循环（2026-11-14 弹窗打开态 ~50% CPU 自旋，
+     * perf 定位 79% 在 recenter_idle） */
+    gboolean has_last_recenter;
+    gint last_recenter_x;
+    gint last_recenter_y;
 };
 
 static void
@@ -47,6 +54,8 @@ cal_calendar_window_on_show (GtkWidget *widget,
     if (window->selected != NULL)
         g_date_time_unref (window->selected);
     window->selected = now;
+    /* 新一次打开允许一轮重新居中（W2 收敛守卫复位） */
+    window->has_last_recenter = FALSE;
     /* 弹窗可见：世界时钟秒级 tick 启动（显隐联动，修复批次 W） */
     if (window->panel != NULL)
         cal_popup_modules_set_active_all (window->panel, TRUE);
@@ -327,6 +336,20 @@ cal_calendar_window_recenter_now (CalCalendarWindow *window)
         y = geo.y + geo.height - wh;
     if (y < geo.y)
         y = geo.y;
+
+    /* 修复批次 W2 收敛守卫：目标与上次相同而窗口仍未到位 = 上次 move
+     * 未生效，重试只会自激 move→configure→recenter 死循环（每次循环
+     * ~4 次 X 同步往返 + 1 次 move，实测 ~16k 循环/秒、wrapper ~50% +
+     * Xorg ~55% CPU）。停手；真外部扰动（面板移动/显示器/内容尺寸）
+     * 会改变输入从而改变目标，自然放行 */
+    if (window->has_last_recenter
+        && x == window->last_recenter_x
+        && y == window->last_recenter_y
+        && (x != wx || y != wy))
+        return;
+    window->has_last_recenter = TRUE;
+    window->last_recenter_x = x;
+    window->last_recenter_y = y;
 
     if (x != wx || y != wy)
         gtk_window_move (GTK_WINDOW (window->window), x, y);

@@ -363,8 +363,10 @@ docs/manual-test-checklist-stage7.md〔已冻结〕；集中验证项移入阶�
   同日用户定夺修复——方案 2 各自 tick、显隐销毁联动（不做共享 hub，
   tooltip 同款销毁重建形态），修复批次 W 实施：CalPopupModule 可选
   set_active 钩子 + set_active_all 广播 + 世界时钟时钟显隐生灭 +
-  calendar-window 三处接线；全量重编零警告 + meson test 5/5（含新
-  用例）；回验项 W-回验1/2 见清单 A-1**）+ xfconf-query 手工项
+  calendar-window 三处接线；**回验 ③ 暴露既有 recenter 自旋（perf
+  实锤 79% recenter_idle、~1.6 万循环/秒、wrapper ~50% + Xorg ~55%
+  CPU、弹窗打开门控）→ 修复批次 W2 收敛守卫消除，回验项 W2-回验
+  1/2/3 见清单**）+ xfconf-query 手工项
   （C-5 布局串 v2 兼容为真正未验项；D-7 配置显示、E-3 手工条目、
   J-1/L-1 相关检查系阶段 4 第 7 轮已过项，按原计划归入集中执行做
   当前构建下快速复核）
