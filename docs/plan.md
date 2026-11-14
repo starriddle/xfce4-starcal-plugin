@@ -383,8 +383,11 @@ docs/manual-test-checklist-stage8.md〔已冻结〕；2026-11-14 用户决定自
   全部通过（B-2，含 ICU 分歧反向核对 2027-02-07 不显示春节）
 - 验证清单：docs/manual-test-checklist-stage8.md〔**已冻结**〕
 
-### 阶段 9：扩展节日数据改造（**2026-11-14 用户定夺开工**——中文节日/
-节气/法定假日不再内置安装，作为扩展数据供用户自行安装到用户目录）
+### 阶段 9：扩展节日数据改造（**编码+人工验收完成 2026-11-14**——批次
+A（mv+测试拆分+env 接缝）/术语统一/批次 C（默认停用语义）/许可证落地
+均实施并验收通过，见 docs/manual-test-checklist-stage9.md〔已冻结〕；
+2026-11-14 用户定夺开工——中文节日/节气/法定假日不再内置安装，作为
+扩展数据供用户自行安装到用户目录）
 
 - [x] 6 个 `chinese-*.conf` 移至 `data/festivals-extra/`（仓库保留供
   下载）；内置安装仅 `international-days.conf` + 初始化模板（meson
@@ -404,10 +407,12 @@ docs/manual-test-checklist-stage8.md〔已冻结〕；2026-11-14 用户决定自
   保留（恒参与恒最前恒显示的既有契约）；UI 钉顶渲染（custom 行固定
   启用列表最顶部、不可选、不落盘、上移钳位）；初版 ensure/builtin 标记
   机制按定夺删除；design.md §3.15/存储表语义注记
-- [ ] 人工验收（docs/manual-test-checklist-stage9.md）：重载后内置
-  卸载效果（无 chinese 数据时副行/节日行为空、国际日照常、无崩溃）、
-  扩展安装到用户目录恢复显示、热加载/custom 保护回归
-- 验证清单：docs/manual-test-checklist-stage9.md（2026-11-14 建立）
+- [x] 人工验收（docs/manual-test-checklist-stage9.md〔**已冻结**〕）：
+  移除重加的出厂商路径验证——未配置状态（一切类别默认停用、详情仅
+  公历一行：移除重加连传统历法勾选一并重置）、扩展安装默认停用、
+  显式启用恢复、custom 恒参与、持久化回归，全部通过；两处与说明的
+  差异为文档修正非缺陷（出厂重置含传统历法勾选、设置列表需重开刷新）
+- 验证清单：docs/manual-test-checklist-stage9.md〔**已冻结**〕
 
 **本轮交付 = 阶段 0–2（完整基础版）**；阶段 3/4 为后续里程碑。
 
