@@ -383,6 +383,25 @@ docs/manual-test-checklist-stage8.md〔已冻结〕；2026-11-14 用户决定自
   全部通过（B-2，含 ICU 分歧反向核对 2027-02-07 不显示春节）
 - 验证清单：docs/manual-test-checklist-stage8.md〔**已冻结**〕
 
+### 阶段 9：扩展节日数据改造（**2026-11-14 用户定夺开工**——中文节日/
+节气/法定假日不再内置安装，作为扩展数据供用户自行安装到用户目录）
+
+- [x] 6 个 `chinese-*.conf` 移至 `data/festivals-extra/`（仓库保留供
+  下载）；内置安装仅 `international-days.conf` + 初始化模板（meson
+  install 清单核对通过）
+- [x] 测试改造：festival-data 拆内置/扩展两用例（内置断言 chinese 类别
+  不得再出现 + 国际日照常；扩展用例经 meson env `FESTIVAL_EXTRA_DIR`
+  直测源码树，春节双源/休息调休/中秋历法互证断言随迁）；solar-terms
+  改用扩展目录；popup-ui 经 `CAL_FESTIVAL_USER_DIR` 临时目录预填扩展
+  数据；festival-data 单例加 env 覆盖测试接缝
+  （CAL_FESTIVAL_SYSTEM_DIR/USER_DIR）；陈旧安装副本清理
+- [x] 文档：README 扩展数据安装节 + design.md §3.15 分发模型注记 +
+  data/festivals-extra/README.md；全量零警告 + meson test 5/5
+- [ ] 人工验收（docs/manual-test-checklist-stage9.md）：重载后内置
+  卸载效果（无 chinese 数据时副行/节日行为空、国际日照常、无崩溃）、
+  扩展安装到用户目录恢复显示、热加载/custom 保护回归
+- 验证清单：docs/manual-test-checklist-stage9.md（2026-11-14 建立）
+
 **本轮交付 = 阶段 0–2（完整基础版）**；阶段 3/4 为后续里程碑。
 
 ## 5. 验证清单

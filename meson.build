@@ -53,17 +53,14 @@ i18n.merge_file(
     install_dir: plugin_datadir,
 )
 
-# 节日数据文件（design.md §3.15）：系统级 festivals 目录；模板文件仅作
-# 加载器首次运行复制到用户目录的源，加载器只读 *.conf，.template 永不解析
+# 节日数据文件（design.md §3.15）：系统级 festivals 目录只装国际日 +
+# 模板（阶段 9 用户定夺：中文节日/节气/法定假日为扩展数据，不再内置
+# 安装，源码 data/festivals-extra/ 供用户下载后放入用户目录）；模板
+# 文件仅作加载器首次运行复制到用户目录的源，加载器只读 *.conf，
+# .template 永不解析
 install_data(
     files(
-        'data/festivals/chinese-traditional-festival.conf',
-        'data/festivals/chinese-modern-observance.conf',
-        'data/festivals/chinese-statutory-holidays-2026.conf',
-        'data/festivals/chinese-statutory-holidays-2027.conf',
         'data/festivals/international-days.conf',
-        'data/festivals/chinese-solar-term-hko.conf',
-        'data/festivals/chinese-solar-term-sx.conf',
         'data/festivals/custom.conf.template',
         'data/festivals/new-festivals.conf.template',
     ),
@@ -128,7 +125,9 @@ test_festival_data = executable(
     dependencies: [glib_dep, dependency('gio-2.0')],
     install: false,
 )
-test('festival-data', test_festival_data)
+test('festival-data', test_festival_data,
+     env: ['FESTIVAL_EXTRA_DIR=' + join_paths(meson.project_source_root(),
+                                              'data', 'festivals-extra')])
 
 # （ICU 运行时后端测试随批次 G ICU 移除删除）
 
@@ -155,7 +154,9 @@ test_popup_ui = executable(
     install: false,
 )
 test('popup-ui', test_popup_ui,
-     env: ['LANGUAGE=zh_CN', 'LC_ALL=zh_CN.UTF-8'])   # 历法显示名等 _() 断言确定性
+     env: ['LANGUAGE=zh_CN', 'LC_ALL=zh_CN.UTF-8',           # 历法显示名等 _() 断言确定性
+           'FESTIVAL_EXTRA_DIR=' + join_paths(meson.project_source_root(),
+                                              'data', 'festivals-extra')])
 
 # 世界时钟数据层单测（阶段 4 批次 A，design.md §3.20）：条目编解码/时区校验/
 # UTC 偏移量/zone.tab 候选表
@@ -183,7 +184,9 @@ test_solar_terms = executable(
     dependencies: [glib_dep, dependency('gio-2.0')],
     install: false,
 )
-test('solar-terms', test_solar_terms)
+test('solar-terms', test_solar_terms,
+     env: ['FESTIVAL_EXTRA_DIR=' + join_paths(meson.project_source_root(),
+                                              'data', 'festivals-extra')])
 
 # 翻译定义见 po/meson.build
 subdir('po')

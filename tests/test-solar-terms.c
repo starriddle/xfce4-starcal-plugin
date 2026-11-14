@@ -46,6 +46,7 @@ int
 main (void)
 {
     const gchar *loc;
+    const gchar *extra;
     CalFestivalData *data;
     gchar *usr_dir;
     gint a;
@@ -54,14 +55,17 @@ main (void)
     loc = setlocale (LC_MESSAGES, NULL);
     locale_is_zh = (loc != NULL && g_str_has_prefix (loc, "zh"));
 
-    if (!g_file_test (FESTIVAL_DATADIR, G_FILE_TEST_IS_DIR))
+    /* 阶段 9：节气数据为扩展文件（data/festivals-extra/，meson env 注入
+     * FESTIVAL_EXTRA_DIR），不再依赖安装目录 */
+    extra = g_getenv ("FESTIVAL_EXTRA_DIR");
+    if (extra == NULL || !g_file_test (extra, G_FILE_TEST_IS_DIR))
     {
-        g_print ("（跳过：真实数据目录未安装）\n");
+        g_print ("（跳过：扩展节气数据目录未提供）\n");
         return 0;
     }
 
     usr_dir = g_dir_make_tmp ("cal-solar-usr-XXXXXX", NULL);
-    data = cal_festival_data_new_for_dir (FESTIVAL_DATADIR, usr_dir);
+    data = cal_festival_data_new_for_dir (extra, usr_dir);
 
     /* 类别注册（双源：HKO 官方 + 寿星全量，批次 C） */
     {

@@ -573,15 +573,16 @@ test_reload_and_templates (CalFestivalData *data)
     }
 }
 
+/* 真实内置数据（FESTIVAL_DATADIR）：阶段 9 起内置只剩国际日 + 模板，
+ * 中文节日/节气/法定假日为扩展数据（data/festivals-extra/，不安装） */
 static void
-test_real_installed_data (void)
+test_real_builtin_data (void)
 {
     CalFestivalData *data;
     GPtrArray *cats;
     GDateTime *day;
-    GPtrArray *hits;
-    gboolean has_traditional = FALSE, has_modern = FALSE, has_statutory = FALSE,
-             has_international = FALSE;
+    gboolean has_international = FALSE;
+    gboolean has_chinese = FALSE;
     guint i;
 
     if (!g_file_test (FESTIVAL_DATADIR, G_FILE_TEST_IS_DIR))
@@ -602,29 +603,17 @@ test_real_installed_data (void)
     {
         CalFestivalCategory *cat = g_ptr_array_index (cats, i);
 
-        if (g_strcmp0 (cat->type_id, "chinese-traditional-festival") == 0)
-            has_traditional = TRUE;
-        else if (g_strcmp0 (cat->type_id, "chinese-modern-observance") == 0)
-            has_modern = TRUE;
-        else if (g_strcmp0 (cat->type_id, "chinese-statutory-holidays") == 0)
-            has_statutory = TRUE;               /* 两年文件合并为一类 */
-        else if (g_strcmp0 (cat->type_id, "international-days") == 0)
+        if (g_strcmp0 (cat->type_id, "international-days") == 0)
             has_international = TRUE;
+        else if (g_str_has_prefix (cat->type_id, "chinese-"))
+            has_chinese = TRUE;                 /* 阶段 9 起不得再内置 */
     }
     g_ptr_array_unref (cats);
-    g_assert_true (has_traditional && has_modern && has_statutory &&
-                   has_international);
+    g_assert_true (has_international);
+    g_assert_false (has_chinese);
 
-    /* 2026-02-17：春节正日——传统节日与法定 spring-2 双源同名命中 */
-    day = g_date_time_new_local (2026, 2, 17, 12, 0, 0);
-    hits = cal_festival_data_get_hits (data, day, NULL);
-    g_assert_true (hits_contain (hits, "春节", "Spring Festival"));
-    g_assert_true (cal_festival_data_has_custom (data) == FALSE);
-    g_ptr_array_unref (hits);
-    g_date_time_unref (day);
-
-    /* 2026-03-22 世界水日：副行/tooltip 简称 = sname（批次 A；zh locale 取
-     * [zh_CN] 文字简称，C locale 取裸键 emoji） */
+    /* 2026-03-22 世界水日：副行/tooltip 简称 = sname（国际日仍内置；
+     * zh locale 取 [zh_CN] 文字简称，C locale 取裸键 emoji） */
     day = g_date_time_new_local (2026, 3, 22, 12, 0, 0);
     {
         gchar *text = cal_festival_data_resolve_day_text (data, day, NULL, NULL);
@@ -632,6 +621,58 @@ test_real_installed_data (void)
         g_assert_cmpstr (text, ==, expect_name ("水日", "💧"));
         g_free (text);
     }
+    g_date_time_unref (day);
+
+    g_object_unref (data);
+}
+
+/* 真实扩展数据（data/festivals-extra/，源码树经 FESTIVAL_EXTRA_DIR 注入）：
+ * 等价于用户把扩展文件装进用户目录后的加载结果 */
+static void
+test_real_extension_data (void)
+{
+    const gchar *extra = g_getenv ("FESTIVAL_EXTRA_DIR");
+    CalFestivalData *data;
+    GPtrArray *cats;
+    GDateTime *day;
+    GPtrArray *hits;
+    gboolean has_traditional = FALSE, has_modern = FALSE, has_statutory = FALSE;
+    guint i;
+
+    if (extra == NULL || !g_file_test (extra, G_FILE_TEST_IS_DIR))
+    {
+        g_print ("（跳过：扩展数据目录未提供）\n");
+        return;
+    }
+
+    {
+        gchar *clean_usr = g_dir_make_tmp ("cal-fest-ext-usr-XXXXXX", NULL);
+
+        data = cal_festival_data_new_for_dir (extra, clean_usr);
+        g_free (clean_usr);
+    }
+
+    cats = cal_festival_data_get_categories (data);
+    for (i = 0; i < cats->len; i++)
+    {
+        CalFestivalCategory *cat = g_ptr_array_index (cats, i);
+
+        if (g_strcmp0 (cat->type_id, "chinese-traditional-festival") == 0)
+            has_traditional = TRUE;
+        else if (g_strcmp0 (cat->type_id, "chinese-modern-observance") == 0)
+            has_modern = TRUE;
+        else if (g_strcmp0 (cat->type_id, "chinese-statutory-holidays") == 0)
+            has_statutory = TRUE;               /* 两年文件合并为一类 */
+    }
+    g_ptr_array_unref (cats);
+    g_assert_true (has_traditional && has_modern && has_statutory);
+
+    /* 2026-02-17：春节正日——传统节日与法定 spring-2 双源同名命中 */
+    day = g_date_time_new_local (2026, 2, 17, 12, 0, 0);
+    hits = cal_festival_data_get_hits (data, day, NULL);
+    g_assert_true (hits_contain (hits, "春节", "Spring Festival"));
+    g_assert_true (cal_festival_data_has_custom (data) == FALSE);
+    g_ptr_array_unref (hits);
     g_date_time_unref (day);
 
     /* 2026-02-18：春节休息段（spring-rest-2 起点）；2026-02-14 调休上班 */
@@ -987,7 +1028,8 @@ main (void)
     test_sname_resolution ();
     test_time_keys ();
     test_user_dir_migration ();
-    test_real_installed_data ();
+    test_real_builtin_data ();
+    test_real_extension_data ();
 
     g_print ("OK: festival-data 全部用例通过（locale %s）\n",
              locale_is_zh ? "zh_CN" : (loc != NULL ? loc : "C"));

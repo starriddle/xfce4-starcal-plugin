@@ -23,6 +23,19 @@ rm -f ~/.local/lib/xfce4/panel/plugins/libcalendar.so \
 xfce4-panel -r
 ```
 
+## 扩展节日数据
+
+中文节日、节气与法定假日数据**不随插件内置**，作为扩展数据按需安装到
+用户目录即可生效（热加载，无需重启面板）：
+
+```bash
+cp data/festivals-extra/chinese-*.conf ~/.config/xfce4-calendar-plugin/festivals/
+```
+
+文件清单与说明见 [data/festivals-extra/README.md](data/festivals-extra/README.md)。
+内置数据仅保留国际纪念日（international-days）与用户目录初始化模板；
+用户目录同名文件覆盖系统级，`custom.conf` 自定义条目不受影响。
+
 ## 许可证
 
 本项目以 [GPL-2.0-or-later](COPYING)（GNU 通用公共许可证第 2 版或更新版本）发布。

@@ -565,6 +565,39 @@ main (int argc, char *argv[])
         if (g_strcmp0 (argv[i], "--show") == 0)
             show = TRUE;
 
+    /* 阶段 9：扩展节日数据不再内置——把 data/festivals-extra 下的 .conf
+     * 预填进临时用户目录并经 CAL_FESTIVAL_USER_DIR 注入单例，模拟"用户已
+     * 安装扩展"；必须在任何 get_default 懒加载之前完成 */
+    {
+        const gchar *extra = g_getenv ("FESTIVAL_EXTRA_DIR");
+        gchar *tmp = g_dir_make_tmp ("cal-popup-ui-usr-XXXXXX", NULL);
+
+        if (extra != NULL && tmp != NULL)
+        {
+            GDir *d = g_dir_open (extra, 0, NULL);
+            const gchar *name;
+
+            while (d != NULL && (name = g_dir_read_name (d)) != NULL)
+                if (g_str_has_suffix (name, ".conf"))
+                {
+                    gchar *src = g_build_filename (extra, name, NULL);
+                    gchar *dst = g_build_filename (tmp, name, NULL);
+                    gchar *content;
+                    gsize len;
+
+                    if (g_file_get_contents (src, &content, &len, NULL))
+                        g_file_set_contents (dst, content, len, NULL);
+                    g_free (content);
+                    g_free (src);
+                    g_free (dst);
+                }
+            if (d != NULL)
+                g_dir_close (d);
+            g_setenv ("CAL_FESTIVAL_USER_DIR", tmp, TRUE);
+        }
+        g_free (tmp);
+    }
+
     test_grid_math ();
     test_layout_parse ();
     test_layout_parse_v2 ();

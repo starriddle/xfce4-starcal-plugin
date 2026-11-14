@@ -1283,7 +1283,13 @@ init_common (CalFestivalData *data, const gchar *system_dir, const gchar *user_d
 static gchar *
 default_system_dir (void)
 {
-    /* 编译期安装前缀下的 festivals 目录（meson 注入 FESTIVAL_DATADIR） */
+    /* 编译期安装前缀下的 festivals 目录（meson 注入 FESTIVAL_DATADIR）；
+     * CAL_FESTIVAL_SYSTEM_DIR 为测试接缝（阶段 9）：离屏测试把数据目录
+     * 指向源码树，不依赖 meson install */
+    const gchar *override = g_getenv ("CAL_FESTIVAL_SYSTEM_DIR");
+
+    if (override != NULL && *override != '\0')
+        return g_strdup (override);
     return g_strdup (FESTIVAL_DATADIR);
 }
 
@@ -1291,7 +1297,13 @@ static gchar *
 default_user_dir (void)
 {
     /* 2026-11-08 迁移（design.md §3.15）：手工编辑的节日数据属配置，
-     * 归 XDG 配置目录；末层 festivals 与内置数据目录同名 */
+     * 归 XDG 配置目录；末层 festivals 与内置数据目录同名。
+     * CAL_FESTIVAL_USER_DIR 为测试接缝（阶段 9）：离屏测试用它指向
+     * 预填了扩展数据的临时目录，模拟"用户已安装扩展节日数据" */
+    const gchar *override = g_getenv ("CAL_FESTIVAL_USER_DIR");
+
+    if (override != NULL && *override != '\0')
+        return g_strdup (override);
     return g_build_filename (g_get_user_config_dir (),
                              "xfce4-calendar-plugin", "festivals", NULL);
 }
