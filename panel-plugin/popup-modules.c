@@ -166,13 +166,18 @@ date_detail_update (CalSettingsStore *store, GtkWidget *widget,
     gchar *trad_line = cal_traditional_build_detail_text (store, selected);
 
     gtk_label_set_text (GTK_LABEL (w->gregorian), date_line);
-    /* 传统历法行：仅在选择了历法且日期有效时显示（"—" = 未启用历法，
-     * 按用户要求留空不显示）；无内容保持空，两行布局高度稳定 */
-    if (trad_line == NULL || *trad_line == '\0' ||
-        g_strcmp0 (trad_line, "—") == 0)
-        gtk_label_set_text (GTK_LABEL (w->traditional), "");
-    else
+    /* 传统历法行（批次 I，2026-11-14 用户定稿）：仅在启用历法且当日
+     * 在数据范围内时显示——未启用/超范围整行隐藏（build_detail_text
+     * 返回 NULL），不显示"—"/"超出支持范围"/空行 */
+    if (trad_line != NULL && *trad_line != '\0')
+    {
         gtk_label_set_text (GTK_LABEL (w->traditional), trad_line);
+        gtk_widget_show (w->traditional);
+    }
+    else
+    {
+        gtk_widget_hide (w->traditional);
+    }
     g_free (date_line);
     g_free (trad_line);
 

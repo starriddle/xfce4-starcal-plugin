@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: xfce4-calendar-plugin 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-14 14:14+0800\n"
+"POT-Creation-Date: 2026-11-14 14:24+0800\n"
 "PO-Revision-Date: 2026-11-04 03:00+0800\n"
 "Last-Translator: chen\n"
 "Language-Team: Chinese (Simplified)\n"
@@ -108,7 +108,7 @@ msgstr "月历面板"
 msgid "gregorian"
 msgstr "公历"
 
-#: panel-plugin/popup-modules.c:187
+#: panel-plugin/popup-modules.c:192
 msgid "Date details"
 msgstr "日期详情"
 
@@ -133,27 +133,23 @@ msgid "Lunar (built-in)"
 msgstr ""
 
 #: features/traditional/traditional.c:112
-#: features/traditional/traditional.c:603
+#: features/traditional/traditional.c:605
 msgid "chinese-lunar"
 msgstr "中国农历"
 
-#: features/traditional/traditional.c:164
-msgid "Out of supported range (1900-2100)"
-msgstr "超出支持范围（1900–2100）"
-
-#: features/traditional/traditional.c:664
+#: features/traditional/traditional.c:666
 msgid "Traditional calendar:"
 msgstr "传统历法："
 
-#: features/traditional/traditional.c:738
+#: features/traditional/traditional.c:740
 msgid "Enabled"
 msgstr "启用"
 
-#: features/traditional/traditional.c:740
+#: features/traditional/traditional.c:742
 msgid "Disabled"
 msgstr "停用"
 
-#: features/traditional/traditional.c:785
+#: features/traditional/traditional.c:787
 msgid "Traditional Calendar"
 msgstr "传统历法"
 
@@ -214,6 +210,9 @@ msgstr "UTC 偏移量"
 #: features/worldclock/worldclock-settings.c:627
 msgid "Cities per row:"
 msgstr "每行城市数："
+
+#~ msgid "Out of supported range (1900-2100)"
+#~ msgstr "超出支持范围（1900–2100）"
 
 #~ msgid "Lunar (ICU)"
 #~ msgstr "农历（ICU）"

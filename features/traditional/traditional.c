@@ -150,9 +150,11 @@ build_detail_text (CalSettingsStore *store, GDateTime *selected)
     gchar *detail = NULL;
 
     /* 2026-11-07 起为"纯历法描述"（无节日后缀）——节日命中归
-     * festival-info 模块与 tooltip 单独成行 */
+     * festival-info 模块与 tooltip 单独成行。批次 I（2026-11-14 用户
+     * 定稿）：未启用或超出支持范围 → 返回 NULL（date-detail 隐藏农历
+     * 行，不显示"—"/"超出支持范围"/空行） */
     if (backend == NULL)
-        detail = g_strdup ("—");            /* 未启用传统历法 */
+        return NULL;                        /* 未启用传统历法 */
     else if (backend->convert (backend, selected, &ld))
     {
         if (backend_is_lunar_type (backend))
@@ -161,7 +163,7 @@ build_detail_text (CalSettingsStore *store, GDateTime *selected)
             detail = backend->format_detail (backend, &ld);
     }
     else
-        detail = g_strdup (_ ("Out of supported range (1900-2100)"));
+        return NULL;                        /* 超出支持范围（表外日期） */
 
     return detail;
 }

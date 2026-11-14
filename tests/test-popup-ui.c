@@ -457,6 +457,32 @@ test_lunar_detail_format (void)
         { 2025,  8, 10, "中国农历·乙巳（蛇）年，闰六月（小）建未，十七（辛亥）" },
         { 2035, 11, 19, "中国农历·乙卯（兔）年，十月（大）建亥，二十（甲申）" },
     };
+    /* 批次 I：未启用 / 超出支持范围 → build_detail_text 返回 NULL
+     * （date-detail 隐藏农历行，不显示"—"/"超出支持范围"/空行） */
+    {
+        CalSettingsStore *off = g_object_new (CAL_TYPE_SETTINGS_STORE, NULL);
+        GDateTime *day = g_date_time_new_local (2035, 11, 19, 12, 0, 0);
+        gchar *text;
+
+        g_object_set (off, "traditional-enabled", FALSE,
+                      "traditional-calendar", "lunar-zh", NULL);
+        text = cal_traditional_build_detail_text (off, day);
+        g_assert_null (text);
+        g_free (text);
+        g_object_unref (off);
+        g_date_time_unref (day);
+
+        CalSettingsStore *store2 = g_object_new (CAL_TYPE_SETTINGS_STORE, NULL);
+
+        g_object_set (store2, "traditional-enabled", TRUE,
+                      "traditional-calendar", "lunar-zh", NULL);
+        day = g_date_time_new_local (1899, 12, 31, 12, 0, 0);
+        text = cal_traditional_build_detail_text (store2, day);
+        g_assert_null (text);
+        g_free (text);
+        g_date_time_unref (day);
+        g_object_unref (store2);
+    }
     gsize i;
 
     g_object_set (store, "traditional-enabled", TRUE,
