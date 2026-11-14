@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * panel-plugin/calendar-window.c - 日历弹窗窗口（阶段 3：两栏模块化面板）
  *

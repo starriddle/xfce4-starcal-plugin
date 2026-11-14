@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * panel-plugin/popup-modules.{c,h} - 弹窗两栏模块框架（design.md §3.8/§3.19）
  *

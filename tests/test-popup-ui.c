@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * tests/test-popup-ui.c - 弹窗两栏框架与自绘网格结构测试（design.md §3.7/§3.8/§3.19）
  *

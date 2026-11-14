@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * features/worldclock/worldclock-settings.c - 世界时间设置区块
  * （design.md §3.20，2026-11-08 用户定稿）

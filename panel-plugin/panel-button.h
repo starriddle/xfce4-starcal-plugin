@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * panel-plugin/panel-button.h - 面板按钮：时间显示、tooltip、点击开关日历弹窗
  */

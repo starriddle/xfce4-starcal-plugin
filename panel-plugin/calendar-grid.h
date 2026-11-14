@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * panel-plugin/calendar-grid.{c,h} - 自绘日历网格（design.md §3.7/§3.14，
  * 替换 GtkCalendar）

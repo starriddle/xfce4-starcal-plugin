@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * core/clock.c - 时间源实现（GObject + 超时源）
  */

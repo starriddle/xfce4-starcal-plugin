@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * features/traditional/traditional.c - 传统历法 feature 实现（design.md §3.6/§3.10）
  *

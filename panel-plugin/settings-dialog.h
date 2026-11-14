@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * panel-plugin/settings-dialog.h - 设置对话框（外观页）
  */

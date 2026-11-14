@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * tests/test-solar-terms.c - 节气数据测试（阶段 5 批次 A，design.md §3.21）
  *

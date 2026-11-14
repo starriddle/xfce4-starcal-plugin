@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * features/traditional/chinese-lunar.c - 内置农历后端实现（design.md §3.10）
  *

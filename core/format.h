@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * core/format.h - 格式引擎：预设定义与时间格式化渲染
  */

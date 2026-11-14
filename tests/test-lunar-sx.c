@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * tests/test-lunar-sx.c - 农历运行时换算验证（批次 F，design.md
  * §3.18）。分层语义（2026-11-14 用户更正定稿）：**数据层** = 寿星

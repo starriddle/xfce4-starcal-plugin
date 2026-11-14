@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 #ifndef __CAL_LUNAR_TABLE_H__
 #define __CAL_LUNAR_TABLE_H__
 /* 内置农历年表（1900–2100，201 条）——阶段 7 批次 F 数据源换版：

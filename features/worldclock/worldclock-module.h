@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * features/worldclock/worldclock-module.h - 世界时钟 feature 声明
  * （弹窗模块在 worldclock-module.c；数据层接口见 worldclock.h）

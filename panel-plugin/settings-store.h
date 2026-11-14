@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * panel-plugin/settings-store.h - 每实例设置模型（xfconf 双向绑定）
  */

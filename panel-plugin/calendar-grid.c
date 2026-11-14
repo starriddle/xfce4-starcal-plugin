@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * panel-plugin/calendar-grid.c - 自绘日历网格实现（design.md §3.7/§3.14）
  */

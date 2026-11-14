@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # 内置农历年表生成器（阶段 7 批次 F，design.md §3.18）——数据源换版

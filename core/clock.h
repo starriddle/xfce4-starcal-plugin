@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * core/clock.h - 时间源：定时 tick 并发出当前时间
  */

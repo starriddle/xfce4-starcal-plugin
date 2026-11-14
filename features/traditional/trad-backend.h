@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * features/traditional/trad-backend.h - 传统历法后端接口（design.md §3.10）
  *

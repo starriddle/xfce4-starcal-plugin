@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * features/worldclock/worldclock-module.c - 世界时钟弹窗模块（design.md §3.20）
  *

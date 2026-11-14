@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # 离线节气数据生成器（阶段 5，design.md §3.21）

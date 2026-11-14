@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * features/worldclock/worldclock.c - 世界时钟数据层实现（design.md §3.20）
  */

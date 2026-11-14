@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * features/traditional/festival-data.c - 节日数据动态加载器实现（design.md §3.15）
  *

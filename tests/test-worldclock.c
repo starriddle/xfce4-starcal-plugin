@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * tests/test-worldclock.c - 世界时钟数据层单测（阶段 4 批次 A，design.md §3.20）
  *

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * tests/test-festival-data.c - 节日数据加载器无头单测（design.md §3.15）
  *
