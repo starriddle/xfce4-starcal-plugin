@@ -191,6 +191,7 @@ static const CalPopupModule date_detail_module =
     "right", 1,             /* 默认布局 R:1（R:0 = world-clock，2026-11-08 用户定稿） */
     date_detail_create,
     date_detail_update,
+    NULL,                   /* 无显隐联动需求（修复批次 W 起的可选钩子） */
 };
 
 /* ── 注册表 ─────────────────────────────────────────────────────── */
@@ -590,6 +591,39 @@ cal_popup_modules_update_all (GtkWidget        *panel,
 
             if (m != NULL && content != NULL)
                 m->update (store, content, selected);
+        }
+        g_list_free (children);
+    }
+}
+
+/* 广播弹窗显隐（可选钩子；遍历与 update_all 同构）。修复批次 W：
+ * 世界时钟秒级 tick 随弹窗可见性生灭（B-5"关闭即停"），不再常驻 */
+void
+cal_popup_modules_set_active_all (GtkWidget *panel, gboolean active)
+{
+    const gchar *boxes[] = { "cal-left-box", "cal-right-box" };
+    guint b;
+
+    g_return_if_fail (panel != NULL);
+
+    for (b = 0; b < G_N_ELEMENTS (boxes); b++)
+    {
+        GtkBox *box = GTK_BOX (g_object_get_data (G_OBJECT (panel), boxes[b]));
+        GList *children, *iter;
+
+        if (box == NULL)
+            continue;
+        children = gtk_container_get_children (GTK_CONTAINER (box));
+        for (iter = children; iter != NULL; iter = iter->next)
+        {
+            GtkWidget *row = GTK_WIDGET (iter->data);
+            const CalPopupModule *m = g_object_get_data (G_OBJECT (row),
+                                                         "cal-module");
+            GtkWidget *content = g_object_get_data (G_OBJECT (row),
+                                                    "cal-module-content");
+
+            if (m != NULL && m->set_active != NULL && content != NULL)
+                m->set_active (content, active);
         }
         g_list_free (children);
     }

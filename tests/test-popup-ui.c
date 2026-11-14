@@ -253,6 +253,22 @@ test_build_panel (void)
     g_object_unref (paned);
 }
 
+/* 修复批次 W：set_active 广播往返——重复 TRUE/FALSE 各幂等（世界时钟
+ * 时钟启停守卫），随面板销毁由 wc_state_free 兜底释放 */
+static void
+test_set_active_roundtrip (void)
+{
+    GtkWidget *paned, *lbox, *rbox;
+
+    paned = cal_popup_modules_build_panel (NULL, NULL, &lbox, &rbox);
+    cal_popup_modules_set_active_all (paned, TRUE);
+    cal_popup_modules_set_active_all (paned, TRUE);   /* 幂等：时钟已在 */
+    cal_popup_modules_set_active_all (paned, FALSE);
+    cal_popup_modules_set_active_all (paned, FALSE);  /* 幂等：已停止 */
+    cal_popup_modules_set_active_all (paned, TRUE);   /* 可再次启动 */
+    g_object_unref (paned);
+}
+
 static void
 count_day_selected (GtkWidget *g, GDateTime *d, gint *p)
 {
@@ -564,6 +580,7 @@ main (int argc, char *argv[])
     if (gtk_init_check (&argc, &argv))    /* --show 亦需先初始化显示 */
     {
         test_build_panel ();
+        test_set_active_roundtrip ();
         test_grid_selection_signal ();
         test_traditional_settings_block ();
         test_traditional_calendar_row ();

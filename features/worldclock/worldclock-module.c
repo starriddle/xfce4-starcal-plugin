@@ -210,7 +210,10 @@ wc_on_entries_changed (GObject *store, GParamSpec *pspec, GtkWidget *rows_box)
 /* 模块状态（挂在外层内容 box 上） */
 typedef struct
 {
-    CalClock *clock;            /* 1s，模块随弹窗销毁（"弹窗未打开不订阅"自动成立） */
+    CalClock *clock;            /* 1s，弹窗可见期间存在（显隐联动，修复批次 W；
+                                 * 原"模块随弹窗销毁即常驻成立"注释系误——
+                                 * 关闭仅 hide 复用，时钟自首次打开常驻至
+                                 * 卸载/重建，违 B-5"关闭即停"） */
     GtkWidget *local_time_label;
     GtkWidget *rows_box;
 } WcState;
@@ -228,7 +231,6 @@ static void
 wc_update_times (WcState *state, GDateTime *now)
 {
     gchar *local_text;
-    gint64 minute;
 
     /* 行 1：本地 mm-dd HH:MM:SS（每秒；批次 H 起与城市行格式一致） */
     local_text = g_date_time_format (now, "%m-%d %H:%M:%S");
@@ -289,20 +291,57 @@ wc_module_create (CalSettingsStore *store)
                                  state->rows_box, 0);
     }
 
-    /* 1s CalClock：模块 widget 随弹窗创建/销毁 → 时钟随之生灭 */
-    state->clock = cal_clock_new (1000);
-    g_signal_connect (state->clock, CAL_CLOCK_SIGNAL_TICK,
-                      G_CALLBACK (wc_on_tick), state);
-    {
-        GDateTime *now = g_date_time_new_now_local ();
-
-        wc_update_times (state, now);
-        g_date_time_unref (now);
-    }
+    /* 1s CalClock 不在 create 创建：随弹窗显隐生灭（修复批次 W，
+     * B-5"关闭即停"），由 set_active 广播启动/销毁 */
 
     g_object_set_data_full (G_OBJECT (box), "cal-worldclock", state,
                             wc_state_free);
     return box;
+}
+
+/* ── 时钟启停（tooltip 同款形态：panel-button.c
+ *    cal_panel_button_stop_tooltip_clock）────────────────────────── */
+
+/* 启动：创建 1s CalClock 并挂接；挂接即渲染一次（防陈旧显示）。
+ * 幂等（已存在则不动） */
+static void
+wc_clock_start (WcState *state)
+{
+    GDateTime *now;
+
+    if (state->clock != NULL)
+        return;
+    state->clock = cal_clock_new (1000);
+    g_signal_connect (state->clock, CAL_CLOCK_SIGNAL_TICK,
+                      G_CALLBACK (wc_on_tick), state);
+    now = g_date_time_new_now_local ();
+    wc_update_times (state, now);
+    g_date_time_unref (now);
+}
+
+/* 停止并销毁（非暂停）：断开 + 释放。幂等（已停止则不动） */
+static void
+wc_clock_stop (WcState *state)
+{
+    if (state->clock == NULL)
+        return;
+    g_signal_handlers_disconnect_by_data (G_OBJECT (state->clock), state);
+    g_clear_object (&state->clock);
+}
+
+/* 弹窗显隐联动（CalPopupModule.set_active 可选钩子）：
+ * active = 弹窗可见（show 广播）/ 不可见（hide 广播、重建替换） */
+static void
+wc_module_set_active (GtkWidget *widget, gboolean active)
+{
+    WcState *state = g_object_get_data (G_OBJECT (widget), "cal-worldclock");
+
+    if (state == NULL)
+        return;
+    if (active)
+        wc_clock_start (state);
+    else
+        wc_clock_stop (state);
 }
 
 /* ── 模块表与 feature ─────────────────────────────────────────── */
@@ -315,6 +354,7 @@ static const CalPopupModule worldclock_modules[] =
         "right", 0,             /* 默认布局 R:0（用户定稿 2026-11-08） */
         wc_module_create,
         wc_module_update,
+        wc_module_set_active,   /* 显隐联动（修复批次 W）：秒级 tick 生灭 */
     },
 };
 

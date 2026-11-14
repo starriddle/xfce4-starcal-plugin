@@ -59,6 +59,11 @@ cal_popup_modules_update_all (GtkWidget        *panel,
                               CalSettingsStore *store,
                               GDateTime        *selected);
 
+/* 广播弹窗显隐到面板内全部模块（可选 set_active 钩子，NULL = 不参与；
+ * 修复批次 W：世界时钟秒级 tick 随弹窗可见性生灭，B-5"关闭即停"） */
+void
+cal_popup_modules_set_active_all (GtkWidget *panel, gboolean active);
+
 G_END_DECLS
 
 #endif /* !__CAL_POPUP_MODULES_H__ */

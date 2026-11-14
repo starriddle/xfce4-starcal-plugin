@@ -29,6 +29,10 @@ typedef struct
     gint         default_order;   /* 同列默认顺序（未出现在用户布局时追加到同序模块之后） */
     GtkWidget *(*create) (CalSettingsStore *store);
     void       (*update) (CalSettingsStore *store, GtkWidget *widget, GDateTime *selected);
+    /* 可选（NULL = 不参与）：弹窗显隐联动，widget 为 create 返回的内容件。
+     * 修复批次 W：世界时钟秒级 tick 随弹窗可见性生灭（B-5"关闭即停"），
+     * 由 cal_popup_modules_set_active_all 广播 */
+    void       (*set_active) (GtkWidget *widget, gboolean active);
 } CalPopupModule;
 
 /*

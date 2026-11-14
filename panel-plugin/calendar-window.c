@@ -47,6 +47,9 @@ cal_calendar_window_on_show (GtkWidget *widget,
     if (window->selected != NULL)
         g_date_time_unref (window->selected);
     window->selected = now;
+    /* 弹窗可见：世界时钟秒级 tick 启动（显隐联动，修复批次 W） */
+    if (window->panel != NULL)
+        cal_popup_modules_set_active_all (window->panel, TRUE);
     cal_calendar_window_refresh (window);
 }
 
@@ -59,6 +62,10 @@ cal_calendar_window_on_hide (GtkWidget *widget,
     (void) widget;
     if (window->grid != NULL)
         cal_calendar_grid_popdown (CAL_CALENDAR_GRID (window->grid));
+    /* 弹窗隐藏：世界时钟秒级 tick 停止并销毁（B-5"关闭即停"，修复批次
+     * W；销毁路径不走 hide 信号，时钟由 wc_state_free 兜底释放） */
+    if (window->panel != NULL)
+        cal_popup_modules_set_active_all (window->panel, FALSE);
     gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (window->button), FALSE);
 }
 
@@ -118,6 +125,11 @@ cal_calendar_window_on_layout_changed (GObject *store, GParamSpec *pspec,
     cal_calendar_window_connect_panel (window);
     if (window->selected != NULL)
         cal_calendar_window_refresh (window);
+    /* 弹窗开着时布局重建：新世界时钟模块 tick 启动（旧模块随旧面板销毁，
+     * 时钟已在 wc_state_free 释放；显隐联动，修复批次 W） */
+    if (window->window != NULL
+        && gtk_widget_get_visible (window->window))
+        cal_popup_modules_set_active_all (window->panel, TRUE);
 }
 
 static void cal_calendar_window_on_sources_changed (GObject *store,
