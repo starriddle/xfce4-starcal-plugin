@@ -55,7 +55,7 @@ main (void)
     loc = setlocale (LC_MESSAGES, NULL);
     locale_is_zh = (loc != NULL && g_str_has_prefix (loc, "zh"));
 
-    /* 阶段 9：节气数据为扩展文件（data/festivals-extra/，meson env 注入
+    /* 阶段 9：节气数据为扩展文件（data-extra/festivals/，meson env 注入
      * FESTIVAL_EXTRA_DIR），不再依赖安装目录 */
     extra = g_getenv ("FESTIVAL_EXTRA_DIR");
     if (extra == NULL || !g_file_test (extra, G_FILE_TEST_IS_DIR))

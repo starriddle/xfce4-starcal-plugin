@@ -574,7 +574,7 @@ test_reload_and_templates (CalFestivalData *data)
 }
 
 /* 真实内置数据（FESTIVAL_DATADIR）：阶段 9 起内置只剩国际日 + 模板，
- * 中文节日/节气/法定假日为扩展数据（data/festivals-extra/，不安装） */
+ * 中文节日/节气/法定假日为扩展数据（data-extra/festivals/，不安装） */
 static void
 test_real_builtin_data (void)
 {
@@ -626,7 +626,7 @@ test_real_builtin_data (void)
     g_object_unref (data);
 }
 
-/* 真实扩展数据（data/festivals-extra/，源码树经 FESTIVAL_EXTRA_DIR 注入）：
+/* 真实扩展数据（data-extra/festivals/，源码树经 FESTIVAL_EXTRA_DIR 注入）：
  * 等价于用户把扩展文件装进用户目录后的加载结果 */
 static void
 test_real_extension_data (void)

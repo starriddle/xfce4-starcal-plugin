@@ -29,10 +29,10 @@ xfce4-panel -r
 用户目录即可生效（热加载，无需重启面板）：
 
 ```bash
-cp data/festivals-extra/chinese-*.conf ~/.config/xfce4-calendar-plugin/festivals/
+cp data-extra/festivals/chinese-*.conf ~/.config/xfce4-calendar-plugin/festivals/
 ```
 
-文件清单与说明见 [data/festivals-extra/README.md](data/festivals-extra/README.md)。
+文件清单与说明见 [data-extra/festivals/README.md](data-extra/festivals/README.md)。
 内置数据仅保留国际纪念日（international-days）与用户目录初始化模板；
 用户目录同名文件覆盖系统级，`custom.conf` 自定义条目不受影响。
 

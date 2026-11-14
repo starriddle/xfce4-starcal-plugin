@@ -389,7 +389,7 @@ A（mv+测试拆分+env 接缝）/术语统一/批次 C（默认停用语义）/
 2026-11-14 用户定夺开工——中文节日/节气/法定假日不再内置安装，作为
 扩展数据供用户自行安装到用户目录）
 
-- [x] 6 个 `chinese-*.conf` 移至 `data/festivals-extra/`（仓库保留供
+- [x] 6 个 `chinese-*.conf` 移至 `data-extra/festivals/`（仓库保留供
   下载）；内置安装仅 `international-days.conf` + 初始化模板（meson
   install 清单核对通过）
 - [x] 测试改造：festival-data 拆内置/扩展两用例（内置断言 chinese 类别
@@ -399,7 +399,7 @@ A（mv+测试拆分+env 接缝）/术语统一/批次 C（默认停用语义）/
   数据；festival-data 单例加 env 覆盖测试接缝
   （CAL_FESTIVAL_SYSTEM_DIR/USER_DIR）；陈旧安装副本清理
 - [x] 文档：README 扩展数据安装节 + design.md §3.15 分发模型注记 +
-  data/festivals-extra/README.md；全量零警告 + meson test 5/5
+  data-extra/festivals/README.md；全量零警告 + meson test 5/5
 - [x] **批次 C（默认停用语义，2026-11-14 用户定夺终稿）**：**一切非
   custom 类别默认停用**（含内置国际日，与来源/时机无关）——
   day-text-priority 未列出=停用（真实 store 永不 NULL、空串=显式全停，

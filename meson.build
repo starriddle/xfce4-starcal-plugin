@@ -55,7 +55,7 @@ i18n.merge_file(
 
 # 节日数据文件（design.md §3.15）：系统级 festivals 目录只装国际日 +
 # 模板（阶段 9 用户定夺：中文节日/节气/法定假日为扩展数据，不再内置
-# 安装，源码 data/festivals-extra/ 供用户下载后放入用户目录）；模板
+# 安装，源码 data-extra/festivals/ 供用户下载后放入用户目录）；模板
 # 文件仅作加载器首次运行复制到用户目录的源，加载器只读 *.conf，
 # .template 永不解析
 install_data(
@@ -127,7 +127,7 @@ test_festival_data = executable(
 )
 test('festival-data', test_festival_data,
      env: ['FESTIVAL_EXTRA_DIR=' + join_paths(meson.project_source_root(),
-                                              'data', 'festivals-extra')])
+                                              'data-extra', 'festivals')])
 
 # （ICU 运行时后端测试随批次 G ICU 移除删除）
 
@@ -156,7 +156,7 @@ test_popup_ui = executable(
 test('popup-ui', test_popup_ui,
      env: ['LANGUAGE=zh_CN', 'LC_ALL=zh_CN.UTF-8',           # 历法显示名等 _() 断言确定性
            'FESTIVAL_EXTRA_DIR=' + join_paths(meson.project_source_root(),
-                                              'data', 'festivals-extra')])
+                                              'data-extra', 'festivals')])
 
 # 世界时钟数据层单测（阶段 4 批次 A，design.md §3.20）：条目编解码/时区校验/
 # UTC 偏移量/zone.tab 候选表
@@ -186,7 +186,7 @@ test_solar_terms = executable(
 )
 test('solar-terms', test_solar_terms,
      env: ['FESTIVAL_EXTRA_DIR=' + join_paths(meson.project_source_root(),
-                                              'data', 'festivals-extra')])
+                                              'data-extra', 'festivals')])
 
 # 翻译定义见 po/meson.build
 subdir('po')

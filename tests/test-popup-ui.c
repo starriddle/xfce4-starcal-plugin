@@ -565,7 +565,7 @@ main (int argc, char *argv[])
         if (g_strcmp0 (argv[i], "--show") == 0)
             show = TRUE;
 
-    /* 阶段 9：扩展节日数据不再内置——把 data/festivals-extra 下的 .conf
+    /* 阶段 9：扩展节日数据不再内置——把 data-extra/festivals 下的 .conf
      * 预填进临时用户目录并经 CAL_FESTIVAL_USER_DIR 注入单例，模拟"用户已
      * 安装扩展"；必须在任何 get_default 懒加载之前完成 */
     {

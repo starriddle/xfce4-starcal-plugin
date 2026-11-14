@@ -260,7 +260,7 @@ typedef struct
 `international-days.conf` + 用户目录初始化模板（`custom.conf.template`/
 `new-festivals.conf.template`）；**6 个 `chinese-*.conf`（传统节日/现代
 纪念/法定假日 2026+2027/HKO 节气/寿星节气）为扩展数据**，源码
-`data/festivals-extra/` 供用户下载后放入用户目录
+`data-extra/festivals/` 供用户下载后放入用户目录
 （`~/.config/xfce4-calendar-plugin/festivals/`），加载器自动发现，
 两级覆盖/热重载/custom 保护语义不变；**一切类别默认停用（除 custom
 恒启用恒最前、不受列表约束）**（阶段 9 批次 C 用户定夺：用户目录来源
