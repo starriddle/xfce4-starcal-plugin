@@ -259,36 +259,28 @@ cal_popup_layout_parse (const gchar *encoded)
     tokens = g_strsplit (encoded, ",", -1);
     for (i = 0; tokens[i] != NULL; i++)
     {
-        /* 最多 4 段：旧三段式（无开关位）与新四段式并存解析 */
+        /* 严格四段式：列:序:模块id:开关（2026-11-14 用户定夺去除旧三段
+         * 式兼容——未发布无迁移负担；三段式等非法片段警告并忽略） */
         gchar **parts = g_strsplit (tokens[i], ":", 4);
         gsize n_parts = g_strv_length (parts);
         CalPopupLayoutItem *item;
         gint order;
         gchar *end = NULL;
-        gboolean enabled = TRUE;
+        gboolean enabled;
 
-        if (n_parts < 3
+        if (n_parts != 4
             || parts[0][0] == '\0' || parts[0][1] != '\0'
             || (parts[0][0] != 'L' && parts[0][0] != 'R')
             || parts[2][0] == '\0'
-            || strchr (parts[2], ':') != NULL)
+            || strchr (parts[2], ':') != NULL
+            || (parts[3][0] != '0' && parts[3][0] != '1')
+            || parts[3][1] != '\0')
         {
             g_warning ("popup-layout 片段非法，已忽略: \"%s\"", tokens[i]);
             g_strfreev (parts);
             continue;
         }
-        if (n_parts == 4)
-        {
-            /* 开关位：仅 "0"/"1"（含旧 id 带冒号等退化情形在此被拒） */
-            if ((parts[3][0] != '0' && parts[3][0] != '1')
-                || parts[3][1] != '\0')
-            {
-                g_warning ("popup-layout 片段非法，已忽略: \"%s\"", tokens[i]);
-                g_strfreev (parts);
-                continue;
-            }
-            enabled = parts[3][0] == '1';
-        }
+        enabled = parts[3][0] == '1';
         order = (gint) g_ascii_strtoll (parts[1], &end, 10);
         if (end == parts[1] || *end != '\0' || order < 0 || order > 999)
         {

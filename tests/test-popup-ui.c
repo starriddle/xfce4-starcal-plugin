@@ -78,7 +78,6 @@ static void
 test_layout_parse (void)
 {
     GPtrArray *items;
-    gchar *encoded;
 
     /* NULL/空 = 默认布局（空数组） */
     items = cal_popup_layout_parse (NULL);
@@ -88,23 +87,19 @@ test_layout_parse (void)
     g_assert_cmpuint (items->len, ==, 0);
     g_ptr_array_unref (items);
 
-    /* 正常解析（旧三段式编码；重编码升级为 v2 四段式） */
+    /* 旧三段式不再兼容（批次 W3，2026-11-14 用户定夺）：三段式片段
+     * 全部非法 → 整串被拒 → 空数组（调用方回退默认布局） */
     items = cal_popup_layout_parse (
         "L:0:month-grid,R:0:date-detail,R:1:festival-info");
-    g_assert_cmpuint (items->len, ==, 3);
-    g_assert_cmpstr (((CalPopupLayoutItem *) g_ptr_array_index (items, 0))->module_id, ==, "month-grid");
-    g_assert_cmpint (((CalPopupLayoutItem *) g_ptr_array_index (items, 0))->column, ==, 'L');
-    g_assert_cmpint (((CalPopupLayoutItem *) g_ptr_array_index (items, 2))->order, ==, 1);
-    encoded = cal_popup_layout_encode (items);
-    g_assert_cmpstr (encoded, ==,
-        "L:0:month-grid:1,R:0:date-detail:1,R:1:festival-info:1");
-    g_free (encoded);
+    g_assert_cmpuint (items->len, ==, 0);
     g_ptr_array_unref (items);
 
-    /* 非法片段被忽略（警告预期内） */
-    items = cal_popup_layout_parse ("X:0:foo,5:bar,L:9999:baz,L:1:month-grid");
-    g_assert_cmpuint (items->len, ==, 1);       /* 仅 L:1:month-grid 合法 */
+    /* 非法片段被忽略（警告预期内；坏列/坏序/三段式混入，仅合法四段式
+     * 入选——含 enabled=0 开关位） */
+    items = cal_popup_layout_parse ("X:0:foo:1,5:bar:1,L:9999:baz:1,L:1:month-grid:0");
+    g_assert_cmpuint (items->len, ==, 1);       /* 仅 L:1:month-grid:0 合法 */
     g_assert_cmpstr (((CalPopupLayoutItem *) g_ptr_array_index (items, 0))->module_id, ==, "month-grid");
+    g_assert_false (((CalPopupLayoutItem *) g_ptr_array_index (items, 0))->enabled);
     g_ptr_array_unref (items);
 }
 
@@ -129,18 +124,14 @@ test_layout_parse_v2 (void)
     g_free (encoded);
     g_ptr_array_unref (items);
 
-    /* 旧三段式 → enabled=TRUE；重编码为 v2 */
+    /* 旧三段式被拒（批次 W3 起不再兼容） */
     items = cal_popup_layout_parse ("L:0:month-grid");
-    g_assert_cmpuint (items->len, ==, 1);
-    g_assert_true (((CalPopupLayoutItem *) g_ptr_array_index (items, 0))->enabled);
-    encoded = cal_popup_layout_encode (items);
-    g_assert_cmpstr (encoded, ==, "L:0:month-grid:1");
-    g_free (encoded);
+    g_assert_cmpuint (items->len, ==, 0);
     g_ptr_array_unref (items);
 
     /* 开关位非法（非 0/1、多字符）→ 片段忽略 */
-    items = cal_popup_layout_parse ("L:0:foo:x,L:0:month-grid:10,L:1:month-grid");
-    g_assert_cmpuint (items->len, ==, 1);
+    items = cal_popup_layout_parse ("L:0:foo:x,L:0:month-grid:10");
+    g_assert_cmpuint (items->len, ==, 0);
     g_ptr_array_unref (items);
 }
 
@@ -244,10 +235,10 @@ test_build_panel (void)
     }
 
     /* 用户布局：date-detail 移到左栏（未知 id 忽略；未列出模块按默认
-     * 位置追加——右栏 = world-clock） */
+     * 位置追加——右栏 = world-clock；批次 W3 起布局串严格四段式） */
     g_object_unref (paned);
     paned = cal_popup_modules_build_panel (NULL,
-        "L:0:month-grid,L:1:date-detail,L:9:nonexistent", &lbox, &rbox);
+        "L:0:month-grid:1,L:1:date-detail:1,L:9:nonexistent:1", &lbox, &rbox);
     g_assert_cmpuint (column_module_count (GTK_BOX (lbox)), ==, 2);
     g_assert_cmpuint (column_module_count (GTK_BOX (rbox)), ==, 1);
     g_object_unref (paned);

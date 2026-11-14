@@ -5,7 +5,9 @@
  * 贡献模块）、解析 popup-layout 布局串、把各模块 create() 的 widget 按
  * 左右两栏装箱（GtkPaned）、选中日/翻月变化 → 广播各模块 update()。
  *
- * 布局串编码：`L:<order>:<module_id>,R:<order>:<module_id>,...`。
+ * 布局串编码：`L:<order>:<module_id>:<0|1>,R:<order>:<module_id>:<0|1>,...`
+ * （严格四段式，2026-11-14 批次 W3 起不再兼容旧三段式——三段式等非法
+ * 片段警告并忽略，整串被拒即回退默认布局）。
  * 前向兼容双向成立：布局串中不存在的 module_id 被忽略；未出现在布局串
  * 中的已注册模块追加到其 default_column/default_order 位置。
  */
