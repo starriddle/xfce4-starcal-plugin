@@ -20,6 +20,7 @@
 
 #include "panel-plugin/calendar-grid.h"
 #include "panel-plugin/popup-modules.h"
+#include "panel-plugin/format-row.h"
 #include "features/traditional/festival-data.h"
 #include "features/traditional/traditional.h"
 
@@ -615,6 +616,80 @@ test_grid_selection_signal (void)
     gtk_widget_destroy (grid);
 }
 
+/* 双态格式行（验收调整批次 F3 通用组件）：初始同步、置灰语义、mode/
+ * 值分离回显、模拟点击（emit changed）回写——抓"构建态不同步 +
+ * connect_object user_data 类型混淆"两类回归 */
+static void
+test_format_row (void)
+{
+    CalSettingsStore *store;
+    GtkWidget *grid, *hbox, *entry, *combo;
+    GtkGrid *g;
+
+    store = g_object_new (CAL_TYPE_SETTINGS_STORE, NULL);
+    grid = gtk_grid_new ();
+    g = GTK_GRID (grid);
+
+    /* 网格形态（面板标签两行同款） */
+    cal_format_mode_row_attach (store, "L:", "label-format",
+                                "label-format-mode",
+                                cal_settings_store_get_default_format (),
+                                g, 0, NULL);
+
+    /* 初始同步（构建态必须主动回填一次）：默认态 = 选中默认 + 文本 =
+     * 默认格式串 + 置灰 */
+    combo = gtk_grid_get_child_at (g, 2, 0);
+    entry = gtk_grid_get_child_at (g, 3, 0);
+    g_assert_true (GTK_IS_COMBO_BOX (combo) && GTK_IS_ENTRY (entry));
+    g_assert_cmpstr (gtk_combo_box_get_active_id (GTK_COMBO_BOX (combo)),
+                     ==, "default");
+    g_assert_cmpstr (gtk_entry_get_text (GTK_ENTRY (entry)), ==,
+                     cal_settings_store_get_default_format ());
+    g_assert_false (gtk_widget_get_sensitive (entry));
+
+    /* 模拟点击"自定义"（combo changed → 写 mode 键 → notify 回填） */
+    gtk_combo_box_set_active_id (GTK_COMBO_BOX (combo), "custom");
+    g_assert_cmpstr (cal_settings_store_get_label_format_mode (store), ==,
+                     "custom");
+    g_assert_true (gtk_widget_get_sensitive (entry));
+    g_assert_cmpstr (gtk_entry_get_text (GTK_ENTRY (entry)), ==, "");
+
+    /* 程序化写值（外部 xfconf 编辑同路径）→ 行回显 */
+    g_object_set (store, "label-format", "%H:%M:%S", NULL);
+    g_assert_cmpstr (gtk_entry_get_text (GTK_ENTRY (entry)), ==, "%H:%M:%S");
+
+    /* 切回默认：置灰 + 默认串回显；自定义值不清除 */
+    g_object_set (store, "label-format-mode", "default", NULL);
+    g_assert_false (gtk_widget_get_sensitive (entry));
+    g_assert_cmpstr (gtk_entry_get_text (GTK_ENTRY (entry)), ==,
+                     cal_settings_store_get_default_format ());
+    g_assert_cmpstr (cal_settings_store_get_label_format (store), ==,
+                     "%H:%M:%S");
+
+    /* hbox 形态（年月/时钟行同款）：初始同步 + 点击回写 */
+    hbox = cal_format_mode_row_new (store, "C:", "worldclock-time-format",
+                                    "worldclock-time-format-mode",
+                                    cal_settings_store_get_default_worldclock_time_format ());
+    {
+        GList *children = gtk_container_get_children (GTK_CONTAINER (hbox));
+
+        combo = g_list_nth_data (children, 1);   /* [label][combo][entry] */
+        entry = GTK_WIDGET (g_list_nth_data (children, 2));
+        g_assert_true (GTK_IS_COMBO_BOX (combo) && GTK_IS_ENTRY (entry));
+        g_assert_cmpstr (gtk_entry_get_text (GTK_ENTRY (entry)), ==,
+                         cal_settings_store_get_default_worldclock_time_format ());
+        g_list_free (children);
+    }
+    gtk_combo_box_set_active_id (GTK_COMBO_BOX (combo), "custom");
+    g_assert_cmpstr (cal_settings_store_get_worldclock_time_format_mode (store),
+                     ==, "custom");
+    g_assert_true (gtk_widget_get_sensitive (entry));
+
+    gtk_widget_destroy (grid);
+    gtk_widget_destroy (hbox);
+    g_object_unref (store);
+}
+
 /* 周次列（验收调整批次 F4）：开启后 = 7 表头 + 42 格 + 6 周次标签
  * （无 hexpand 的纯数字 label），共 55 子件；关闭 = 49（回归） */
 static void
@@ -713,6 +788,7 @@ main (int argc, char *argv[])
         test_build_panel ();
         test_set_active_roundtrip ();
         test_grid_selection_signal ();
+        test_format_row ();
         test_week_number_column ();
         test_traditional_settings_block ();
         test_traditional_calendar_row ();

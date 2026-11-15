@@ -63,13 +63,16 @@ format_row_sync (CalFormatRowState *state)
     g_free (value);
 }
 
+/* store notify → 回填。user_data = 行输入框（connect_object 绑定生命周期，
+ * 输入框销毁自动断开），state 经数据键取出——勿直传 state 指针（否则
+ * connect_object 无法绑生命周期，且 user_data/回调签名类型混淆） */
 static void
 format_row_on_store_notify (GObject *store, GParamSpec *pspec,
-                            CalFormatRowState *state)
+                            GtkWidget *entry)
 {
     (void) store;
     (void) pspec;
-    format_row_sync (state);
+    format_row_sync (g_object_get_data (G_OBJECT (entry), "cal-format-row"));
 }
 
 static void
@@ -164,6 +167,10 @@ format_row_build (CalSettingsStore *store,
         gtk_box_pack_start (hbox, combo, FALSE, FALSE, 0);
         gtk_box_pack_start (hbox, entry, TRUE, TRUE, 0);
     }
+
+    /* 初始回填（store notify 仅在属性变化时触发，构建态必须主动同步一次
+     * ——缺失即下拉/输入框全空，用户验收实测） */
+    format_row_sync (state);
 }
 
 GtkWidget *
