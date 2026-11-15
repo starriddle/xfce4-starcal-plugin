@@ -744,7 +744,7 @@ enable = false
   cal-dim）、表头留空；网格 column_homogeneous 改 FALSE（日期列表头/格 hexpand
   均分，周次列自然宽度）。
 - **F5 世界时钟时间格式**：设置行 = "每行城市数" 同行追加 时钟格式（双态，默认
-  `%m-%d %H:%M`，新键 `/worldclock-time-format(-mode)`）；弹窗本地/城市行统一走
+  `%R`——F10 再调整，原 %m-%d %H:%M，新键 `/worldclock-time-format(-mode)`）；弹窗本地/城市行统一走
   有效格式，**tick 间隔随格式含秒动态判定**（`cal_format_has_seconds`，同面板标签
   机制；格式变化 = 重渲染 + 既有时钟 set_interval，行无需重建）。
 - **F6 派生字号修正**：**GTK 探针实证**（`calendar-probe/font-probe.c`）：默认主题

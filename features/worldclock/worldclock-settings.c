@@ -782,7 +782,7 @@ cal_worldclock_create_settings_block (CalSettingsStore *store)
 
     /* 每行城市数 1|2（批次 M 补齐 B-3；阶段 6 U-1 移到列表上方）+
      * 时钟格式同行追加（验收调整批次 F5：默认/自定义 双态，默认
-     * "%m-%d %H:%M"；弹窗 tick 间隔随含秒动态判定） */
+     * 默认 "%R"；弹窗 tick 间隔随含秒动态判定） */
     {
         GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
         GtkWidget *label = gtk_label_new (_ ("Cities per row:"));

@@ -38,12 +38,12 @@
 #define MODE_CUSTOM  "custom"
 
 /* 内置默认格式（阶段 10 用户定稿；验收调整批次 F3：标签默认改 %R、
- * 月历默认 %Y %B、世界时钟新增 %m-%d %H:%M）：仅 mode=default /
+ * 月历默认 %Y %B；F10 再调整：世界时钟默认改 %R）：仅 mode=default /
  * 自定义值为空时生效 */
 static const gchar *DEFAULT_FORMAT = "%R";
 static const gchar *DEFAULT_TOOLTIP_FORMAT = "%c";
 static const gchar *DEFAULT_MONTH_LABEL_FORMAT = "%Y %B";
-static const gchar *DEFAULT_WORLDCLOCK_TIME_FORMAT = "%m-%d %H:%M";
+static const gchar *DEFAULT_WORLDCLOCK_TIME_FORMAT = "%R";
 
 struct _CalSettingsStore
 {
@@ -897,7 +897,7 @@ cal_settings_store_set_worldclock_per_row (CalSettingsStore *store, gint value)
 }
 
 /* 世界时钟时间格式（验收调整批次 F5：自定义 + 默认/自定义 双态；
- * 默认 "%m-%d %H:%M"，tick 间隔随含秒与否动态判定） */
+ * 默认 "%R"（F10 再调整，原 %m-%d %H:%M），tick 间隔随含秒与否动态判定） */
 const gchar *
 cal_settings_store_get_worldclock_time_format (CalSettingsStore *store)
 {

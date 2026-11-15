@@ -45,7 +45,7 @@ G_DECLARE_FINAL_TYPE (CalSettingsStore, cal_settings_store, CAL, SETTINGS_STORE,
  *                                     元素 \n 分隔；启用组在前、停用组在后）
  * /worldclock-per-row  int     1      世界时钟每行城市数 1|2
  * /worldclock-time-format string ""    世界时钟时间格式自定义值（默认
- *                                     "%m-%d %H:%M"；tick 随含秒动态）
+ *                                     "%R"；tick 随含秒动态）
  * /worldclock-time-format-mode string default 世界时钟时间格式来源
  * /panel-font          string  ""     面板字体（Pango 描述串）
  * /panel-font-enabled  bool    FALSE  面板字体启用开关
@@ -214,7 +214,7 @@ cal_settings_store_get_worldclock_per_row (CalSettingsStore *store);
 void
 cal_settings_store_set_worldclock_per_row (CalSettingsStore *store, gint value);
 
-/* 世界时钟时间格式（默认/自定义 双态；默认 "%m-%d %H:%M"，F5） */
+/* 世界时钟时间格式（默认/自定义 双态；默认 "%R"，F5/F10） */
 const gchar *
 cal_settings_store_get_worldclock_time_format (CalSettingsStore *store);
 
