@@ -240,7 +240,7 @@ cal_popup_modules_get_registered (gsize *n)
     return modules;
 }
 
-/* ── 布局串解析 / 编码（阶段 4 v2：C:<order>:<module_id>:<0|1>）──── */
+/* ── 布局串解析 / 编码（阶段 10 统一编码：栏别|模块id|标志）──────── */
 
 static void
 free_layout_item (gpointer data)    /* GDestroyNotify */
@@ -253,54 +253,64 @@ GPtrArray *
 cal_popup_layout_parse (const gchar *encoded)
 {
     GPtrArray *items = g_ptr_array_new_with_free_func (free_layout_item);
-    gchar **tokens;
+    gchar **elems;
     gsize i;
+    gint count[2] = { 0, 0 };   /* 栏内序：按 L/R 独立递增（元素位置即序，
+                                 * 显式序号字段随统一编码撤销） */
 
     if (encoded == NULL || *encoded == '\0')
         return items;
 
-    tokens = g_strsplit (encoded, ",", -1);
-    for (i = 0; tokens[i] != NULL; i++)
+    /* 严格三段式（阶段 10 用户定夺，旧 C:序:id:flag 逗号式不兼容）：
+     * 元素 "栏别L/R|模块id|0/1"，\n 分隔；从右取标志段、模块段，剩余
+     * 归栏别段；非法片段警告并忽略 */
+    elems = g_strsplit (encoded, "\n", -1);
+    for (i = 0; elems[i] != NULL; i++)
     {
-        /* 严格四段式：列:序:模块id:开关（2026-11-14 用户定夺去除旧三段
-         * 式兼容——未发布无迁移负担；三段式等非法片段警告并忽略） */
-        gchar **parts = g_strsplit (tokens[i], ":", 4);
-        gsize n_parts = g_strv_length (parts);
+        const gchar *elem = elems[i];
+        const gchar *flag_sep, *id_sep;
         CalPopupLayoutItem *item;
-        gint order;
-        gchar *end = NULL;
-        gboolean enabled;
+        gchar *head, *column, *id;
 
-        if (n_parts != 4
-            || parts[0][0] == '\0' || parts[0][1] != '\0'
-            || (parts[0][0] != 'L' && parts[0][0] != 'R')
-            || parts[2][0] == '\0'
-            || strchr (parts[2], ':') != NULL
-            || (parts[3][0] != '0' && parts[3][0] != '1')
-            || parts[3][1] != '\0')
+        flag_sep = strrchr (elem, '|');
+        if (flag_sep == NULL
+            || (g_strcmp0 (flag_sep + 1, "0") != 0
+                && g_strcmp0 (flag_sep + 1, "1") != 0))
         {
-            g_warning ("popup-layout 片段非法，已忽略: \"%s\"", tokens[i]);
-            g_strfreev (parts);
+            g_warning ("popup-modules 片段缺标志段或标志非法，已忽略: \"%s\"",
+                       elem);
             continue;
         }
-        enabled = parts[3][0] == '1';
-        order = (gint) g_ascii_strtoll (parts[1], &end, 10);
-        if (end == parts[1] || *end != '\0' || order < 0 || order > 999)
+        head = g_strndup (elem, flag_sep - elem);
+        id_sep = strrchr (head, '|');
+        if (id_sep == NULL)
         {
-            g_warning ("popup-layout order 非法，已忽略: \"%s\"", tokens[i]);
-            g_strfreev (parts);
+            g_warning ("popup-modules 片段缺栏别/模块段，已忽略: \"%s\"", elem);
+            g_free (head);
+            continue;
+        }
+        column = g_strndup (head, id_sep - head);
+        id = g_strdup (id_sep + 1);
+        g_free (head);
+        if ((g_strcmp0 (column, "L") != 0 && g_strcmp0 (column, "R") != 0)
+            || *id == '\0')
+        {
+            g_warning ("popup-modules 片段栏别非法或模块为空，已忽略: \"%s\"",
+                       elem);
+            g_free (column);
+            g_free (id);
             continue;
         }
 
         item = g_slice_new0 (CalPopupLayoutItem);
-        item->module_id = g_strdup (parts[2]);
-        item->column = parts[0][0];
-        item->order = order;
-        item->enabled = enabled;
+        item->module_id = id;
+        item->column = column[0];
+        item->order = count[column[0] == 'L' ? 0 : 1]++;
+        item->enabled = flag_sep[1] == '1';
         g_ptr_array_add (items, item);
-        g_strfreev (parts);
+        g_free (column);
     }
-    g_strfreev (tokens);
+    g_strfreev (elems);
     return items;
 }
 
@@ -317,9 +327,9 @@ cal_popup_layout_encode (GPtrArray *items)
         CalPopupLayoutItem *item = g_ptr_array_index (items, i);
 
         if (i > 0)
-            g_string_append_c (out, ',');
-        g_string_append_printf (out, "%c:%d:%s:%d",
-                                item->column, item->order, item->module_id,
+            g_string_append_c (out, '\n');
+        g_string_append_printf (out, "%c|%s|%d",
+                                item->column, item->module_id,
                                 item->enabled ? 1 : 0);
     }
     return g_string_free (out, FALSE);
