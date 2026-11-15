@@ -783,6 +783,17 @@ traditional_create_settings_block (CalSettingsStore *store)
         else state->btn_down = b;
     }
     gtk_box_pack_start (GTK_BOX (listrow), btns, FALSE, FALSE, 0);
+    /* TreeView 最小高 = 4 按钮堆叠高（验收调整批次 F10：与世界时钟按钮
+     * 列同高；自然高仍 = 全部行，随条目数量/内容自适应） */
+    {
+        GList *cb = gtk_container_get_children (GTK_CONTAINER (btns));
+        gint b1 = 0;
+
+        if (cb != NULL)
+            gtk_widget_get_preferred_height (GTK_WIDGET (cb->data), NULL, &b1);
+        g_list_free (cb);
+        gtk_widget_set_size_request (state->treeview, -1, 4 * b1 + 3 * 4);
+    }
     gtk_box_pack_start (GTK_BOX (block), listrow, FALSE, FALSE, 0);
 
     g_signal_connect (

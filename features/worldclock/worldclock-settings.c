@@ -757,6 +757,19 @@ cal_worldclock_create_settings_block (CalSettingsStore *store)
     }
     gtk_box_pack_start (GTK_BOX (listrow), btns, FALSE, FALSE, 0);
 
+    /* TreeView 最小高 = 4 按钮堆叠高（验收调整批次 F10：单按钮自然高 ×4
+     * + 3×4px 间距，与世界时钟按钮列同高；自然高仍 = 全部行，随条目
+     * 数量/内容自适应） */
+    {
+        GList *cb = gtk_container_get_children (GTK_CONTAINER (btns));
+        gint b1 = 0;
+
+        if (cb != NULL)
+            gtk_widget_get_preferred_height (GTK_WIDGET (cb->data), NULL, &b1);
+        g_list_free (cb);
+        gtk_widget_set_size_request (state->treeview, -1, 4 * b1 + 3 * 4);
+    }
+
     /* 每行城市数 1|2（批次 M 补齐 B-3；阶段 6 U-1 移到列表上方）+
      * 时钟格式同行追加（验收调整批次 F5：默认/自定义 双态，默认
      * "%m-%d %H:%M"；弹窗 tick 间隔随含秒动态判定） */
