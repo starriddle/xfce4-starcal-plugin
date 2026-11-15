@@ -624,8 +624,7 @@ cal_settings_dialog_layout_column_data (GtkTreeViewColumn *col,
         g_object_set (cell, "text", "—", NULL);
     else
         g_object_set (cell, "text",
-                      (c != NULL && c[0] == 'R') ? _ ("Right column")
-                                                 : _ ("Left column"),
+                      (c != NULL && c[0] == 'R') ? _ ("Right") : _ ("Left"),
                       NULL);
     g_free (c);
 }
