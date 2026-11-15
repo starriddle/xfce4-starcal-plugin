@@ -27,6 +27,7 @@ struct _CalCalendarWindow
     GDateTime *selected;  /* 当前选中日 */
     guint recenter_scheduled;   /* 居中 idle 去重标记 */
     GtkWidget *grid;      /* 月历网格（弹窗隐藏前收起其选择器用） */
+    GtkCssProvider *font_provider;      /* 弹窗字体 CSS（阶段 10，每实例） */
     /* 修复批次 W2 收敛守卫：上次 recenter 计算目标。目标未变而窗口未
      * 到位 = 上次 move 未生效（X 迟滞/WM 干预），继续重试只会自激
      * configure→recenter 死循环（2026-11-14 弹窗打开态 ~50% CPU 自旋，
@@ -147,6 +148,104 @@ static void cal_calendar_window_on_sources_changed (GObject *store,
                                                     CalCalendarWindow *window);
 static void cal_calendar_window_on_data_reloaded (CalFestivalData *data,
                                                   CalCalendarWindow *window);
+static void cal_calendar_window_apply_popup_font (CalCalendarWindow *window);
+
+/* ── 弹窗字体（阶段 10，design.md §3.14）：每实例 GtkCssProvider ──
+ * 挂弹窗窗口自身 StyleContext（后代全部级联；多实例互不干扰）。
+ * 规则：#calendar-popup = 基准字体/字号（弹窗普通文本）；.cal-big =
+ * 基准 +2（年月标签、今日按钮，calendar-grid 加类）；.cal-sub = 基准
+ * −2（网格副行，特异性压过静态表的 80% 规则）。未启用/字体无效 =
+ * 载入空规则，整体回退主题默认（静态 grid CSS 的 .cal-sub 80% 复效）。
+ * 字号取 Pango 描述串（FontButton 产出点数字号；绝对尺寸用 px 单位）。 */
+
+/* 派生字号 CSS 值（pt；绝对尺寸描述串用 px） */
+static gchar *
+popup_font_size_css (PangoFontDescription *desc, gint delta)
+{
+    gdouble size = pango_font_description_get_size (desc) / (gdouble) PANGO_SCALE;
+
+    if (pango_font_description_get_size_is_absolute (desc))
+        return g_strdup_printf ("%gpx", size + delta);
+    return g_strdup_printf ("%gpt", size + delta);
+}
+
+static void
+cal_calendar_window_apply_popup_font (CalCalendarWindow *window)
+{
+    gboolean enabled = FALSE;
+    gchar *font = NULL;
+    PangoFontDescription *desc = NULL;
+    GString *css;
+
+    if (window->window == NULL)
+        return;                         /* 弹窗未创建：首次构建时应用 */
+
+    if (window->store != NULL)
+    {
+        g_object_get (G_OBJECT (window->store),
+                      "popup-font-enabled", &enabled,
+                      "popup-font", &font,
+                      NULL);
+    }
+    if (enabled && font != NULL && *font != '\0')
+        desc = pango_font_description_from_string (font);
+    g_free (font);
+
+    css = g_string_new (NULL);
+    if (desc != NULL
+        && pango_font_description_get_family (desc) != NULL
+        && pango_font_description_get_size (desc) > 0)
+    {
+        PangoStyle style = pango_font_description_get_style (desc);
+        PangoWeight weight = pango_font_description_get_weight (desc);
+        gchar *base = popup_font_size_css (desc, 0);
+        gchar *big = popup_font_size_css (desc, +2);
+        gchar *sub = popup_font_size_css (desc, -2);
+
+        g_string_append_printf (css, "#calendar-popup { font-family: \"%s\"; "
+                                     "font-size: %s;",
+                                pango_font_description_get_family (desc), base);
+        if (style == PANGO_STYLE_ITALIC)
+            g_string_append (css, " font-style: italic;");
+        else if (style == PANGO_STYLE_OBLIQUE)
+            g_string_append (css, " font-style: oblique;");
+        if (weight != PANGO_WEIGHT_NORMAL)
+            g_string_append_printf (css, " font-weight: %d;",
+                                    (gint) CLAMP (weight, 100, 900));
+        g_string_append (css, " }\n");
+        g_string_append_printf (css, "#calendar-popup .cal-big { font-size: %s; }\n",
+                                big);
+        g_string_append_printf (css, "#calendar-popup .cal-sub { font-size: %s; }\n",
+                                sub);
+        g_free (base);
+        g_free (big);
+        g_free (sub);
+    }
+    /* else：空规则 = 未启用/字体无效 → 全部回退主题默认 */
+
+    if (window->font_provider == NULL)
+    {
+        window->font_provider = gtk_css_provider_new ();
+        gtk_style_context_add_provider (
+            gtk_widget_get_style_context (window->window),
+            GTK_STYLE_PROVIDER (window->font_provider),
+            GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    }
+    gtk_css_provider_load_from_data (window->font_provider, css->str, -1, NULL);
+    g_string_free (css, TRUE);
+    if (desc != NULL)
+        pango_font_description_free (desc);
+}
+
+static void
+cal_calendar_window_on_popup_font_changed (GObject *store,
+                                          GParamSpec *pspec,
+                                          CalCalendarWindow *window)
+{
+    (void) store;
+    (void) pspec;
+    cal_calendar_window_apply_popup_font (window);
+}
 
 /* 注意：window 是普通 g_slice 结构（非 GObject），此处必须用
  * g_signal_connect —— g_signal_connect_object 的第 4 参数要求 GObject，
@@ -168,6 +267,13 @@ cal_calendar_window_connect_store (CalCalendarWindow *window)
      * 弹窗未创建时 no-op，首次构建即为当前语言） */
     g_signal_connect (G_OBJECT (window->store), "notify::language",
                       G_CALLBACK (cal_calendar_window_on_layout_changed),
+                      window);
+    /* 弹窗字体（阶段 10）：设置变化即时重生成 CSS */
+    g_signal_connect (G_OBJECT (window->store), "notify::popup-font",
+                      G_CALLBACK (cal_calendar_window_on_popup_font_changed),
+                      window);
+    g_signal_connect (G_OBJECT (window->store), "notify::popup-font-enabled",
+                      G_CALLBACK (cal_calendar_window_on_popup_font_changed),
                       window);
     /* 节日数据热重载 → 右栏即时刷新（网格模块已自行接线重建） */
     g_signal_connect (cal_festival_data_get_default (),
@@ -225,6 +331,9 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
     {
         window->window = gtk_window_new (GTK_WINDOW_TOPLEVEL);
         gtk_widget_set_name (window->window, "calendar-popup");
+
+        /* 弹窗字体（阶段 10）：窗口就绪即挂每实例 CSS（store notify 亦更新） */
+        cal_calendar_window_apply_popup_font (window);
 
         /* 两栏模块面板（布局来自 store 的 popup-modules；空 = 默认布局）。
          * 分隔条初始位置（持久化值或两栏等分）由框架 build_panel 负责。
@@ -435,6 +544,7 @@ cal_calendar_window_free (CalCalendarWindow *window)
     if (window->store != NULL)
         g_signal_handlers_disconnect_by_data (G_OBJECT (window->store),
                                               window);
+    g_clear_object (&window->font_provider);
     g_signal_handlers_disconnect_by_data (
         G_OBJECT (cal_festival_data_get_default ()), window);
     g_clear_object (&window->store);

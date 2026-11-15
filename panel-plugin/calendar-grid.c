@@ -708,6 +708,10 @@ cal_calendar_grid_new (CalSettingsStore *store)
     month_event = gtk_event_box_new ();
     grid->label_month = gtk_label_new (NULL);
     gtk_widget_set_hexpand (grid->label_month, TRUE);
+    /* cal-big（阶段 10）：弹窗字体启用时 = 基准字号 +2（年月标签）；
+     * 未启用时无匹配规则 = 主题默认 */
+    gtk_style_context_add_class (gtk_widget_get_style_context (grid->label_month),
+                                 "cal-big");
     gtk_container_add (GTK_CONTAINER (month_event), grid->label_month);
     gtk_widget_add_events (month_event, GDK_BUTTON_PRESS_MASK);
 
@@ -717,6 +721,9 @@ cal_calendar_grid_new (CalSettingsStore *store)
     {
         GtkWidget *today_btn = gtk_button_new_with_label (_ ("Today"));
 
+        /* cal-big（阶段 10）：弹窗字体启用时 = 基准字号 +2（今日按钮） */
+        gtk_style_context_add_class (gtk_widget_get_style_context (today_btn),
+                                     "cal-big");
         gtk_box_pack_start (GTK_BOX (nav), today_btn, FALSE, FALSE, 0);
         g_signal_connect (G_OBJECT (today_btn), "clicked",
                           G_CALLBACK (cal_calendar_grid_on_today_clicked),

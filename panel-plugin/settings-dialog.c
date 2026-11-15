@@ -1109,6 +1109,20 @@ cal_settings_dialog_build_layout (CalSettingsDialog *dialog)
     state->left_list = gtk_list_box_new ();
     state->right_list = gtk_list_box_new ();
 
+    /* 弹窗字体行（阶段 10，板块第一行）：弹窗内普通文本字号基准
+     * （年月标签/今日按钮 +2、网格副行 −2；未勾选 = 系统默认）。
+     * 复用面板字体行构建器，写 popup-font / popup-font-enabled */
+    {
+        GtkWidget *font_grid = gtk_grid_new ();
+
+        gtk_grid_set_row_spacing (GTK_GRID (font_grid), 6);
+        gtk_grid_set_column_spacing (GTK_GRID (font_grid), 8);
+        cal_settings_dialog_build_font_row (dialog, GTK_GRID (font_grid), 0,
+                                            _ ("Popup font:"),
+                                            "popup-font", "popup-font-enabled");
+        gtk_box_pack_start (GTK_BOX (box), font_grid, FALSE, FALSE, 0);
+    }
+
     scroll_l = gtk_scrolled_window_new (NULL, NULL);
     gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scroll_l),
                                     GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
