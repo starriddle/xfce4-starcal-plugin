@@ -783,16 +783,27 @@ traditional_create_settings_block (CalSettingsStore *store)
         else state->btn_down = b;
     }
     gtk_box_pack_start (GTK_BOX (listrow), btns, FALSE, FALSE, 0);
-    /* TreeView 最小高 = 4 按钮堆叠高（验收调整批次 F10：与世界时钟按钮
-     * 列同高；自然高仍 = 全部行，随条目数量/内容自适应） */
+    /* TreeView 最小高 = 对应右侧按钮堆叠高（验收调整批次 F10：各按钮
+     * 自然高之和 + 间距；按钮未 show 时 GtkBox 量高跳过子件——批次 H
+     * 教训，故逐按钮量算。自然高仍 = 全部行，随条目数量/内容自适应） */
     {
-        GList *cb = gtk_container_get_children (GTK_CONTAINER (btns));
-        gint b1 = 0;
+        GList *cb;
+        gint sum = 0;
+        guint n = 0;
 
-        if (cb != NULL)
+        for (cb = gtk_container_get_children (GTK_CONTAINER (btns));
+             cb != NULL; cb = cb->next)
+        {
+            gint b1;
+
             gtk_widget_get_preferred_height (GTK_WIDGET (cb->data), NULL, &b1);
+            sum += b1;
+            n++;
+        }
         g_list_free (cb);
-        gtk_widget_set_size_request (state->treeview, -1, 4 * b1 + 3 * 4);
+        if (n > 0)
+            gtk_widget_set_size_request (state->treeview, -1,
+                                         sum + 4 * (gint) (n - 1));
     }
     gtk_box_pack_start (GTK_BOX (block), listrow, FALSE, FALSE, 0);
 
