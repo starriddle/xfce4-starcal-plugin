@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
- * core/format.h - 格式引擎：预设定义与时间格式化渲染
+ * core/format.h - 格式引擎：时间格式化渲染
+ *
+ * （阶段 10：显示格式下拉改 默认/自定义 双态，预设表撤销——格式选择
+ * 语义移入 settings-dialog 的 mode 行与 settings-store 的 *-mode 键）
  */
 
 #ifndef __CAL_FORMAT_H__
@@ -10,22 +13,6 @@
 #include <glib/gi18n.h>
 
 G_BEGIN_DECLS
-
-/* 单个显示格式预设（id 用于设置存储；display_name 供设置界面显示，用 N_ 标记翻译） */
-typedef struct
-{
-    const gchar *id;
-    const gchar *format;
-    const gchar *display_name;
-} CalFormatPreset;
-
-/* 预设列表；@length 返回条目数，可为 NULL */
-const CalFormatPreset *
-cal_format_get_presets (gsize *length);
-
-/* 按 id 查预设；未找到返回 NULL（自定义格式不在此列） */
-const CalFormatPreset *
-cal_format_lookup_preset (const gchar *id);
 
 /*
  * 用 @format 渲染 @now（g_date_time_format 包装）。

@@ -7,40 +7,6 @@
 
 #include <string.h>
 
-/* 预设定义表（display_name 用 N_ 标记，使用处经 _() 翻译） */
-static const CalFormatPreset cal_format_presets[] =
-{
-    { "24h",      "%H:%M",           N_("24-hour")        },
-    { "12h",      "%I:%M %p",        N_("12-hour")        },
-    { "seconds",  "%H:%M:%S",        N_("With seconds")   },
-    { "datetime", "%Y-%m-%d %H:%M",  N_("Date and time")  },
-};
-
-const CalFormatPreset *
-cal_format_get_presets (gsize *length)
-{
-    if (length != NULL)
-        *length = G_N_ELEMENTS (cal_format_presets);
-    return cal_format_presets;
-}
-
-const CalFormatPreset *
-cal_format_lookup_preset (const gchar *id)
-{
-    gsize i;
-
-    if (id == NULL)
-        return NULL;
-
-    for (i = 0; i < G_N_ELEMENTS (cal_format_presets); i++)
-    {
-        if (g_strcmp0 (cal_format_presets[i].id, id) == 0)
-            return &cal_format_presets[i];
-    }
-
-    return NULL;
-}
-
 gchar *
 cal_format_render (GDateTime *now,
                    const gchar *format)

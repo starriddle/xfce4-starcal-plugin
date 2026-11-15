@@ -2,12 +2,14 @@
 /*
  * panel-plugin/settings-dialog.c - 设置对话框实现
  *
- * 布局（XfceTitledDialog，单页"外观"）：
- *   显示格式:   [预设下拉]        ← 预设选取回填输入框
- *               [格式串输入框]    ← 手输/修改即写 store（自定义）
- *   [x] 显示悬浮提示
- *   悬浮提示格式: [预设下拉]
- *               [格式串输入框]
+ * 布局（XfceTitledDialog，单页"外观"，阶段 10 改版）：
+ *   顶部信息行：插件名+版本（左）| 语言选择（右）——见提交 3
+ *   ① 面板标签：面板字体行 / 标签格式（默认|自定义+输入框）/
+ *               显示提示勾选框 / 提示格式（默认|自定义+输入框）
+ *   ② 弹窗布局：弹窗字体行 + 模块单列表（启用|模块|栏别）
+ *   ③ 月历面板 / ④ 世界时钟 / ⑤ 节日选择
+ * 格式行双态：默认 = 输入框显示内置默认格式串且不可编辑；自定义 =
+ * 显示上一次自定义值（从未自定义则空）且可编辑；mode 与值分离持久化。
  * 所有变更即时生效（store → xfconf；store notify → 面板按钮）。
  */
 
@@ -18,9 +20,12 @@
 
 #include <libxfce4ui/libxfce4ui.h>
 
-#include "core/format.h"
+/* 格式行双态的 mode id（与 settings-store 的 *-format-mode 键值一致） */
+#define MODE_ID_DEFAULT "default"
+#define MODE_ID_CUSTOM  "custom"
 
-#define CUSTOM_COMBO_ID "custom"
+/* 行控件标记：该行属于提示格式（写 tooltip 组键）还是标签格式 */
+#define CAL_ROW_TOOLTIP "cal-tooltip-row"
 
 typedef struct
 {
@@ -70,39 +75,65 @@ cal_settings_dialog_entry_of (CalSettingsDialog *dialog,
 }
 
 static void
-cal_settings_dialog_write_format (CalSettingsDialog *dialog,
-                                  gboolean tooltip,
-                                  const gchar *format)
+cal_settings_dialog_write_format_value (CalSettingsDialog *dialog,
+                                        gboolean tooltip,
+                                        const gchar *value)
 {
     if (tooltip)
-        g_object_set (G_OBJECT (dialog->store), "tooltip-format", format, NULL);
+        cal_settings_store_set_tooltip_format (dialog->store, value);
     else
-        g_object_set (G_OBJECT (dialog->store), "label-format", format, NULL);
+        cal_settings_store_set_label_format (dialog->store, value);
 }
 
-/* 按格式串同步下拉选择：匹配预设则选中，否则选中"自定义" */
 static void
-cal_settings_dialog_sync_combo (CalSettingsDialog *dialog,
-                                gboolean tooltip,
-                                const gchar *format)
+cal_settings_dialog_write_format_mode (CalSettingsDialog *dialog,
+                                       gboolean tooltip,
+                                       const gchar *mode)
 {
-    const CalFormatPreset *presets;
-    const gchar *active_id = CUSTOM_COMBO_ID;
-    gsize n = 0, i;
+    if (tooltip)
+        cal_settings_store_set_tooltip_format_mode (dialog->store, mode);
+    else
+        cal_settings_store_set_label_format_mode (dialog->store, mode);
+}
 
-    presets = cal_format_get_presets (&n);
-    for (i = 0; i < n; i++)
-    {
-        if (g_strcmp0 (presets[i].format, format) == 0)
-        {
-            active_id = presets[i].id;
-            break;
-        }
-    }
+static const gchar *
+cal_settings_dialog_default_format_text (CalSettingsDialog *dialog,
+                                         gboolean tooltip)
+{
+    (void) dialog;
+    return tooltip ? cal_settings_store_get_default_tooltip_format ()
+                   : cal_settings_store_get_default_format ();
+}
+
+static const gchar *
+cal_settings_dialog_stored_format_value (CalSettingsDialog *dialog,
+                                         gboolean tooltip)
+{
+    const gchar *value = tooltip
+        ? cal_settings_store_get_tooltip_format (dialog->store)
+        : cal_settings_store_get_label_format (dialog->store);
+
+    return value != NULL ? value : "";
+}
+
+/* store → UI：按 mode 回填一行（下拉选中项、输入框内容与可编辑性） */
+static void
+cal_settings_dialog_sync_mode_row (CalSettingsDialog *dialog,
+                                   gboolean tooltip)
+{
+    const gchar *mode = tooltip
+        ? cal_settings_store_get_tooltip_format_mode (dialog->store)
+        : cal_settings_store_get_label_format_mode (dialog->store);
+    gboolean custom = g_strcmp0 (mode, MODE_ID_CUSTOM) == 0;
+    GtkWidget *entry = cal_settings_dialog_entry_of (dialog, tooltip);
 
     dialog->updating++;
     gtk_combo_box_set_active_id (GTK_COMBO_BOX (cal_settings_dialog_combo_of (dialog, tooltip)),
-                                 active_id);
+                                 custom ? MODE_ID_CUSTOM : MODE_ID_DEFAULT);
+    gtk_entry_set_text (GTK_ENTRY (entry),
+                        custom ? cal_settings_dialog_stored_format_value (dialog, tooltip)
+                               : cal_settings_dialog_default_format_text (dialog, tooltip));
+    gtk_editable_set_editable (GTK_EDITABLE (entry), custom);
     dialog->updating--;
 }
 
@@ -111,18 +142,12 @@ static void
 cal_settings_dialog_sync (CalSettingsDialog *dialog)
 {
     dialog->updating++;
-    gtk_entry_set_text (GTK_ENTRY (dialog->format_entry),
-                        cal_settings_store_get_label_format (dialog->store));
-    gtk_entry_set_text (GTK_ENTRY (dialog->tooltip_entry),
-                        cal_settings_store_get_tooltip_format (dialog->store));
     gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (dialog->tooltip_check),
                                   cal_settings_store_get_tooltip_enabled (dialog->store));
     dialog->updating--;
 
-    cal_settings_dialog_sync_combo (dialog, FALSE,
-                                    cal_settings_store_get_label_format (dialog->store));
-    cal_settings_dialog_sync_combo (dialog, TRUE,
-                                    cal_settings_store_get_tooltip_format (dialog->store));
+    cal_settings_dialog_sync_mode_row (dialog, FALSE);
+    cal_settings_dialog_sync_mode_row (dialog, TRUE);
 }
 
 /* 周起始下拉重新同步（store 侧变化；布局列表 v1 不做外部反向同步） */
@@ -135,43 +160,36 @@ cal_settings_dialog_sync_week_start (CalSettingsDialog *dialog)
                               cal_settings_store_get_week_start (dialog->store));
 }
 
+/* 下拉切换：写 mode 键并整行回填（默认态回填默认串且不可编辑；
+ * 自定义态回显上一次自定义值并恢复可编辑） */
 static void
-cal_settings_dialog_combo_changed (GtkComboBox *combo,
-                                   CalSettingsDialog *dialog)
+cal_settings_dialog_mode_combo_changed (GtkComboBox *combo,
+                                        CalSettingsDialog *dialog)
 {
-    gboolean tooltip = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (combo), "cal-tooltip-row"));
-    const gchar *id;
-    const CalFormatPreset *preset;
+    gboolean tooltip = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (combo),
+                                                           CAL_ROW_TOOLTIP));
+    const gchar *id = gtk_combo_box_get_active_id (combo);
 
-    if (dialog->updating > 0)
+    if (dialog->updating > 0 || id == NULL)
         return;
 
-    id = gtk_combo_box_get_active_id (combo);
-    preset = cal_format_lookup_preset (id);
-    if (preset == NULL)
-        return;                     /* 选择"自定义"：保留输入框现值供编辑 */
-
-    dialog->updating++;             /* entry 回填时抑制其 changed 处理 */
-    gtk_entry_set_text (GTK_ENTRY (cal_settings_dialog_entry_of (dialog, tooltip)),
-                        preset->format);
-    dialog->updating--;
-
-    cal_settings_dialog_write_format (dialog, tooltip, preset->format);
+    cal_settings_dialog_write_format_mode (dialog, tooltip, id);
+    cal_settings_dialog_sync_mode_row (dialog, tooltip);
 }
 
+/* 输入框编辑：仅自定义态可编辑（默认态 editable=FALSE），写值键不动 mode */
 static void
-cal_settings_dialog_entry_changed (GtkEditable *editable,
-                                   CalSettingsDialog *dialog)
+cal_settings_dialog_mode_entry_changed (GtkEditable *editable,
+                                        CalSettingsDialog *dialog)
 {
-    gboolean tooltip = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (editable), "cal-tooltip-row"));
-    const gchar *text;
+    gboolean tooltip = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (editable),
+                                                           CAL_ROW_TOOLTIP));
 
     if (dialog->updating > 0)
         return;
 
-    text = gtk_entry_get_text (GTK_ENTRY (editable));
-    cal_settings_dialog_write_format (dialog, tooltip, text);
-    cal_settings_dialog_sync_combo (dialog, tooltip, text);
+    cal_settings_dialog_write_format_value (dialog, tooltip,
+                                            gtk_entry_get_text (GTK_ENTRY (editable)));
 }
 
 static void
@@ -234,59 +252,43 @@ cal_settings_dialog_on_destroy (GtkWidget *widget,
     g_slice_free (CalSettingsDialog, dialog);
 }
 
-/* 构建"格式"行（预设下拉 + 输入框同一行，阶段 6 U-1；tooltip 行 =
- * 勾选框 + "显示提示：" + 下拉 + 输入框），tooltip 标记存入控件数据。
- * 网格 4 列：row0 标签跨 0-1、下拉 2、输入 3；row1 勾选 0、标签 1、
- * 下拉 2、输入 3（下拉/输入列对齐）。 */
+/* 构建"默认/自定义"双态格式行（阶段 10，预设下拉撤销）：标签 + 下拉
+ * （默认|自定义）+ 输入框同一行（U-1 同行规则保留）。默认态 = 输入框
+ * 显示内置默认格式串且不可编辑；自定义态 = 显示上一次自定义值（从未
+ * 自定义则空）且可编辑。mode 键与值键分离持久化——默认态不清除自定义
+ * 值，切回自定义即回显（"上一次自定义格式"语义）。tooltip 标记存入
+ * 控件数据。网格 4 列：标签 1、下拉 2、输入 3。 */
 static void
-cal_settings_dialog_build_row (CalSettingsDialog *dialog,
-                               gboolean tooltip,
-                               GtkGrid *grid,
-                               gint row,
-                               const gchar *label_text)
+cal_settings_dialog_build_mode_row (CalSettingsDialog *dialog,
+                                    gboolean tooltip,
+                                    GtkGrid *grid,
+                                    gint row,
+                                    const gchar *label_text)
 {
     GtkWidget *label;
     GtkWidget *combo;
     GtkWidget *entry;
-    const CalFormatPreset *presets;
-    gsize n, i;
 
-    if (tooltip)
-    {
-        dialog->tooltip_check = gtk_check_button_new ();
-        gtk_grid_attach (grid, dialog->tooltip_check, 0, row, 1, 1);
-        g_signal_connect (G_OBJECT (dialog->tooltip_check), "toggled",
-                          G_CALLBACK (cal_settings_dialog_tooltip_toggled),
-                          dialog);
-        label = gtk_label_new (label_text);
-        gtk_grid_attach (grid, label, 1, row, 1, 1);
-    }
-    else
-    {
-        label = gtk_label_new (label_text);
-        gtk_grid_attach (grid, label, 1, row, 1, 1);
-    }
+    label = gtk_label_new (label_text);
     gtk_widget_set_halign (label, GTK_ALIGN_END);
+    gtk_grid_attach (grid, label, 1, row, 1, 1);
 
     combo = GTK_WIDGET (gtk_combo_box_text_new ());
-    g_object_set_data (G_OBJECT (combo), "cal-tooltip-row", GINT_TO_POINTER (tooltip));
-
-    presets = cal_format_get_presets (&n);
-    for (i = 0; i < n; i++)
-        gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (combo), presets[i].id,
-                                   _(presets[i].display_name));
-    gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (combo), CUSTOM_COMBO_ID, _("Custom"));
-
+    g_object_set_data (G_OBJECT (combo), CAL_ROW_TOOLTIP, GINT_TO_POINTER (tooltip));
+    gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (combo), MODE_ID_DEFAULT,
+                               _("Default"));
+    gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (combo), MODE_ID_CUSTOM,
+                               _("Custom"));
     g_signal_connect (G_OBJECT (combo), "changed",
-                      G_CALLBACK (cal_settings_dialog_combo_changed), dialog);
+                      G_CALLBACK (cal_settings_dialog_mode_combo_changed), dialog);
     gtk_grid_attach (grid, combo, 2, row, 1, 1);
 
     entry = gtk_entry_new ();
     gtk_entry_set_width_chars (GTK_ENTRY (entry), 14);      /* U-1：同行缩小 */
     gtk_widget_set_hexpand (entry, TRUE);
-    g_object_set_data (G_OBJECT (entry), "cal-tooltip-row", GINT_TO_POINTER (tooltip));
+    g_object_set_data (G_OBJECT (entry), CAL_ROW_TOOLTIP, GINT_TO_POINTER (tooltip));
     g_signal_connect (G_OBJECT (entry), "changed",
-                      G_CALLBACK (cal_settings_dialog_entry_changed), dialog);
+                      G_CALLBACK (cal_settings_dialog_mode_entry_changed), dialog);
     gtk_grid_attach (grid, entry, 3, row, 1, 1);
 
     if (tooltip)
@@ -301,18 +303,18 @@ cal_settings_dialog_build_row (CalSettingsDialog *dialog,
     }
 }
 
-/* 字体行（阶段 6 U-1；验收反馈批 O 重设计）：勾选框 + 标签 + 展示件
- * 两态——未勾选 = "默认字体：" + 默认字体名+字号（只读标签，取自面板
- * 部件样式）；勾选 = "字体选择：" + GtkFontButton。即字体配置亦分
- * 启用与选择两部分（同传统历法模式）。仅对面板按钮文字与提示文字
- * 有效。 */
+/* 字体行（阶段 6 U-1 引入；阶段 10 通用化）：勾选框 + 静态标题 +
+ * 常驻 GtkFontButton。未勾选 = 按钮显示面板部件样式默认字体且禁点；
+ * 勾选 = 可选（阶段 10：两态文案撤销，标题恒为传入值，如"面板字体："）。
+ * 经属性名读写 store（面板/弹窗两套字体键复用同一构建器）。 */
 typedef struct
 {
     CalSettingsStore *store;
     GtkWidget *check;
     GtkWidget *font_button;     /* 常驻按钮：勾选显自定义字体，未勾选显
                                  * 默认字体（禁点） */
-    GtkWidget *state_label;     /* "默认字体：" / "字体选择：" */
+    gchar *font_prop;           /* store 字体值属性名（如 "panel-font"） */
+    gchar *font_enabled_prop;   /* store 启用开关属性名 */
     gchar *default_font;        /* 面板样式默认字体串 */
     gboolean   syncing;
 } CalFontRowState;
@@ -323,29 +325,36 @@ cal_font_row_state_free (gpointer data)
     CalFontRowState *state = data;
 
     g_clear_object (&state->store);
+    g_free (state->font_prop);
+    g_free (state->font_enabled_prop);
     g_free (state->default_font);
     g_slice_free (CalFontRowState, state);
 }
-
 
 /* 两态刷新（批 P：按钮常驻——未勾选显示默认字体并禁点，行高不变） */
 static void
 cal_font_row_update (CalFontRowState *state)
 {
-    gboolean custom = state->store != NULL
-        && cal_settings_store_get_panel_font_enabled (state->store);
+    gboolean enabled = FALSE;
+    gchar *font = NULL;
+
+    if (state->store != NULL)
+    {
+        g_object_get (G_OBJECT (state->store),
+                      state->font_enabled_prop, &enabled,
+                      state->font_prop, &font,
+                      NULL);
+    }
 
     /* 批 R：程序化 set_font 会触发 font-set 信号 → syncing 防护，
      * 否则默认字体串会覆盖用户已存的自定义字体配置 */
     state->syncing = TRUE;
-    gtk_font_chooser_set_font (
-        GTK_FONT_CHOOSER (state->font_button),
-        custom ? cal_settings_store_get_panel_font (state->store)
-               : state->default_font);
+    gtk_font_chooser_set_font (GTK_FONT_CHOOSER (state->font_button),
+                               (enabled && font != NULL && *font != '\0')
+                                   ? font : state->default_font);
     state->syncing = FALSE;
-    gtk_widget_set_sensitive (state->font_button, custom);
-    gtk_label_set_text (GTK_LABEL (state->state_label),
-                        custom ? _ ("Selected font:") : _ ("Default font:"));
+    gtk_widget_set_sensitive (state->font_button, enabled);
+    g_free (font);
 }
 
 static void
@@ -354,8 +363,9 @@ on_font_check_toggled (GtkToggleButton *check, CalFontRowState *state)
     (void) check;
     if (state->syncing || state->store == NULL)
         return;
-    cal_settings_store_set_panel_font_enabled (
-        state->store, gtk_toggle_button_get_active (check));
+    g_object_set (G_OBJECT (state->store),
+                  state->font_enabled_prop,
+                  gtk_toggle_button_get_active (check), NULL);
     cal_font_row_update (state);
 }
 
@@ -364,32 +374,40 @@ on_font_button_font_set (GtkFontButton *button, CalFontRowState *state)
 {
     if (state->syncing || state->store == NULL)
         return;
-    cal_settings_store_set_panel_font (state->store,
-                                 gtk_font_chooser_get_font (
-                                     GTK_FONT_CHOOSER (button)));
+    g_object_set (G_OBJECT (state->store), state->font_prop,
+                  gtk_font_chooser_get_font (GTK_FONT_CHOOSER (button)),
+                  NULL);
 }
 
 static void
 cal_settings_dialog_build_font_row (CalSettingsDialog *dialog,
                                     GtkGrid *grid,
-                                    gint row)
+                                    gint row,
+                                    const gchar *title,
+                                    const gchar *font_prop,
+                                    const gchar *font_enabled_prop)
 {
     CalFontRowState *state = g_slice_new0 (CalFontRowState);
     GtkWidget *button;
+    GtkWidget *title_label;
     PangoFontDescription *default_desc = NULL;
     GtkStyleContext *ctx;
+    gboolean enabled = FALSE;
 
     state->store = g_object_ref (dialog->store);
+    state->font_prop = g_strdup (font_prop);
+    state->font_enabled_prop = g_strdup (font_enabled_prop);
 
     state->check = gtk_check_button_new ();
-    gtk_toggle_button_set_active (
-        GTK_TOGGLE_BUTTON (state->check),
-        cal_settings_store_get_panel_font_enabled (dialog->store));
+    if (dialog->store != NULL)
+        g_object_get (G_OBJECT (dialog->store), font_enabled_prop,
+                      &enabled, NULL);
+    gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (state->check), enabled);
     gtk_grid_attach (grid, state->check, 0, row, 1, 1);
 
-    state->state_label = gtk_label_new (_ ("Default font:"));
-    gtk_widget_set_halign (state->state_label, GTK_ALIGN_END);
-    gtk_grid_attach (grid, state->state_label, 1, row, 1, 1);
+    title_label = gtk_label_new (title);
+    gtk_widget_set_halign (title_label, GTK_ALIGN_END);
+    gtk_grid_attach (grid, title_label, 1, row, 1, 1);
 
     /* 默认字体：取面板部件样式（面板偏好里的字体即按钮实际默认） */
     ctx = gtk_widget_get_style_context (GTK_WIDGET (dialog->plugin));
@@ -1095,20 +1113,35 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     body = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
     gtk_container_set_border_width (GTK_CONTAINER (body), 12);
 
-    /* ── 五分块（阶段 6 U-1，design.md §3.22）────────────────── */
+    /* ── 五分块（阶段 10 重排：弹窗布局提前至第二位）──────────── */
 
-    /* ① 面板时间 */
+    /* ① 面板标签 */
     gtk_box_pack_start (GTK_BOX (body),
-                        cal_settings_dialog_section_header (_ ("Panel time")),
+                        cal_settings_dialog_section_header (_ ("Panel label")),
                         FALSE, FALSE, 0);
     grid = gtk_grid_new ();
     gtk_grid_set_row_spacing (GTK_GRID (grid), 6);
     gtk_grid_set_column_spacing (GTK_GRID (grid), 8);
-    cal_settings_dialog_build_row (dialog, FALSE, GTK_GRID (grid), 0,
-                                   _ ("Display format:"));
-    cal_settings_dialog_build_row (dialog, TRUE, GTK_GRID (grid), 1,
-                                   _ ("Tooltip format:"));
-    cal_settings_dialog_build_font_row (dialog, GTK_GRID (grid), 2);
+    cal_settings_dialog_build_font_row (dialog, GTK_GRID (grid), 0,
+                                        _ ("Panel font:"),
+                                        "panel-font", "panel-font-enabled");
+    cal_settings_dialog_build_mode_row (dialog, FALSE, GTK_GRID (grid), 1,
+                                        _ ("Label format:"));
+    /* 显示提示（阶段 10：勾选框补文案，自提示格式行拆出单列一行） */
+    {
+        GtkWidget *check = gtk_check_button_new_with_label (_ ("Show tooltip"));
+
+        gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (check),
+                                      cal_settings_store_get_tooltip_enabled (dialog->store));
+        gtk_widget_set_halign (check, GTK_ALIGN_START);
+        gtk_grid_attach (GTK_GRID (grid), check, 1, 2, 1, 1);
+        g_signal_connect (G_OBJECT (check), "toggled",
+                          G_CALLBACK (cal_settings_dialog_tooltip_toggled),
+                          dialog);
+        dialog->tooltip_check = check;
+    }
+    cal_settings_dialog_build_mode_row (dialog, TRUE, GTK_GRID (grid), 3,
+                                        _ ("Tooltip format:"));
     gtk_box_pack_start (GTK_BOX (body), grid, FALSE, FALSE, 0);
 
     /* 空行高度 = 实际行高（批 R3 用户公式：行高 + 2×行间距——前后各
@@ -1116,7 +1149,24 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     gtk_widget_get_preferred_height (dialog->format_entry, NULL,
                                      &dialog->section_row_height);
 
-    /* ② 月历面板 */
+    /* ② 弹窗布局 */
+    {
+        GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Popup layout"));
+        GtkWidget *spacer = gtk_label_new (NULL);
+
+        /* 空行（批 R3 公式：行高 + 前后各 6px 行间距） */
+        gtk_widget_set_size_request (spacer, -1,
+                                     dialog->section_row_height);
+        gtk_box_pack_start (GTK_BOX (body), spacer, FALSE, FALSE, 0);
+        gtk_box_pack_start (GTK_BOX (body), hdr, FALSE, FALSE, 0);
+    }
+    {
+        GtkWidget *layout_block = cal_settings_dialog_build_layout (dialog);
+
+        gtk_box_pack_start (GTK_BOX (body), layout_block, TRUE, TRUE, 0);
+    }
+
+    /* ③ 月历面板 */
     {
         GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Month calendar"));
         GtkWidget *spacer = gtk_label_new (NULL);
@@ -1152,7 +1202,7 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
         }
     }
 
-    /* ③ 世界时钟 */
+    /* ④ 世界时钟 */
     {
         GtkWidget *hdr = cal_settings_dialog_section_header (_ ("World clock"));
         GtkWidget *spacer = gtk_label_new (NULL);
@@ -1171,7 +1221,7 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
             gtk_box_pack_start (GTK_BOX (body), block, TRUE, TRUE, 0);
     }
 
-    /* ④ 节日选择 */
+    /* ⑤ 节日选择 */
     {
         GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Festival selection"));
         GtkWidget *spacer = gtk_label_new (NULL);
@@ -1188,23 +1238,6 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
 
         if (block != NULL)
             gtk_box_pack_start (GTK_BOX (body), block, TRUE, TRUE, 0);
-    }
-
-    /* ⑤ 窗口布局 */
-    {
-        GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Window layout"));
-        GtkWidget *spacer = gtk_label_new (NULL);
-
-        /* 空行（批 R3 公式：行高 + 前后各 6px 行间距） */
-        gtk_widget_set_size_request (spacer, -1,
-                                     dialog->section_row_height);
-        gtk_box_pack_start (GTK_BOX (body), spacer, FALSE, FALSE, 0);
-        gtk_box_pack_start (GTK_BOX (body), hdr, FALSE, FALSE, 0);
-    }
-    {
-        GtkWidget *layout_block = cal_settings_dialog_build_layout (dialog);
-
-        gtk_box_pack_start (GTK_BOX (body), layout_block, TRUE, TRUE, 0);
     }
 
     {
