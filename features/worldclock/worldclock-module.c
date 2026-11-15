@@ -205,6 +205,11 @@ wc_rebuild_rows (CalSettingsStore *store, GtkWidget *rows_box)
             gtk_grid_set_column_homogeneous (GTK_GRID (current_grid), TRUE);
             if (per_row > 1)
                 gtk_grid_set_column_spacing (GTK_GRID (current_grid), 12);
+            /* 行 Grid 必须横向扩展到模块全宽：列均分只在单个 Grid 内部
+             * 生效，各行 Grid 各自等于自身自然宽的话，末行单格 Grid 宽
+             * 仍只有一格、列位不对齐（首轮修正未生效的根因）。hexpand
+             * 使所有行 Grid 等宽 → 列几何跨行一致 */
+            gtk_widget_set_hexpand (current_grid, TRUE);
             gtk_box_pack_start (GTK_BOX (rows_box), current_grid,
                                 FALSE, FALSE, 0);
             in_row = 0;
@@ -344,12 +349,16 @@ wc_module_create (CalSettingsStore *store)
         gtk_grid_set_column_homogeneous (GTK_GRID (local_grid), TRUE);
         if (per_row > 1)
             gtk_grid_set_column_spacing (GTK_GRID (local_grid), 12);
+        /* 与城市行 Grid 同宽（模块全宽）——本地时间列位对齐的前提 */
+        gtk_widget_set_hexpand (local_grid, TRUE);
         local_cell = wc_city_cell_new (_ ("Local"), &time_label);
         state->local_time_label = time_label;
         gtk_grid_attach (GTK_GRID (local_grid), local_cell, 0, 0, 1, 1);
         gtk_box_pack_start (GTK_BOX (box), local_grid, FALSE, FALSE, 0);
     }
     state->rows_box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 2);
+    /* 与本地行 Grid 同宽（模块全宽）——城市行 Grid 扩展的承载体 */
+    gtk_widget_set_hexpand (state->rows_box, TRUE);
     /* 状态指针借宿行容器（时间格式变化路径经 rows_box 反查 state） */
     g_object_set_data (G_OBJECT (state->rows_box), "cal-wc-state", state);
     gtk_box_pack_start (GTK_BOX (box), state->rows_box, FALSE, FALSE, 0);
