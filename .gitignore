@@ -8,3 +8,4 @@ build.*/
 *.gmo
 *.pot
 *.desktop
+po/*.po~

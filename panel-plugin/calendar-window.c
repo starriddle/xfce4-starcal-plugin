@@ -88,7 +88,7 @@ static gboolean cal_calendar_window_on_configure (GtkWidget *widget,
                                                   CalCalendarWindow *window);
 static void cal_calendar_window_recenter_now (CalCalendarWindow *window);
 /* 面板（重）建后挂接面板内信号：网格选中日 → 右栏联动。
- * 分隔条已禁拖（2026-11-07），paned-position 持久化随之移除 */
+ * 分隔条已禁拖（2026-11-07），分隔条位置持久化随之移除（键于阶段 10 删） */
 static void
 cal_calendar_window_connect_panel (CalCalendarWindow *window)
 {

@@ -157,6 +157,7 @@ struct _CalFeature
 | `tooltip-format` | string | `%Y-%m-%d %A %H:%M:%S` |
 
 - 阶段 3 追加：`traditional-calendar`、`week-start`、`day-text-priority`、`popup-layout`（**阶段 4 升级 v2 编码**，见 §3.19）、`paned-position`（见 §3.12；原 `traditional-enabled` 已合并入下拉取消）；阶段 4 追加：`worldclock-entries`（**单字符串**，元素 `名称|时区 id` 以换行符分隔——批次 J 由字符串数组改定，见 §3.20）、`worldclock-per-row`（int，1|2，默认 1）。
+- **阶段 10 键名精修与统一列表编码**（不做旧配置兼容，出厂商路径重置；完整键总表见 `panel-plugin/settings-store.h`，设计见 §3.23）：`/format`→`/label-format`（+`/label-format-mode`）、`/day-text-priority`→`/festival-categories`、`/worldclock-entries`→`/worldclock-cities`、`/popup-layout`→`/popup-modules`、`/font`→`/panel-font`、`/font-enabled`→`/panel-font-enabled`；删除死键 `/paned-position`；新增 `/popup-font`、`/popup-font-enabled`、`/language`、`/tooltip-format-mode`。
 - SettingsStore 为 GObject，属性与 xfconf 双向同步；视图只连 store 信号，不直接碰 xfconf。
 
 ### 3.8 设置对话框
@@ -244,6 +245,7 @@ typedef struct
 - meson `i18n` 模块：`i18n.gettext()` 合并 pot；desktop 文件用 `i18n.merge_file()` 本地化。
 - 面板"添加插件"列表中的显示名/注释来自 desktop 文件，同样可翻译。
 - 阶段 3 新增翻译串：节日名、历法显示名、设置区块标题（"传统历法"、"周起始"）、星期表头（取自 locale 的 %a 生成，不硬编码）。
+- **阶段 10 展示语言选择**（`/language` + `core/i18n`）：插件级语言覆盖（默认=系统语言，不受支持自动回退英文；机制与生命周期见 §3.23）。
 
 ### 3.14 日历网格交互细节
 - 鼠标：单击格=选中该日（含邻月灰显日，选中后跳转该月）；滚轮上/下=上/下一月；顶部 `< 年月 >` 导航——`◀`/`▶` 翻上月/下月（2026-11-07 由 ‹› 更换为常规字号实心三角），导航行右侧**"今日"按钮**（点击切回当前月并选中当天）；**点击年月字符串弹出年月选择器**（用户确认）：并排两个 GtkSpinButton（2026-11-14 改版定稿，替代原双下拉——手动输入 + 滚轮/右侧内嵌上下箭头步进 ±1、键盘 ↑/↓ ±1、PageUp/PageDown ±10；月份显示 1–12，输入前置零合法并自动规范化；边界钳制无联动进位；年份 1900–2100 = 农历表范围；非法输入（非数字/非整数/越界）实时 error 红框 + 悬停范围 tooltip（非数字字符键入/粘贴被控件 numeric 过滤，红框实际覆盖空/越界）；应用仅回车/确定（且两框输入均合法），非法时无效（红框保留）；失焦/键盘/箭头步进遇非法文本（空/越界）原生钳制到有效范围最近边界（默认 ALWAYS 策略），滚轮经 scroll-event 接管先提交再步进（批次 A2，与其他步进源一致）；取消/Esc/点击选择器外 = 收起不应用），打开时重置为当前显示年月并聚焦年份框，下方"确定/取消"按钮——确定在两框输入均合法时切换到所选年月并关闭、取消保持原样，两者点击后均关闭选择器回到月历（`Esc` 亦可关闭）。
@@ -667,6 +669,46 @@ enable = false
 | **B 弹窗调整** | U-2 + U-3 + U-5 | meson test + 离屏渲染 |
 | **C 详情格式** | U-4（含干支月/日推算与测试） | meson test（干支锚点）+ 手测样例 |
 | **D 收尾** | i18n + 文档 + checklist stage6 + 回归 | 全量 meson test → 交用户验收 |
+
+### 3.23 阶段 10 设置界面改版（2026-11-16；需求与决策记录见 plan.md 阶段 10）
+
+**配置政策（用户定夺）**：不做任何旧配置兼容——改版后以"移除插件重加"（出厂商路径，§3.7 面板递归 reset）重置，一切按新配置逻辑来；settings-store 内既有迁移代码（traditional "none" 拆分、font→enabled 派生）随之移除，仅保留旧频道一次性清空（清死数据）。借此对全部键名精修（表见 `panel-plugin/settings-store.h` 总表注释）：
+`/format`→`/label-format`（+新增 `/label-format-mode`）、`/tooltip-format` 保留（+新增 `/tooltip-format-mode`）、`/day-text-priority`→`/festival-categories`、`/worldclock-entries`→`/worldclock-cities`、`/popup-layout`→`/popup-modules`（三列表键名统一风格 = 域前缀+列表项复数名词）、`/font`→`/panel-font`、`/font-enabled`→`/panel-font-enabled`（弹窗字体加入后原名不指代明确）、删除死键 `/paned-position`；新增 `/popup-font`、`/popup-font-enabled`、`/language`。值键 `label-format`/`tooltip-format` 默认改空串（仅存自定义值）；内置默认 `%H:%M`→`%Y-%m %H:%M`、tooltip `%Y-%m-%d %A %H:%M:%S`→`%c`（有效格式 = mode=custom 且值非空 ? 值 : 默认，由 store 组装，tick 秒检测随之）。
+
+**统一列表编码（三个列表板块共用一套约定）**：
+- 单键表达一个设置列表；元素间 `\n` 分隔；元素内字段间 `|` 分隔；**末段恒为标志 `1`/`0`**（启用/显示）；顺序 = 存储顺序。
+- 段序：世界时钟/节日 = 启用组在前、停用组在后；弹窗布局 = 左栏启用→右栏启用→左栏停用→右栏停用（**启用为主分组、栏别次级**——用户定夺：先关注启用的模块再看分栏）。
+- 解析**从右往左取结构字段、剩余归最左自由文本字段**：世界时钟名称可含 `|`（如 `东京|1|Asia/Tokyo|1` → 名称 `东京|1`）；布局/节日字段均为代码内部 slug 不含 `|`。元素分隔 `\n` 安全（城市名称来自 GtkEntry 单行输入）。
+- 严格解析：段数不足/标志非法 → 警告跳过该元素（不中断）；**不做任何旧格式兼容**。空串 = 空列表（节日 = 全停用〔阶段 9 语义〕、世界时钟 = 无城市、布局 = 默认布局）。
+- 键名与元素格式：`/worldclock-cities` = `名称|时区|1/0`；`/festival-categories` = `类别id|1/0`；`/popup-modules` = `栏别L/R|模块id|1/0`（显式序号字段撤销，栏内序 = 元素位置，解析按栏独立计数）。
+
+**统一交互语法（三列表板块一致：单 TreeView + 勾选列 + 组移动，用户定夺）**：
+- 三块全部 TreeView（**全部显示表头，勾选列标题"启用"**；GtkListBox 移除——"映射前选中"修复 hack 两份副本随之一并清除）；世界时钟 4 列（启用|名称|IANA 时区|UTC 偏移量）、节日 2 列（启用|类别）、布局 3 列（启用|模块|栏别）。
+- 跨组动作统一语义 = "改属性 + 行落到新组末尾"（`gtk_list_store_move_before`）：世界时钟/节日勾选切换 = 启停+移到所属新组末尾；布局勾选 = 同栏内启停移段末、**↔ 单键切栏**（←/→ 合并，按行内栏别自动切到另一栏并移到目标栏对应段末尾，**停用行同样有效**——只改记住的栏别）。
+- ↑↓ 一律组内移动（相邻行组别不同即段边界，按钮禁用 + 操作双保险）；节日板块用户定夺**不设**置顶/置底，仅 ↑↓。
+- 停用 = 保留配置不显示：世界时钟停用城市保留名称/时区（重新勾选即恢复），布局停用模块保留栏别（重新启用回到原栏）——"停用 ≠ 删除"哲学贯穿。
+- 弹窗只消费启用行子序列（world-clock rebuild 跳过停用城市；build_panel 本就不构建 enabled=FALSE 模块），显示顺序 = 列表勾选序；store notify 即时生效。
+- 每次动作单键单 notify（弹窗/网格只重建一次）；commit 按行序直写（列表恒为规范段序，无分区逻辑）；refresh（重开设置）稳定分段填充，对非规范存储序（手工 xfconf 编辑）稳健。
+- 既有"统一交互契约"（批次 K/L：移动后保持选中、按钮态即时重算、列表不做 store 反向同步）全部保留；TreeView 化后"选中随行引用自动跟随、敏感态须显式刷新"（批次 K）语义不变。
+
+**面板标签板块（原"面板时间"）**：字体行移至第一行（两态文案撤销改静态"面板字体："，未勾选=按钮显示面板样式默认字体且禁点）；标签格式/提示格式改**默认/自定义双态**（下拉仅两项）——默认态 = 输入框显示内置默认格式串且 `editable=FALSE`；自定义态 = 显示上一次自定义值（从未自定义则空）且可编辑；**mode 键与值键分离持久化**（默认态不清除自定义值，切回自定义即回显）；显示提示勾选框补文案自提示格式行拆出单列一行（未勾选时提示格式行保持可用）。
+
+**弹窗字体（`/popup-font` + `/popup-font-enabled`）**：设置行在弹窗布局板块第一行（未勾选 = 系统默认字体和大小）。应用 = 每实例 `GtkCssProvider` 挂弹窗窗口自身 StyleContext（后代级联、多实例互不干扰；未启用载入空规则整体回退主题）：`#calendar-popup` = 基准字体/字号（family/size/style/weight 按需，非默认才写 style/weight）；`.cal-big` = 基准 **+2**（年月标签、今日按钮，calendar-grid 加类，未启用时无匹配规则 = 主题默认）；`.cal-sub` = 基准 **−2**（特异性压过静态表 80% 规则）。字号取 Pango 描述串（点数 → pt、绝对尺寸 → px）。没有特别说明的弹窗文本一律基准字号（含选择器 popover 等后代）。
+
+**顶部信息行与展示语言（`/language`）**：对话框内容最顶一行——左 = 插件名+版本（`_("Calendar")` + 新 `PLUGIN_VERSION` 宏）；右 = `语言：` + 下拉（选项 = `默认（实际生效语言）` 动态标签 + 语言表逐项〔母语名硬编码不翻译；表与 po/LINGUAS 同步维护，首批 zh_CN/English〕）。应用机制 = `core/i18n`（无 GTK 依赖）：构造期保存系统 `LANG`/`LANGUAGE` env 与语言链快照；显式语言覆盖 env 并 `setlocale(LC_ALL)` 候选（zh_CN 逐候选、en = C.UTF-8 保底必成功）；默认态恢复快照（系统语言不受支持时 gettext 自动回退英文 msgid）。**语言生命周期（用户定夺）**：添加插件 = 无键 → 默认；选择后 xfconf 持久化；插件重载（面板重启/重登录）构造期读键应用维持；移除重加（出厂商路径）回默认。**进程模型**：desktop `X-XFCE-Internal=false` → 插件独占 wrapper 进程（每实例一进程），env/setlocale 改动不外溢面板与其他插件，多实例语言各自独立。运行期生效链 = `notify::language` → 应用 locale → `cal_festival_data_reload()`（既有 API；类别/节日本地化名按新 locale 重解析，"reloaded" 信号带动网格/右栏刷新）→ 弹窗开着按布局重建路径整面板重建 → 面板按钮强制重渲染（`cal_panel_button_refresh`，%A 等随 LC_TIME）→ 设置对话框 idle 销毁重建（owner 槽位机制；notify 派生自对话框控件信号，销毁推迟到信号链之外）。
+
+**批次**（通用流程同前）：
+
+| 批次 | 内容 | 验证 |
+|------|------|------|
+| **A store** | 键名精修 + 统一编码载体 + 有效格式 getter + 迁移移除 | 全量零警告 + meson test |
+| **B 面板标签** | 双态格式行 + 字体行通用化 + 板块重排更名 + 预设撤销 | 全量零警告 + meson test |
+| **C 语言选择** | /language + core/i18n + 顶部信息行 + 全 UI 生效路径 | 全量零警告 + meson test + 语言手测 |
+| **D 弹窗字体** | calendar-window CSS + grid cal-big + 设置行 | 全量零警告 + meson test + 字号手测 |
+| **E 世界时钟** | enabled + 严格三段式 + 4 列勾选树 + 模块过滤 | 含 entries-flags 等新用例 |
+| **F 节日选择** | 单树勾选化 + ↑↓ + festival-categories + 启用序 getter | 含勾选回写断言 |
+| **G 弹窗布局** | 单树三列 + ↔/↑/↓ + popup-modules 统一编码 | 含布局解析/构建新格式用例 |
+| **H 收尾** | i18n + 文档 + checklist stage10 + 回归 | 全量 meson test → 交用户验收 |
 
 ## 4. 构建与安装
 
