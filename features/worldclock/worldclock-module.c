@@ -167,7 +167,9 @@ wc_rebuild_rows (CalSettingsStore *store, GtkWidget *grid)
 
     encoded = cal_settings_store_get_worldclock_cities (store);
     entries = cal_worldclock_entries_parse (encoded);
-    slot = 1;
+    /* 城市格从下一行起排（F10 用户定夺：首行只有"本地"，双列版式下
+     * 第一行第二列不插入城市）——跳过第 0 行剩余格位 */
+    slot = per_row;
     for (i = 0; i < entries->len; i++)
     {
         CalWorldclockEntry *entry = g_ptr_array_index (entries, i);
