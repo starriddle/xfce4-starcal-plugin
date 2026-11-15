@@ -32,6 +32,7 @@ conf = configuration_data()
 conf.set_quoted('GETTEXT_PACKAGE', meson.project_name())
 conf.set_quoted('LOCALEDIR', join_paths(prefix, get_option('localedir')))
 conf.set_quoted('FESTIVAL_DATADIR', join_paths(prefix, get_option('datadir'), 'xfce4-calendar-plugin', 'festivals'))
+conf.set_quoted('PLUGIN_VERSION', meson.project_version())
 configure_file(
     input: 'config.h.in',
     output: 'config.h',
@@ -77,6 +78,7 @@ plugin_sources = files(
     'panel-plugin/settings-dialog.c',
     'core/format.c',
     'core/clock.c',
+    'core/i18n.c',
     'features/features.c',
     'features/traditional/chinese-lunar.c',
     'features/traditional/festival-data.c',

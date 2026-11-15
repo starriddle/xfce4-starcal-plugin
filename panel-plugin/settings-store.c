@@ -25,6 +25,7 @@
 #define XFCONF_PROP_PANEL_FONT_ENABLED "/panel-font-enabled"
 #define XFCONF_PROP_POPUP_FONT        "/popup-font"
 #define XFCONF_PROP_POPUP_FONT_ENABLED "/popup-font-enabled"
+#define XFCONF_PROP_LANGUAGE          "/language"
 
 #define MODE_DEFAULT "default"
 #define MODE_CUSTOM  "custom"
@@ -57,6 +58,8 @@ struct _CalSettingsStore
     gchar *panel_font;          /* 面板字体（Pango 描述串） */
     gboolean popup_font_enabled;        /* 弹窗字体启用开关 */
     gchar *popup_font;          /* 弹窗字体（Pango 描述串） */
+    gchar *language;            /* 展示语言："" = 默认（系统语言）；
+                                 * 否则语言码（core/i18n 语言表） */
 };
 
 enum
@@ -79,6 +82,7 @@ enum
     PROP_PANEL_FONT_ENABLED,
     PROP_POPUP_FONT,
     PROP_POPUP_FONT_ENABLED,
+    PROP_LANGUAGE,
     N_PROPS
 };
 
@@ -185,6 +189,10 @@ cal_settings_store_get_property (GObject *object,
             g_value_set_boolean (value, store->popup_font_enabled);
             break;
 
+        case PROP_LANGUAGE:
+            g_value_set_string (value, store->language);
+            break;
+
         default:
             G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
             break;
@@ -286,6 +294,13 @@ cal_settings_store_set_property (GObject *object,
             store->popup_font_enabled = g_value_get_boolean (value);
             break;
 
+        case PROP_LANGUAGE:
+            g_clear_pointer (&store->language, g_free);
+            store->language = g_value_dup_string (value);
+            if (store->language == NULL)
+                store->language = g_strdup ("");
+            break;
+
         default:
             G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
             break;
@@ -352,6 +367,9 @@ cal_settings_store_class_init (CalSettingsStoreClass *klass)
     cal_settings_store_props[PROP_POPUP_FONT_ENABLED] =
         g_param_spec_boolean ("popup-font-enabled", NULL, NULL, FALSE,
                               G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_LANGUAGE] =
+        g_param_spec_string ("language", NULL, NULL, "",
+                             G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
     g_object_class_install_properties (object_class, N_PROPS, cal_settings_store_props);
 }
@@ -378,6 +396,7 @@ cal_settings_store_init (CalSettingsStore *store)
     store->panel_font = g_strdup ("");
     store->popup_font_enabled = FALSE;
     store->popup_font = g_strdup ("");
+    store->language = g_strdup ("");
 }
 
 CalSettingsStore *
@@ -451,6 +470,8 @@ cal_settings_store_new (XfcePanelPlugin *plugin)
     xfconf_g_property_bind (store->channel, XFCONF_PROP_POPUP_FONT_ENABLED,
                             G_TYPE_BOOLEAN, G_OBJECT (store),
                             "popup-font-enabled");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_LANGUAGE,
+                            G_TYPE_STRING, G_OBJECT (store), "language");
 
     return store;
 }
@@ -751,4 +772,22 @@ cal_settings_store_set_popup_font (CalSettingsStore *store, const gchar *font)
 {
     g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
     g_object_set (store, "popup-font", font != NULL ? font : "", NULL);
+}
+
+/* ── 展示语言 ─────────────────────────────────────────────────── */
+
+/* 语言生命周期（用户定夺）：添加即默认；选择后 xfconf 持久化；
+ * 插件重载构造期读键应用维持；移除重加（出厂商路径）回默认 */
+const gchar *
+cal_settings_store_get_language (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
+    return store->language;
+}
+
+void
+cal_settings_store_set_language (CalSettingsStore *store, const gchar *lang)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "language", lang != NULL ? lang : "", NULL);
 }

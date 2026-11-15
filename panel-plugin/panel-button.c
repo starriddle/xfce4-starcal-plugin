@@ -332,6 +332,19 @@ cal_panel_button_get_format (CalPanelButton *button)
     return button->format;
 }
 
+/* 立即重渲染一次（语言切换后 %A 等随新 locale；平时由 tick 驱动） */
+void
+cal_panel_button_refresh (CalPanelButton *button)
+{
+    GDateTime *now;
+
+    g_return_if_fail (button != NULL);
+
+    now = g_date_time_new_now_local ();
+    cal_panel_button_render (button, now);
+    g_date_time_unref (now);
+}
+
 void
 cal_panel_button_set_tooltip_enabled (CalPanelButton *button,
                                       gboolean enabled)

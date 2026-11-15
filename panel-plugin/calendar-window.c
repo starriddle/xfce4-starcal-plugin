@@ -164,6 +164,11 @@ cal_calendar_window_connect_store (CalCalendarWindow *window)
     g_signal_connect (G_OBJECT (window->store), "notify::festival-categories",
                       G_CALLBACK (cal_calendar_window_on_sources_changed),
                       window);
+    /* 语言切换 → 整面板重建（复用布局重建路径，模块文案随新语言装配；
+     * 弹窗未创建时 no-op，首次构建即为当前语言） */
+    g_signal_connect (G_OBJECT (window->store), "notify::language",
+                      G_CALLBACK (cal_calendar_window_on_layout_changed),
+                      window);
     /* 节日数据热重载 → 右栏即时刷新（网格模块已自行接线重建） */
     g_signal_connect (cal_festival_data_get_default (),
                       CAL_FESTIVAL_DATA_SIGNAL_RELOADED,

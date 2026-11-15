@@ -46,6 +46,7 @@ G_DECLARE_FINAL_TYPE (CalSettingsStore, cal_settings_store, CAL, SETTINGS_STORE,
  * /panel-font-enabled  bool    FALSE  面板字体启用开关
  * /popup-font          string  ""     弹窗字体（Pango 描述串）
  * /popup-font-enabled  bool    FALSE  弹窗字体启用开关
+ * /language            string  ""     展示语言（"" = 默认；否则语言码）
  *
  * 统一列表编码的编解码位于各消费模块（worldclock.c / popup-modules.c /
  * settings 对话框各块）；store 只承载字符串。
@@ -211,6 +212,16 @@ cal_settings_store_get_popup_font (CalSettingsStore *store);
 
 void
 cal_settings_store_set_popup_font (CalSettingsStore *store, const gchar *font);
+
+/* ── 展示语言 ─────────────────────────────────────────────────── */
+
+/* 展示语言："" = 默认（系统语言，不受支持自动回退英文）；否则语言码
+ * （core/i18n 语言表，与 po/LINGUAS 一致）。生命周期见 core/i18n.h */
+const gchar *
+cal_settings_store_get_language (CalSettingsStore *store);
+
+void
+cal_settings_store_set_language (CalSettingsStore *store, const gchar *lang);
 
 G_END_DECLS
 

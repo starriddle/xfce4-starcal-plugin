@@ -4,5 +4,6 @@
 #mesondefine GETTEXT_PACKAGE
 #mesondefine LOCALEDIR
 #mesondefine FESTIVAL_DATADIR
+#mesondefine PLUGIN_VERSION
 
 #endif /* !__CAL_CONFIG_H__ */

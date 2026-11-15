@@ -28,6 +28,10 @@ cal_panel_button_new (XfcePanelPlugin *plugin, CalSettingsStore *store);
 GtkWidget *
 cal_panel_button_get_widget (CalPanelButton *button);
 
+/* 立即重渲染一次（语言切换后 %A 等随新 locale；平时由 tick 驱动） */
+void
+cal_panel_button_refresh (CalPanelButton *button);
+
 /* 设置主显示格式；刷新间隔自动跟随（含秒 1s，否则 60s） */
 void
 cal_panel_button_set_format (CalPanelButton *button,

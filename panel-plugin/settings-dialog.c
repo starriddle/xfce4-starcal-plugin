@@ -15,8 +15,12 @@
 
 #include "settings-dialog.h"
 
+#include "config.h"
+
 #include "features/feature-provider.h"
 #include "panel-plugin/popup-modules.h"
+
+#include "core/i18n.h"
 
 #include <libxfce4ui/libxfce4ui.h>
 
@@ -56,6 +60,7 @@ struct _CalSettingsDialog
     gint section_row_height;    /* 板块间空行高（= 实测行高，构建时量取） */
     GtkWidget *tooltip_combo;
     GtkWidget *tooltip_entry;
+    GtkWidget *language_combo;  /* 顶部信息行语言下拉（阶段 10） */
 
     guint updating;             /* 程序性回填 UI 时抑制反向写入 */
 };
@@ -137,6 +142,8 @@ cal_settings_dialog_sync_mode_row (CalSettingsDialog *dialog,
     dialog->updating--;
 }
 
+static void cal_settings_dialog_sync_language (CalSettingsDialog *dialog);
+
 /* store → UI（构建与每次 show 时调用） */
 static void
 cal_settings_dialog_sync (CalSettingsDialog *dialog)
@@ -148,6 +155,7 @@ cal_settings_dialog_sync (CalSettingsDialog *dialog)
 
     cal_settings_dialog_sync_mode_row (dialog, FALSE);
     cal_settings_dialog_sync_mode_row (dialog, TRUE);
+    cal_settings_dialog_sync_language (dialog);
 }
 
 /* 周起始下拉重新同步（store 侧变化；布局列表 v1 不做外部反向同步） */
@@ -158,6 +166,96 @@ cal_settings_dialog_sync_week_start (CalSettingsDialog *dialog)
         return;
     gtk_combo_box_set_active (GTK_COMBO_BOX (dialog->week_start_combo),
                               cal_settings_store_get_week_start (dialog->store));
+}
+
+/* ── 顶部信息行（阶段 10）：插件名+版本（左）| 语言选择（右） ────── */
+
+/* 组合框 id："default" = 默认（系统语言）；否则语言表 code */
+#define LANG_ID_DEFAULT "default"
+
+static void
+cal_settings_dialog_language_changed (GtkComboBox *combo,
+                                      CalSettingsDialog *dialog)
+{
+    const gchar *id = gtk_combo_box_get_active_id (combo);
+
+    if (dialog->updating > 0 || id == NULL)
+        return;
+    /* 默认 = 空串（持久化后重载仍生效；支持码原样持久化） */
+    cal_settings_store_set_language (dialog->store,
+                                     g_strcmp0 (id, LANG_ID_DEFAULT) == 0
+                                         ? "" : id);
+}
+
+/* store → UI：语言下拉回填（未知码按默认显示） */
+static void
+cal_settings_dialog_sync_language (CalSettingsDialog *dialog)
+{
+    const gchar *lang = cal_settings_store_get_language (dialog->store);
+    const gchar *id = LANG_ID_DEFAULT;
+    const CalI18nLanguage *langs;
+    gsize n, i;
+
+    if (lang != NULL && *lang != '\0')
+    {
+        langs = cal_i18n_languages (&n);
+        for (i = 0; i < n; i++)
+        {
+            if (g_strcmp0 (langs[i].code, lang) == 0)
+            {
+                id = lang;
+                break;
+            }
+        }
+    }
+    dialog->updating++;
+    gtk_combo_box_set_active_id (GTK_COMBO_BOX (dialog->language_combo), id);
+    dialog->updating--;
+}
+
+/* 顶部信息行构建：左 = 插件名+版本；右 = 语言标签 + 下拉（默认态标签
+ * 动态显示实际生效语言，如"默认（简体中文）"；系统语言不受支持时
+ * gettext 自动回退英文，标签显示 Default (English)） */
+static GtkWidget *
+cal_settings_dialog_build_info_row (CalSettingsDialog *dialog)
+{
+    GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 8);
+    GtkWidget *name_label;
+    GtkWidget *lang_label;
+    GtkWidget *combo;
+    const CalI18nLanguage *effective;
+    const CalI18nLanguage *langs;
+    gchar *name_text;
+    gchar *default_label;
+    gsize n, i;
+
+    name_text = g_strdup_printf ("%s %s", _ ("Calendar"), PLUGIN_VERSION);
+    name_label = gtk_label_new (name_text);
+    gtk_widget_set_halign (name_label, GTK_ALIGN_START);
+    gtk_widget_set_valign (name_label, GTK_ALIGN_CENTER);
+    gtk_box_pack_start (GTK_BOX (row), name_label, FALSE, FALSE, 0);
+    g_free (name_text);
+
+    combo = gtk_combo_box_text_new ();
+    dialog->language_combo = combo;
+    effective = cal_i18n_effective_default ();
+    default_label = g_strdup_printf (_ ("Default (%s)"),
+                                     effective != NULL
+                                         ? effective->native_name : "English");
+    gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (combo), LANG_ID_DEFAULT,
+                               default_label);
+    g_free (default_label);
+    langs = cal_i18n_languages (&n);
+    for (i = 0; i < n; i++)
+        gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (combo), langs[i].code,
+                                   langs[i].native_name);
+    g_signal_connect (G_OBJECT (combo), "changed",
+                      G_CALLBACK (cal_settings_dialog_language_changed), dialog);
+
+    lang_label = gtk_label_new (_ ("Language:"));
+    gtk_box_pack_end (GTK_BOX (row), combo, FALSE, FALSE, 0);
+    gtk_box_pack_end (GTK_BOX (row), lang_label, FALSE, FALSE, 0);
+    return row;
 }
 
 /* 下拉切换：写 mode 键并整行回填（默认态回填默认串且不可编辑；
@@ -1112,6 +1210,11 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
      * 滚动条）；行间距统一 6 */
     body = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
     gtk_container_set_border_width (GTK_CONTAINER (body), 12);
+
+    /* 顶部信息行（阶段 10）：插件名+版本（左）| 语言选择（右） */
+    gtk_box_pack_start (GTK_BOX (body),
+                        cal_settings_dialog_build_info_row (dialog),
+                        FALSE, FALSE, 0);
 
     /* ── 五分块（阶段 10 重排：弹窗布局提前至第二位）──────────── */
 

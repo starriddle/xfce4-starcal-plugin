@@ -18,6 +18,8 @@
 #include "panel-button.h"
 #include "settings-dialog.h"
 #include "settings-store.h"
+#include "core/i18n.h"
+#include "features/traditional/festival-data.h"
 #include "features/traditional/traditional.h"
 
 typedef struct
@@ -50,6 +52,48 @@ calendar_on_notify (GObject *object,
     (void) object;
     (void) pspec;
     calendar_apply_settings (plugin);
+}
+
+/* 对话框重建（idle）：销毁回置 owner 槽位后重建并呈现 */
+static gboolean
+calendar_recreate_dialog_idle (gpointer data);
+
+/* 语言变更（阶段 10）：应用 locale → 节日数据按新 locale 重解析
+ * （"reloaded" 信号带动网格/弹窗右栏刷新）→ 面板标签立即重渲染 →
+ * 设置对话框 idle 销毁重建（owner 槽位机制；notify 派生自对话框控件
+ * 信号，销毁须推迟到信号链之外）。 */
+static void
+calendar_on_language_changed (GObject *object,
+                              GParamSpec *pspec,
+                              CalendarPlugin *plugin)
+{
+    (void) object;
+    (void) pspec;
+
+    cal_i18n_apply_language (cal_settings_store_get_language (plugin->store));
+    cal_festival_data_reload (cal_festival_data_get_default ());
+    cal_panel_button_refresh (plugin->button);
+
+    if (plugin->dialog != NULL)
+        g_idle_add (calendar_recreate_dialog_idle, plugin);
+}
+
+/* 对话框重建（idle）：销毁回置 owner 槽位后重建并呈现 */
+static gboolean
+calendar_recreate_dialog_idle (gpointer data)
+{
+    CalendarPlugin *plugin = data;
+
+    if (plugin->dialog != NULL)
+    {
+        cal_settings_dialog_free (plugin->dialog);
+        plugin->dialog = NULL;
+        plugin->dialog = cal_settings_dialog_new (plugin->plugin, plugin->store,
+                                                  &plugin->dialog);
+        if (plugin->dialog != NULL)
+            cal_settings_dialog_show (plugin->dialog);
+    }
+    return FALSE;
 }
 
 static void
@@ -109,6 +153,11 @@ calendar_construct (XfcePanelPlugin *panel_plugin)
     plugin->plugin = panel_plugin;
     plugin->store = cal_settings_store_new (panel_plugin);
 
+    /* 语言（阶段 10）：构造期应用，先于任何 UI 构建——重载（面板重启/
+     * 重登录）后维持所选语言；新实例无键 = 默认（系统语言） */
+    cal_i18n_init ();
+    cal_i18n_apply_language (cal_settings_store_get_language (plugin->store));
+
     plugin->dialog = NULL;
     plugin->button = cal_panel_button_new (panel_plugin, plugin->store);
 
@@ -119,6 +168,8 @@ calendar_construct (XfcePanelPlugin *panel_plugin)
     /* store 在 free_data 中最后释放，处理器生命周期安全 */
     g_signal_connect (G_OBJECT (plugin->store), "notify",
                       G_CALLBACK (calendar_on_notify), plugin);
+    g_signal_connect (G_OBJECT (plugin->store), "notify::language",
+                      G_CALLBACK (calendar_on_language_changed), plugin);
 
     g_signal_connect (G_OBJECT (panel_plugin), "free-data",
                       G_CALLBACK (calendar_on_free_data), plugin);
