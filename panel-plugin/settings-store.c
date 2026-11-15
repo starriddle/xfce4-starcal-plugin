@@ -32,6 +32,7 @@
 #define XFCONF_PROP_POPUP_FONT        "/popup-font"
 #define XFCONF_PROP_POPUP_FONT_ENABLED "/popup-font-enabled"
 #define XFCONF_PROP_LANGUAGE          "/language"
+#define XFCONF_PROP_SETTINGS_DIALOG_HEIGHT "/settings-dialog-height"
 
 #define MODE_DEFAULT "default"
 #define MODE_CUSTOM  "custom"
@@ -74,6 +75,8 @@ struct _CalSettingsStore
     gchar *popup_font;          /* 弹窗字体（Pango 描述串） */
     gchar *language;            /* 展示语言："" = 默认（系统语言）；
                                  * 否则语言码（core/i18n 语言表） */
+    gint settings_dialog_height;        /* 设置界面窗口记忆高度（px；
+                                         * -1 = 未调节，按内容自适应） */
 };
 
 enum
@@ -101,6 +104,7 @@ enum
     PROP_POPUP_FONT,
     PROP_POPUP_FONT_ENABLED,
     PROP_LANGUAGE,
+    PROP_SETTINGS_DIALOG_HEIGHT,
     N_PROPS
 };
 
@@ -225,6 +229,10 @@ cal_settings_store_get_property (GObject *object,
 
         case PROP_LANGUAGE:
             g_value_set_string (value, store->language);
+            break;
+
+        case PROP_SETTINGS_DIALOG_HEIGHT:
+            g_value_set_int (value, store->settings_dialog_height);
             break;
 
         default:
@@ -354,6 +362,10 @@ cal_settings_store_set_property (GObject *object,
                 store->language = g_strdup ("");
             break;
 
+        case PROP_SETTINGS_DIALOG_HEIGHT:
+            store->settings_dialog_height = g_value_get_int (value);
+            break;
+
         default:
             G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
             break;
@@ -435,6 +447,9 @@ cal_settings_store_class_init (CalSettingsStoreClass *klass)
     cal_settings_store_props[PROP_LANGUAGE] =
         g_param_spec_string ("language", NULL, NULL, "",
                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_SETTINGS_DIALOG_HEIGHT] =
+        g_param_spec_int ("settings-dialog-height", NULL, NULL, -1, G_MAXINT,
+                          -1, G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
     g_object_class_install_properties (object_class, N_PROPS, cal_settings_store_props);
 }
@@ -466,6 +481,7 @@ cal_settings_store_init (CalSettingsStore *store)
     store->popup_font_enabled = FALSE;
     store->popup_font = g_strdup ("");
     store->language = g_strdup ("");
+    store->settings_dialog_height = -1;
 }
 
 CalSettingsStore *
@@ -553,6 +569,9 @@ cal_settings_store_new (XfcePanelPlugin *plugin)
                             "popup-font-enabled");
     xfconf_g_property_bind (store->channel, XFCONF_PROP_LANGUAGE,
                             G_TYPE_STRING, G_OBJECT (store), "language");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_SETTINGS_DIALOG_HEIGHT,
+                            G_TYPE_INT, G_OBJECT (store),
+                            "settings-dialog-height");
 
     return store;
 }
@@ -1002,4 +1021,20 @@ cal_settings_store_set_language (CalSettingsStore *store, const gchar *lang)
 {
     g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
     g_object_set (store, "language", lang != NULL ? lang : "", NULL);
+}
+
+/* 设置界面窗口记忆高度（验收调整批次 F10；-1 = 未调节，宽度恒随内容） */
+gint
+cal_settings_store_get_settings_dialog_height (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), -1);
+    return store->settings_dialog_height;
+}
+
+void
+cal_settings_store_set_settings_dialog_height (CalSettingsStore *store,
+                                               gint              height)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "settings-dialog-height", height, NULL);
 }

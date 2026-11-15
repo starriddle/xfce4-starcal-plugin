@@ -739,7 +739,6 @@ traditional_create_settings_block (CalSettingsStore *store)
     TradSettingsState *state = g_slice_new0 (TradSettingsState);
     GtkWidget *block = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
     GtkWidget *listrow = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
-    GtkWidget *scroll = gtk_scrolled_window_new (NULL, NULL);
     GtkWidget *btns = gtk_box_new (GTK_ORIENTATION_VERTICAL, 4);
     GtkTreeViewColumn *col;
     GtkCellRenderer *cell;
@@ -769,12 +768,9 @@ traditional_create_settings_block (CalSettingsStore *store)
     gtk_tree_view_column_set_expand (col, TRUE);
     gtk_tree_view_append_column (GTK_TREE_VIEW (state->treeview), col);
 
-    gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scroll),
-                                    GTK_POLICY_AUTOMATIC,
-                                    GTK_POLICY_AUTOMATIC);
-    gtk_widget_set_size_request (scroll, -1, 150);
-    gtk_container_add (GTK_CONTAINER (scroll), state->treeview);
-    gtk_box_pack_start (GTK_BOX (listrow), scroll, TRUE, TRUE, 0);
+    /* 列表直装（验收调整批次 F10）：无内层滚动容器——TreeView 自然高 =
+     * 全部行，内容全展示；溢出由对话框外层整体滚动条承担 */
+    gtk_box_pack_start (GTK_BOX (listrow), state->treeview, TRUE, TRUE, 0);
 
     for (k = 0; k < G_N_ELEMENTS (button_defs); k++)
     {
@@ -787,7 +783,7 @@ traditional_create_settings_block (CalSettingsStore *store)
         else state->btn_down = b;
     }
     gtk_box_pack_start (GTK_BOX (listrow), btns, FALSE, FALSE, 0);
-    gtk_box_pack_start (GTK_BOX (block), listrow, TRUE, TRUE, 0);
+    gtk_box_pack_start (GTK_BOX (block), listrow, FALSE, FALSE, 0);
 
     g_signal_connect (
         gtk_tree_view_get_selection (GTK_TREE_VIEW (state->treeview)),

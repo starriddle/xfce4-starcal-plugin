@@ -49,6 +49,7 @@ struct _CalSettingsDialog
     GtkWidget *week_start_combo;
     gint section_row_height;    /* 板块间空行高（= 实测行高，构建时量取） */
     GtkWidget *language_combo;  /* 顶部信息行语言下拉（阶段 10） */
+    gint last_configured_height;        /* 上次落盘/设定的窗口高（去重用） */
 
     guint updating;             /* 程序性回填 UI 时抑制反向写入 */
 };
@@ -221,6 +222,63 @@ cal_settings_dialog_on_response (GtkDialog *dlg,
     /* 方案 A：关闭即销毁（销毁回调统一完成所有者回置与释放） */
     if (response_id == GTK_RESPONSE_CLOSE)
         gtk_widget_destroy (GTK_WIDGET (dlg));
+}
+
+/* ── 设置界面窗口尺寸（验收调整批次 F10）──────────────────────────
+ * 宽度恒随内容自适应（不记忆）；默认高 = min(内容自然高, 显示器 2/3)；
+ * 用户拖拽后记忆高度（/settings-dialog-height），下次打开优先用记忆值。
+ * 有需要时（窗口 < 内容）由外层整体滚动条承担，TreeView 恒全展示。 */
+
+static void
+cal_settings_dialog_apply_default_size (CalSettingsDialog *dialog)
+{
+    GtkRequisition natural;
+    GdkRectangle geo = { 0, };
+    GdkMonitor *monitor;
+    gint h;
+    gint stored;
+
+    gtk_widget_get_preferred_size (dialog->dialog, NULL, &natural);
+
+    /* 显示器取锚定插件所在屏（面板运行中必已 realize；离屏测试兜底主屏） */
+    monitor = (dialog->plugin != NULL
+               && gtk_widget_get_realized (GTK_WIDGET (dialog->plugin)))
+        ? gdk_display_get_monitor_at_window (gdk_display_get_default (),
+                                             gtk_widget_get_window (GTK_WIDGET (dialog->plugin)))
+        : gdk_display_get_primary_monitor (gdk_display_get_default ());
+    if (monitor != NULL)
+        gdk_monitor_get_geometry (monitor, &geo);
+
+    h = natural.height;
+    if (geo.height > 0)
+        h = MIN (h, geo.height * 2 / 3);
+
+    /* 用户记忆高度优先（可超出 2/3——显式调节即用户意志；WM 钳回屏幕） */
+    stored = cal_settings_store_get_settings_dialog_height (dialog->store);
+    if (stored > 0)
+        h = stored;
+
+    gtk_window_set_default_size (GTK_WINDOW (dialog->dialog),
+                                 natural.width, h);
+    dialog->last_configured_height = h;
+}
+
+/* 用户拖拽 → 记忆高度落盘（configure 事件含移动，按高度变化去重；
+ * set_default_size 自身的 configure 与记忆值一致，不重复落盘） */
+static gboolean
+cal_settings_dialog_on_configure (GtkWidget *widget,
+                                  GdkEventConfigure *event,
+                                  CalSettingsDialog *dialog)
+{
+    (void) widget;
+
+    if (event->height != dialog->last_configured_height)
+    {
+        dialog->last_configured_height = event->height;
+        cal_settings_store_set_settings_dialog_height (dialog->store,
+                                                       event->height);
+    }
+    return FALSE;
 }
 
 static void
@@ -931,7 +989,6 @@ cal_settings_dialog_build_layout (CalSettingsDialog *dialog)
     GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
     GtkWidget *listrow = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
     GtkWidget *btns = gtk_box_new (GTK_ORIENTATION_VERTICAL, 4);
-    GtkWidget *scroll;
     GtkTreeViewColumn *col;
     GtkCellRenderer *cell;
     struct { const gchar *label; GCallback cb; } defs[] = {
@@ -978,13 +1035,9 @@ cal_settings_dialog_build_layout (CalSettingsDialog *dialog)
         gtk_tree_view_get_selection (GTK_TREE_VIEW (state->treeview)),
         cal_settings_dialog_layout_selection_func, NULL, NULL);
 
-    scroll = gtk_scrolled_window_new (NULL, NULL);
-    gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scroll),
-                                    GTK_POLICY_AUTOMATIC,
-                                    GTK_POLICY_AUTOMATIC);
-    gtk_widget_set_size_request (scroll, -1, 110);
-    gtk_container_add (GTK_CONTAINER (scroll), state->treeview);
-    gtk_box_pack_start (GTK_BOX (listrow), scroll, TRUE, TRUE, 0);
+    /* 列表直装（验收调整批次 F10）：无内层滚动容器——TreeView 自然高 =
+     * 全部行，内容全展示；溢出由对话框外层整体滚动条承担 */
+    gtk_box_pack_start (GTK_BOX (listrow), state->treeview, TRUE, TRUE, 0);
 
     /* 弹窗字体行（阶段 10，板块第一行）：弹窗内普通文本字号基准
      * （年月标签/今日按钮 +2、网格副行 −2；未勾选 = 系统默认）。
@@ -1011,7 +1064,7 @@ cal_settings_dialog_build_layout (CalSettingsDialog *dialog)
         else state->btn_down = b;
     }
     gtk_box_pack_start (GTK_BOX (listrow), btns, FALSE, FALSE, 0);
-    gtk_box_pack_start (GTK_BOX (box), listrow, TRUE, TRUE, 0);
+    gtk_box_pack_start (GTK_BOX (box), listrow, FALSE, FALSE, 0);
 
     g_signal_connect (
         gtk_tree_view_get_selection (GTK_TREE_VIEW (state->treeview)),
@@ -1148,7 +1201,7 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     {
         GtkWidget *layout_block = cal_settings_dialog_build_layout (dialog);
 
-        gtk_box_pack_start (GTK_BOX (body), layout_block, TRUE, TRUE, 0);
+        gtk_box_pack_start (GTK_BOX (body), layout_block, FALSE, FALSE, 0);
     }
 
     /* ③ 月历面板 */
@@ -1219,7 +1272,7 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
                                                               store);
 
         if (block != NULL)
-            gtk_box_pack_start (GTK_BOX (body), block, TRUE, TRUE, 0);
+            gtk_box_pack_start (GTK_BOX (body), block, FALSE, FALSE, 0);
     }
 
     /* ⑤ 节日选择 */
@@ -1238,7 +1291,7 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
                                                               store);
 
         if (block != NULL)
-            gtk_box_pack_start (GTK_BOX (body), block, TRUE, TRUE, 0);
+            gtk_box_pack_start (GTK_BOX (body), block, FALSE, FALSE, 0);
     }
 
     {
@@ -1281,6 +1334,9 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
                       G_CALLBACK (cal_settings_dialog_on_destroy), dialog);
     g_signal_connect (G_OBJECT (dialog->store), "notify",
                       G_CALLBACK (cal_settings_dialog_on_notify), dialog);
+    /* 窗口尺寸（F10）：用户拖拽 → 记忆高度落盘 */
+    g_signal_connect (G_OBJECT (dialog->dialog), "configure-event",
+                      G_CALLBACK (cal_settings_dialog_on_configure), dialog);
 
     cal_settings_dialog_sync (dialog);
     gtk_widget_show_all (content);
@@ -1294,6 +1350,10 @@ cal_settings_dialog_show (CalSettingsDialog *dialog)
     g_return_if_fail (dialog != NULL);
 
     cal_settings_dialog_sync (dialog);
+    /* 首次呈现前定尺寸（F10）：宽度随内容、高度 = min(内容, 显示器 2/3)
+     * 或记忆值；已可见（语言重建复用）不重设 */
+    if (!gtk_widget_get_visible (dialog->dialog))
+        cal_settings_dialog_apply_default_size (dialog);
     gtk_widget_show (dialog->dialog);
     gtk_window_present (GTK_WINDOW (dialog->dialog));
 }

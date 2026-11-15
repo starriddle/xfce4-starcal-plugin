@@ -52,6 +52,7 @@ G_DECLARE_FINAL_TYPE (CalSettingsStore, cal_settings_store, CAL, SETTINGS_STORE,
  * /popup-font          string  ""     弹窗字体（Pango 描述串）
  * /popup-font-enabled  bool    FALSE  弹窗字体启用开关
  * /language            string  ""     展示语言（"" = 默认；否则语言码）
+ * /settings-dialog-height int  -1     设置界面窗口记忆高度（-1 = 自适应）
  *
  * 统一列表编码的编解码位于各消费模块（worldclock.c / popup-modules.c /
  * settings 对话框各块）；store 只承载字符串。
@@ -273,6 +274,14 @@ cal_settings_store_get_language (CalSettingsStore *store);
 
 void
 cal_settings_store_set_language (CalSettingsStore *store, const gchar *lang);
+
+/* 设置界面窗口记忆高度（-1 = 未调节；宽度恒随内容自适应） */
+gint
+cal_settings_store_get_settings_dialog_height (CalSettingsStore *store);
+
+void
+cal_settings_store_set_settings_dialog_height (CalSettingsStore *store,
+                                               gint              height);
 
 G_END_DECLS
 
