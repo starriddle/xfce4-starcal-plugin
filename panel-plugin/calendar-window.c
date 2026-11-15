@@ -171,12 +171,13 @@ static void cal_calendar_window_on_data_reloaded (CalFestivalData *data,
 static void cal_calendar_window_apply_popup_font (CalCalendarWindow *window);
 
 /* ── 弹窗字体（阶段 10，design.md §3.14）：每实例 GtkCssProvider ──
- * 挂弹窗窗口自身 StyleContext（后代全部级联；多实例互不干扰）。
- * 规则：#calendar-popup = 基准字体/字号（弹窗普通文本）；.cal-big =
- * 基准 +2（年月标签、今日按钮，calendar-grid 加类）；.cal-sub = 基准
- * −2（网格副行，特异性压过静态表的 80% 规则）。未启用/字体无效 =
- * 载入空规则，整体回退主题默认（静态 grid CSS 的 .cal-sub 80% 复效）。
- * 字号取 Pango 描述串（FontButton 产出点数字号；绝对尺寸用 px 单位）。 */
+ * 挂弹窗窗口自身 StyleContext（后代经字体继承全部生效；多实例互不
+ * 干扰）。规则仅 #calendar-popup 基准字体/字号——派生字号（年月/今日
+ * ×1.2、副行 ×0.8333，恒定不随开关变化）由静态表相对规则承担（F6
+ * 探针实证：窗口 provider 不下发后代，类规则挂此处不可达；静态屏幕
+ * provider 可达 + 相对值自动随基准缩放）。未启用/字体无效 = 载入空
+ * 规则，整体回退主题默认。字号取 Pango 描述串（FontButton 产出点数
+ * 字号；绝对尺寸用 px 单位）。 */
 
 /* 派生字号 CSS 值（pt；绝对尺寸描述串用 px） */
 static gchar *
@@ -219,8 +220,6 @@ cal_calendar_window_apply_popup_font (CalCalendarWindow *window)
         PangoStyle style = pango_font_description_get_style (desc);
         PangoWeight weight = pango_font_description_get_weight (desc);
         gchar *base = popup_font_size_css (desc, 0);
-        gchar *big = popup_font_size_css (desc, +2);
-        gchar *sub = popup_font_size_css (desc, -2);
 
         g_string_append_printf (css, "#calendar-popup { font-family: \"%s\"; "
                                      "font-size: %s;",
@@ -233,13 +232,7 @@ cal_calendar_window_apply_popup_font (CalCalendarWindow *window)
             g_string_append_printf (css, " font-weight: %d;",
                                     (gint) CLAMP (weight, 100, 900));
         g_string_append (css, " }\n");
-        g_string_append_printf (css, "#calendar-popup .cal-big { font-size: %s; }\n",
-                                big);
-        g_string_append_printf (css, "#calendar-popup .cal-sub { font-size: %s; }\n",
-                                sub);
         g_free (base);
-        g_free (big);
-        g_free (sub);
     }
     /* else：空规则 = 未启用/字体无效 → 全部回退主题默认 */
 

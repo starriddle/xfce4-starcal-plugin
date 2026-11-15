@@ -19,6 +19,7 @@
 #include "worldclock.h"
 #include "worldclock-module.h"
 #include "../../panel-plugin/settings-store.h"
+#include "../../panel-plugin/format-row.h"
 #include <gtk/gtk.h>
 #include <glib/gi18n.h>
 
@@ -759,7 +760,9 @@ cal_worldclock_create_settings_block (CalSettingsStore *store)
     }
     gtk_box_pack_start (GTK_BOX (listrow), btns, FALSE, FALSE, 0);
 
-    /* 每行城市数 1|2（批次 M 补齐 B-3；阶段 6 U-1 移到列表上方） */
+    /* 每行城市数 1|2（批次 M 补齐 B-3；阶段 6 U-1 移到列表上方）+
+     * 时钟格式同行追加（验收调整批次 F5：默认/自定义 双态，默认
+     * "%m-%d %H:%M"；弹窗 tick 间隔随含秒动态判定） */
     {
         GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
         GtkWidget *label = gtk_label_new (_ ("Cities per row:"));
@@ -775,6 +778,13 @@ cal_worldclock_create_settings_block (CalSettingsStore *store)
         gtk_widget_set_halign (label, GTK_ALIGN_END);
         gtk_box_pack_start (GTK_BOX (row), label, FALSE, FALSE, 0);
         gtk_box_pack_start (GTK_BOX (row), combo, FALSE, FALSE, 0);
+        gtk_box_pack_start (GTK_BOX (row),
+                            cal_format_mode_row_new (store,
+                                                     _ ("Clock format:"),
+                                                     "worldclock-time-format",
+                                                     "worldclock-time-format-mode",
+                                                     cal_settings_store_get_default_worldclock_time_format ()),
+                            TRUE, TRUE, 0);
         gtk_box_pack_start (GTK_BOX (box), row, FALSE, FALSE, 0);
     }
 

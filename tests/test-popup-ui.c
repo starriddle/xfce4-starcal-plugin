@@ -615,6 +615,44 @@ test_grid_selection_signal (void)
     gtk_widget_destroy (grid);
 }
 
+/* 周次列（验收调整批次 F4）：开启后 = 7 表头 + 42 格 + 6 周次标签
+ * （无 hexpand 的纯数字 label），共 55 子件；关闭 = 49（回归） */
+static void
+test_week_number_column (void)
+{
+    CalSettingsStore *store;
+    GtkWidget *grid, *inner;
+    GList *children, *iter;
+    gint n = 0, numeric = 0;
+
+    store = g_object_new (CAL_TYPE_SETTINGS_STORE, NULL);
+    g_object_set (store, "week-number", TRUE, NULL);
+    grid = cal_calendar_grid_new (store);
+    inner = find_inner_grid (grid);
+    g_assert_true (inner != NULL);
+
+    children = gtk_container_get_children (GTK_CONTAINER (inner));
+    for (iter = children; iter != NULL; iter = iter->next)
+    {
+        n++;
+        /* 周次标签 = 无 hexpand 的 label（表头 hexpand TRUE、格为
+         * EventBox），文本为数字 */
+        if (GTK_IS_LABEL (iter->data)
+            && !gtk_widget_get_hexpand (GTK_WIDGET (iter->data)))
+        {
+            const gchar *text = gtk_label_get_text (GTK_LABEL (iter->data));
+
+            if (text != NULL && g_ascii_isdigit (text[0]))
+                numeric++;
+        }
+    }
+    g_assert_cmpint (n, ==, 55);
+    g_assert_cmpint (numeric, ==, 6);
+    g_list_free (children);
+    gtk_widget_destroy (grid);
+    g_object_unref (store);
+}
+
 int
 main (int argc, char *argv[])
 {
@@ -675,6 +713,7 @@ main (int argc, char *argv[])
         test_build_panel ();
         test_set_active_roundtrip ();
         test_grid_selection_signal ();
+        test_week_number_column ();
         test_traditional_settings_block ();
         test_traditional_calendar_row ();
         test_lunar_detail_format ();

@@ -440,8 +440,16 @@ A（mv+测试拆分+env 接缝）/术语统一/批次 C（默认停用语义）/
       删 calendar-window 自连接（store notify 连接序反模式，design.md §3.23 入档）
 - [x] 修复批次 F2（C-8）：网格 tooltip 共享自定义标签承载弹窗字体 Pango 属性
       （tooltip 独立窗口不继承 #calendar-popup CSS）
-- [ ] 回验 R-1/R-2（用户）：语言多轮切换无残留 + 网格悬浮提示字体随弹窗字体
-- 验证清单：docs/manual-test-checklist-stage10.md〔验收中，回验通过后冻结〕
+- [x] 回验 R-1/R-2（用户 2026-11-16）：通过
+- [x] 验收调整批次 F3–F6（用户新需求）：F3 标签默认 %R + 双态格式行通用化
+      （format-row，默认态输入框置灰不可点）/ F4 月历板块重排 + 周次列开关
+      （/week-number，ISO-8601 周序灰字列）+ 年月格式双态默认 %Y %B /
+      F5 世界时钟时间格式双态（%m-%d %H:%M，tick 随含秒动态）/ F6 派生字号
+      改静态 CSS 相对值 ×1.2 + 加粗（cal-title，恒定）与 ×0.8333（副行，
+      GTK 探针实证窗口 provider 不下发后代，绝对字号类规则从未生效）
+- [ ] 回验 R-3/R-4（用户）：%R 默认+默认态置灰+周次列+%Y %B / 时钟格式+动态
+      tick+派生字号幅度与加粗
+- 验证清单：docs/manual-test-checklist-stage10.md〔验收中〕
 
 ## 5. 验证清单
 

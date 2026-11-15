@@ -730,6 +730,34 @@ enable = false
   panel-font 的面板 tooltip 语义互不干扰（面板 tooltip 归 panel-font、网格
   tooltip 归 popup-font，各自独立）。
 
+**回验 R-1/R-2 通过（2026-11-16）后进入验收调整批次 F3–F6（用户新需求）**：
+
+- **F3 默认值与置灰**：面板标签默认格式改 `%R`（HH:MM，用户定夺）；"默认/自定义"
+  双态格式行通用化为 `panel-plugin/format-row.{c,h}`（标签/提示/年月/时钟四处
+  复用）——**默认态输入框置灰不可点**（`gtk_widget_set_sensitive`，同字体行未勾选
+  形态；原 editable=FALSE 的可点击态系验收不通过点），行自同步（store notify 驱动
+  回填，外部 xfconf 编辑即时反映）。
+- **F4 月历面板板块重排 + 周次列**：板块行序 = 行 1（`周次` 勾选框〔新键
+  `/week-number`，缺省 FALSE〕 + 留空 + 周起始）/ 行 2（年月格式独立成行，改双态，
+  **默认 `%Y %B`**，原空=locale %B %Y 语义废止）。周次列 = 网格左侧新增一列，每
+  日期行首格显示 ISO-8601 周序（`g_date_time_get_week_of_year`），灰色（复用
+  cal-dim）、表头留空；网格 column_homogeneous 改 FALSE（日期列表头/格 hexpand
+  均分，周次列自然宽度）。
+- **F5 世界时钟时间格式**：设置行 = "每行城市数" 同行追加 时钟格式（双态，默认
+  `%m-%d %H:%M`，新键 `/worldclock-time-format(-mode)`）；弹窗本地/城市行统一走
+  有效格式，**tick 间隔随格式含秒动态判定**（`cal_format_has_seconds`，同面板标签
+  机制；格式变化 = 重渲染 + 既有时钟 set_interval，行无需重建）。
+- **F6 派生字号修正**：**GTK 探针实证**（`calendar-probe/font-probe.c`）：默认主题
+  字号 = 会话字体（本机 Noto Sans CJK SC 9，XSETTINGS 经 xfconf `/Gtk/FontName`）；
+  Pango 标准相对字号步进 = ×1.2（大一号）/×0.8333（小一号）；**且窗口 provider 不
+  下发后代**——原 `.cal-big`/`.cal-sub` 绝对字号类规则挂弹窗窗口 provider **从未
+  生效**（"副行偏小"实为静态表 80% 老规则）。修正：弹窗字体 CSS 仅保留基准规则
+  （字体继承覆盖全部后代），派生改为**静态表相对规则** `.cal-title { font-size:
+  120%; font-weight: bold }`（年月标签/今日按钮，**恒定偏大一步+加粗不随弹窗字体
+  开关变化**——用户定夺）与 `.cal-sub { font-size: 83.33% }`（副行，标准步进归一），
+  随基准自动等比缩放（9pt → 10.8/7.5pt）；C-8 的 tooltip 标签仍走 Pango 属性
+  （tooltip 窗口在弹窗树外，CSS 不可达——唯一必须属性化的场景）。
+
 ## 4. 构建与安装
 
 - meson 顶层声明依赖（pkg-config）：`gtk+-3.0`、`libxfce4panel-2.0`、`libxfce4ui-2`、`libxfconf-0`；阶段 3 追加 `icu-i18n`（libicu-dev 已在阶段 0 随传递依赖装好，无需新装）。

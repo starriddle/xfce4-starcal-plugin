@@ -254,7 +254,13 @@ static const gchar grid_css[] =
     ".cal-day-num.cal-weekend { color: @error_color; }\n"
     ".cal-today { background: alpha(@theme_selected_bg_color, 0.25); }\n"
     ".cal-selected { background: alpha(@theme_selected_bg_color, 0.45); }\n"
-    ".cal-sub { font-size: 80%; opacity: 0.8; }\n"
+    /* 标题元素（年月标签/今日按钮）恒定 偏大一步 + 加粗（验收调整批次
+     * F6 用户定夺：×1.2 类似星期标签，不随弹窗字体开关变化——相对值
+     * 随基准自动缩放）；副行 = 偏小一步（×0.8333，原 80% 按标准步进
+     * 归一）。屏幕级 provider，类规则可达（弹窗窗口 provider 不下发
+     * 后代——F6 探针实证） */
+    ".cal-title { font-size: 120%; font-weight: bold; }\n"
+    ".cal-sub { font-size: 83.33%; opacity: 0.8; }\n"
     ".cal-header { font-weight: bold; opacity: 0.75; }\n"
     /* 弹窗内全部直角（2026-11-07 用户要求；Yaru 等主题按钮默认圆角） */
     "#calendar-popup button, #calendar-popup combobox,"
@@ -289,13 +295,16 @@ update_month_label (CalCalendarGrid *grid)
 {
     GDateTime *month = g_date_time_new_local (grid->shown_year,
                                               grid->shown_month, 1, 12, 0, 0);
+    /* 有效格式 = 双态组装（验收调整批次 F3：默认 "%Y %B"；zh_CN 显示
+     * "2026 十一月"） */
     const gchar *fmt = (grid->store != NULL)
-        ? cal_settings_store_get_month_label_format (grid->store) : NULL;
+        ? cal_settings_store_get_effective_month_label_format (grid->store)
+        : cal_settings_store_get_default_month_label_format ();
     gchar *text;
 
-    /* 空 = locale 默认 "%B %Y"（zh_CN 显示"十一月 2026"） */
-    text = g_date_time_format (month, (fmt != NULL && *fmt != '\0')
-                                         ? fmt : "%B %Y");
+    text = g_date_time_format (month, fmt);
+    if (text == NULL)                   /* 非法自定义格式兜底 */
+        text = g_date_time_format (month, "%B %Y");
 
     gtk_label_set_text (GTK_LABEL (grid->label_month), text);
     g_free (text);
@@ -382,6 +391,10 @@ rebuild_grid (CalCalendarGrid *grid)
 {
     GList *children, *iter;
     gint col;
+    /* 周次列（验收调整批次 F4）：启用时第 0 列为周次，日期列右移一列 */
+    gboolean week_number = (grid->store != NULL)
+        && cal_settings_store_get_week_number (grid->store);
+    gint week_shift = week_number ? 1 : 0;
 
     /* 清空既有表头与格 */
     children = gtk_container_get_children (GTK_CONTAINER (grid->grid));
@@ -389,7 +402,9 @@ rebuild_grid (CalCalendarGrid *grid)
         gtk_container_remove (GTK_CONTAINER (grid->grid), GTK_WIDGET (iter->data));
     g_list_free (children);
 
-    /* 星期表头：取 locale %a（design.md §3.13，不硬编码） */
+    /* 星期表头：取 locale %a（design.md §3.13，不硬编码）。列宽语义：
+     * column_homogeneous 已关，日期列靠表头/格 hexpand 均分扩展，周次列
+     * 不扩展（自然宽度） */
     for (col = 0; col < 7; col++)
     {
         /* 2026-01-18 是周日：按周起始取 7 个连续星期名 */
@@ -403,9 +418,10 @@ rebuild_grid (CalCalendarGrid *grid)
         g_date_free (date);
 
         label = gtk_label_new (buf);
+        gtk_widget_set_hexpand (label, TRUE);
         ctx = gtk_widget_get_style_context (label);
         gtk_style_context_add_class (ctx, "cal-header");
-        gtk_grid_attach (GTK_GRID (grid->grid), label, col, 0, 1, 1);
+        gtk_grid_attach (GTK_GRID (grid->grid), label, col + week_shift, 0, 1, 1);
     }
 
     /* 42 格 */
@@ -505,7 +521,34 @@ rebuild_grid (CalCalendarGrid *grid)
                           G_CALLBACK (cal_calendar_grid_on_scroll), grid);
 
         gtk_grid_attach (GTK_GRID (grid->grid), cell_event,
-                         col % 7, 1 + (col / 7), 1, 1);
+                         (col % 7) + week_shift, 1 + (col / 7), 1, 1);
+    }
+
+    /* 周次列（F4）：每个日期行第一列 = 该行首日的周序
+     * （g_date_time_get_week_of_year，ISO-8601）；灰色 = 复用邻月日期的
+     * cal-dim 类；表头留空 */
+    if (week_number)
+    {
+        for (col = 0; col < 6; col++)
+        {
+            gint y, m, d;
+            GDateTime *day;
+            GtkWidget *label;
+            gchar buf[16];
+
+            cal_calendar_grid_cell_date (grid->shown_year, grid->shown_month,
+                                         grid->week_start, col * 7,
+                                         &y, &m, &d);
+            day = g_date_time_new_local (y, m, d, 12, 0, 0);
+            g_snprintf (buf, sizeof (buf), "%d",
+                        g_date_time_get_week_of_year (day));
+            g_date_time_unref (day);
+
+            label = gtk_label_new (buf);
+            gtk_style_context_add_class (
+                gtk_widget_get_style_context (label), "cal-dim");
+            gtk_grid_attach (GTK_GRID (grid->grid), label, 0, 1 + col, 1, 1);
+        }
     }
 
     gtk_widget_show_all (grid->grid);
@@ -743,6 +786,16 @@ cal_calendar_grid_on_week_start_changed (GObject *store, GParamSpec *pspec,
         grid, cal_settings_store_get_week_start (CAL_SETTINGS_STORE (store)));
 }
 
+/* 周次列开关变化 → 网格重建（验收调整批次 F4） */
+static void
+cal_calendar_grid_on_week_number_changed (GObject *store, GParamSpec *pspec,
+                                          CalCalendarGrid *grid)
+{
+    (void) store;
+    (void) pspec;
+    rebuild_grid (grid);
+}
+
 /* 传统历法/节日选择列表变更 → 副行文本立即重建（弹窗打开中即时生效，
  * 2026-11-07 用户反馈，同 week-start 模式） */
 static void
@@ -786,10 +839,9 @@ cal_calendar_grid_new (CalSettingsStore *store)
     month_event = gtk_event_box_new ();
     grid->label_month = gtk_label_new (NULL);
     gtk_widget_set_hexpand (grid->label_month, TRUE);
-    /* cal-big（阶段 10）：弹窗字体启用时 = 基准字号 +2（年月标签）；
-     * 未启用时无匹配规则 = 主题默认 */
+    /* cal-title（F6）：恒定 偏大一步 + 加粗（静态 CSS，随基准自动缩放） */
     gtk_style_context_add_class (gtk_widget_get_style_context (grid->label_month),
-                                 "cal-big");
+                                 "cal-title");
     gtk_container_add (GTK_CONTAINER (month_event), grid->label_month);
     gtk_widget_add_events (month_event, GDK_BUTTON_PRESS_MASK);
 
@@ -799,9 +851,9 @@ cal_calendar_grid_new (CalSettingsStore *store)
     {
         GtkWidget *today_btn = gtk_button_new_with_label (_ ("Today"));
 
-        /* cal-big（阶段 10）：弹窗字体启用时 = 基准字号 +2（今日按钮） */
+        /* cal-title（F6）：恒定 偏大一步 + 加粗（同年月标签） */
         gtk_style_context_add_class (gtk_widget_get_style_context (today_btn),
-                                     "cal-big");
+                                     "cal-title");
         gtk_box_pack_start (GTK_BOX (nav), today_btn, FALSE, FALSE, 0);
         g_signal_connect (G_OBJECT (today_btn), "clicked",
                           G_CALLBACK (cal_calendar_grid_on_today_clicked),
@@ -882,9 +934,10 @@ cal_calendar_grid_new (CalSettingsStore *store)
     gtk_label_set_max_width_chars (GTK_LABEL (grid->tooltip_label), 60);
     cal_calendar_grid_apply_popup_font (grid);
 
-    /* 表头 + 42 格 */
+    /* 表头 + 42 格。列宽语义（F4 周次列）：homogeneous 关——日期列靠
+     * 表头/格 hexpand 均分扩展，周次列自然宽度不扩展 */
     grid->grid = gtk_grid_new ();
-    gtk_grid_set_column_homogeneous (GTK_GRID (grid->grid), TRUE);
+    gtk_grid_set_column_homogeneous (GTK_GRID (grid->grid), FALSE);
     gtk_grid_set_row_homogeneous (GTK_GRID (grid->grid), TRUE);
     gtk_widget_add_events (grid->grid, GDK_SCROLL_MASK);
     gtk_box_pack_start (GTK_BOX (grid), grid->grid, TRUE, TRUE, 2);
@@ -914,6 +967,13 @@ cal_calendar_grid_new (CalSettingsStore *store)
         grid->week_start = cal_settings_store_get_week_start (store);
         g_signal_connect_object (G_OBJECT (store), "notify::week-start",
                                  G_CALLBACK (cal_calendar_grid_on_week_start_changed),
+                                 grid, 0);
+        /* 周次列开关 → 网格重建（F4）；年月格式 mode 变化 → 仅刷新标签 */
+        g_signal_connect_object (G_OBJECT (store), "notify::week-number",
+                                 G_CALLBACK (cal_calendar_grid_on_week_number_changed),
+                                 grid, 0);
+        g_signal_connect_object (G_OBJECT (store), "notify::month-label-format-mode",
+                                 G_CALLBACK (cal_calendar_grid_on_month_format_changed),
                                  grid, 0);
         /* 历法切换/节日启用停用排序 → 副行立即重建（2026-11-07 反馈） */
         g_signal_connect_object (G_OBJECT (store), "notify::traditional-calendar",

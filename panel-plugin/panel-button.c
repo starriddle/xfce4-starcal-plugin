@@ -29,8 +29,9 @@ struct _CalPanelButton
     CalSettingsStore *store;      /* 每实例设置模型（转交日历弹窗） */
 };
 
-/* 最后兜底常量（与 settings-store.c 的内置默认一致；阶段 10 默认改版） */
-static const gchar *DEFAULT_FORMAT = "%Y-%m %H:%M";
+/* 最后兜底常量（与 settings-store.c 的内置默认一致；阶段 10 默认改版，
+ * 验收调整批次 F3：标签默认 %R） */
+static const gchar *DEFAULT_FORMAT = "%R";
 static const gchar *DEFAULT_TOOLTIP_FORMAT = "%c";
 
 static void cal_panel_button_render_tooltip (CalPanelButton *button, GDateTime *now);

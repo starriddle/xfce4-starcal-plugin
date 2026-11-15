@@ -15,6 +15,8 @@
 #include "worldclock.h"
 #include "worldclock-module.h"
 #include "../../core/clock.h"
+#include "../../core/format.h"
+#include "../../panel-plugin/settings-store.h"
 #include <gtk/gtk.h>
 #include <glib/gi18n.h>
 
@@ -91,10 +93,27 @@ wc_city_cell_new (const gchar *name, GtkWidget **time_label_out)
 
 /* ── 城市行重建（store 驱动） ───────────────────────────────────── */
 
-/* 渲染城市行时间（rebuild 后立即调用 + 每分钟 tick 调用——重建的新行
+/* 有效时间格式（验收调整批次 F5：默认/自定义 双态，默认 "%m-%d %H:%M"；
+ * NULL store = 测试环境用内置默认） */
+static const gchar *
+wc_time_format (CalSettingsStore *store)
+{
+    if (store == NULL)
+        return cal_settings_store_get_default_worldclock_time_format ();
+    return cal_settings_store_get_effective_worldclock_time_format (store);
+}
+
+/* tick 间隔随格式含秒与否动态判定（验收调整批次 F5；同面板标签机制） */
+static guint
+wc_time_interval_ms (CalSettingsStore *store)
+{
+    return cal_format_has_seconds (wc_time_format (store)) ? 1000 : 60000;
+}
+
+/* 渲染城市行时间（rebuild 后立即调用 + tick 调用——重建的新行
  * 标签为空，若只靠"分钟变化才重绘"会空白到下一分钟，批次 K） */
 static void
-wc_render_city_rows (GPtrArray *rows, gint64 unix_time)
+wc_render_city_rows (GPtrArray *rows, gint64 unix_time, const gchar *fmt)
 {
     guint i;
 
@@ -103,7 +122,7 @@ wc_render_city_rows (GPtrArray *rows, gint64 unix_time)
         WcRow *row = g_ptr_array_index (rows, i);
         GDateTime *utc = g_date_time_new_from_unix_utc (unix_time);
         GDateTime *city = g_date_time_to_timezone (utc, row->tz);
-        gchar *text = g_date_time_format (city, "%m-%d %H:%M:%S");
+        gchar *text = g_date_time_format (city, fmt);
 
         gtk_label_set_text (GTK_LABEL (row->time_label), text);
         g_free (text);
@@ -199,7 +218,8 @@ wc_rebuild_rows (CalSettingsStore *store, GtkWidget *rows_box)
     {
         GDateTime *now = g_date_time_new_now_local ();
 
-        wc_render_city_rows (rows, g_date_time_to_unix (now));
+        wc_render_city_rows (rows, g_date_time_to_unix (now),
+                             wc_time_format (store));
         g_date_time_unref (now);
     }
 }
@@ -217,10 +237,12 @@ wc_on_entries_changed (GObject *store, GParamSpec *pspec, GtkWidget *rows_box)
 /* 模块状态（挂在外层内容 box 上） */
 typedef struct
 {
-    CalClock *clock;            /* 1s，弹窗可见期间存在（显隐联动，修复批次 W；
-                                 * 原"模块随弹窗销毁即常驻成立"注释系误——
-                                 * 关闭仅 hide 复用，时钟自首次打开常驻至
-                                 * 卸载/重建，违 B-5"关闭即停"） */
+    CalSettingsStore *store;    /* 引用（时间格式读取；销毁时解） */
+    CalClock *clock;            /* 间隔随格式含秒动态（F5），弹窗可见期间
+                                 * 存在（显隐联动，修复批次 W；原"模块随
+                                 * 弹窗销毁即常驻成立"注释系误——关闭仅
+                                 * hide 复用，时钟自首次打开常驻至卸载/
+                                 * 重建，违 B-5"关闭即停"） */
     GtkWidget *local_time_label;
     GtkWidget *rows_box;
 } WcState;
@@ -231,22 +253,25 @@ wc_state_free (gpointer data)
     WcState *state = data;
 
     g_clear_object (&state->clock);
+    g_clear_object (&state->store);
     g_slice_free (WcState, state);
 }
 
 static void
 wc_update_times (WcState *state, GDateTime *now)
 {
+    const gchar *fmt = wc_time_format (state->store);
     gchar *local_text;
 
-    /* 行 1：本地 mm-dd HH:MM:SS（每秒；批次 H 起与城市行格式一致） */
-    local_text = g_date_time_format (now, "%m-%d %H:%M:%S");
+    /* 行 1：本地（每秒；批次 H 起与城市行格式一致；F5 起格式可自定义） */
+    local_text = g_date_time_format (now, fmt);
     gtk_label_set_text (GTK_LABEL (state->local_time_label), local_text);
     g_free (local_text);
 
-    /* 城市行：批次 H 起含秒，逐秒重渲染（原分钟对齐优化废止） */
+    /* 城市行：批次 H 起含秒逐秒重渲染（原分钟对齐优化废止）；F5 起间隔
+     * 随格式含秒动态判定 */
     wc_render_city_rows (wc_rows_get (state->rows_box),
-                         g_date_time_to_unix (now));
+                         g_date_time_to_unix (now), fmt);
 }
 
 static void
@@ -254,6 +279,28 @@ wc_on_tick (CalClock *clock, GDateTime *now, gpointer user_data)
 {
     (void) clock;
     wc_update_times (user_data, now);
+}
+
+/* 时间格式变化（F5）：立即按新格式重渲染 + tick 间隔动态调整（行无需
+ * 重建——名称/时区不变，仅时间文本与刷新频率随格式；state 经 rows_box
+ * 数据键反查） */
+static void
+wc_on_time_format_changed (GObject *store, GParamSpec *pspec,
+                           GtkWidget *rows_box)
+{
+    WcState *state = g_object_get_data (G_OBJECT (rows_box), "cal-wc-state");
+    GDateTime *now;
+
+    (void) store;
+    (void) pspec;
+    if (state == NULL)
+        return;
+
+    if (state->clock != NULL)
+        cal_clock_set_interval (state->clock, wc_time_interval_ms (state->store));
+    now = g_date_time_new_now_local ();
+    wc_update_times (state, now);
+    g_date_time_unref (now);
 }
 
 /* 网格选中日变化等触发的模块广播 update：时间照常刷新（不依赖 selected） */
@@ -279,10 +326,14 @@ wc_module_create (CalSettingsStore *store)
     GtkWidget *local_cell, *time_label;
     WcState *state = g_slice_new0 (WcState);
 
+    state->store = (store != NULL) ? g_object_ref (store) : NULL;
+
     /* 行 1：固定"本地"（不存配置、不可删、恒最前） */
     local_cell = wc_city_cell_new (_ ("Local"), &time_label);
     state->local_time_label = time_label;
     state->rows_box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 2);
+    /* 状态指针借宿行容器（时间格式变化路径经 rows_box 反查 state） */
+    g_object_set_data (G_OBJECT (state->rows_box), "cal-wc-state", state);
     gtk_box_pack_start (GTK_BOX (box), local_cell, FALSE, FALSE, 0);
     gtk_box_pack_start (GTK_BOX (box), state->rows_box, FALSE, FALSE, 0);
 
@@ -295,6 +346,13 @@ wc_module_create (CalSettingsStore *store)
                                  state->rows_box, 0);
         g_signal_connect_object (store, "notify::worldclock-per-row",
                                  G_CALLBACK (wc_on_entries_changed),
+                                 state->rows_box, 0);
+        /* 时间格式变化 → 立即重渲染 + tick 间隔动态调整（F5；无需重建行） */
+        g_signal_connect_object (store, "notify::worldclock-time-format",
+                                 G_CALLBACK (wc_on_time_format_changed),
+                                 state->rows_box, 0);
+        g_signal_connect_object (store, "notify::worldclock-time-format-mode",
+                                 G_CALLBACK (wc_on_time_format_changed),
                                  state->rows_box, 0);
     }
 
@@ -309,8 +367,8 @@ wc_module_create (CalSettingsStore *store)
 /* ── 时钟启停（tooltip 同款形态：panel-button.c
  *    cal_panel_button_stop_tooltip_clock）────────────────────────── */
 
-/* 启动：创建 1s CalClock 并挂接；挂接即渲染一次（防陈旧显示）。
- * 幂等（已存在则不动） */
+/* 启动：创建 CalClock（间隔随格式含秒动态，F5）并挂接；挂接即渲染一次
+ * （防陈旧显示）。幂等（已存在则不动） */
 static void
 wc_clock_start (WcState *state)
 {
@@ -318,7 +376,7 @@ wc_clock_start (WcState *state)
 
     if (state->clock != NULL)
         return;
-    state->clock = cal_clock_new (1000);
+    state->clock = cal_clock_new (wc_time_interval_ms (state->store));
     g_signal_connect (state->clock, CAL_CLOCK_SIGNAL_TICK,
                       G_CALLBACK (wc_on_tick), state);
     now = g_date_time_new_now_local ();
