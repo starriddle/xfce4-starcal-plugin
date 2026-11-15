@@ -235,7 +235,7 @@ cal_settings_dialog_apply_default_size (CalSettingsDialog *dialog)
     GtkRequisition natural;
     GdkRectangle geo = { 0, };
     GdkMonitor *monitor;
-    gint h;
+    gint h, sb_w, min_w;
     gint stored;
 
     gtk_widget_get_preferred_size (dialog->dialog, NULL, &natural);
@@ -258,8 +258,22 @@ cal_settings_dialog_apply_default_size (CalSettingsDialog *dialog)
     if (stored > 0)
         h = stored;
 
+    /* 高度被钳（内容更高）→ 纵向滚动条将出现并挤占内容宽 → 横向滚动条
+     * 连锁出现（验收实测）。宽度预留纵向滚动条宽度，横向滚动条恒不出现 */
+    sb_w = 0;
+    if (h < natural.height)
+    {
+        GtkWidget *sb = gtk_scrollbar_new (GTK_ORIENTATION_VERTICAL, NULL);
+
+        gtk_widget_get_preferred_width (sb, NULL, &sb_w);
+        gtk_widget_destroy (sb);
+    }
+
+    /* 窗口最小宽兜底（动作区等可能宽于内容） */
+    gtk_widget_get_preferred_width (dialog->dialog, &min_w, NULL);
+
     gtk_window_set_default_size (GTK_WINDOW (dialog->dialog),
-                                 natural.width, h);
+                                 MAX (natural.width + sb_w, min_w), h);
     dialog->last_configured_height = h;
 }
 
@@ -1322,6 +1336,14 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
         gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scroll),
                                         GTK_POLICY_AUTOMATIC,
                                         GTK_POLICY_AUTOMATIC);
+        /* F10 修正：滚动窗默认只上报子件**最小**请求（自然=最小）——
+         * 对话框自然宽/高被压到最小值，窗口必窄+横向滚动条必现。
+         * 开启自然尺寸传播后，对话框自然请求 = body 自然尺寸（宽度
+         * 随内容、默认高计算才成立）；最小请求仍小 = 可收缩出滚动条 */
+        gtk_scrolled_window_set_propagate_natural_width (
+            GTK_SCROLLED_WINDOW (scroll), TRUE);
+        gtk_scrolled_window_set_propagate_natural_height (
+            GTK_SCROLLED_WINDOW (scroll), TRUE);
         gtk_container_add (GTK_CONTAINER (scroll), body);
         gtk_widget_set_vexpand (scroll, TRUE);
         gtk_box_pack_start (GTK_BOX (content), scroll, TRUE, TRUE, 0);
