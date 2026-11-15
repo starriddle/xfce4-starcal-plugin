@@ -58,10 +58,13 @@ calendar_on_notify (GObject *object,
 static gboolean
 calendar_recreate_dialog_idle (gpointer data);
 
-/* 语言变更（阶段 10）：应用 locale → 节日数据按新 locale 重解析
- * （"reloaded" 信号带动网格/弹窗右栏刷新）→ 面板标签立即重渲染 →
- * 设置对话框 idle 销毁重建（owner 槽位机制；notify 派生自对话框控件
- * 信号，销毁须推迟到信号链之外）。 */
+/* 语言变更（阶段 10；验收 A-4/5/6 修复批次 F1 重构）：本处理器必须
+ * **先应用 locale 再驱动全部重建**——store notify 的消费方按连接序
+ * 派发，若重建挂在自己的 notify 连接上会先于本处理器执行，构造期
+ * 文案（Today/本地）落后一拍。链 = 应用 locale → 节日数据按新 locale
+ * 重解析（"reloaded" 信号带动网格/弹窗右栏刷新）→ 面板标签重渲染 +
+ * 弹窗整面板重建 → 设置对话框 idle 销毁重建（owner 槽位机制；notify
+ * 派生自对话框控件信号，销毁须推迟到信号链之外）。 */
 static void
 calendar_on_language_changed (GObject *object,
                               GParamSpec *pspec,
@@ -72,7 +75,7 @@ calendar_on_language_changed (GObject *object,
 
     cal_i18n_apply_language (cal_settings_store_get_language (plugin->store));
     cal_festival_data_reload (cal_festival_data_get_default ());
-    cal_panel_button_refresh (plugin->button);
+    cal_panel_button_on_language_changed (plugin->button);
 
     if (plugin->dialog != NULL)
         g_idle_add (calendar_recreate_dialog_idle, plugin);

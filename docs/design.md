@@ -710,6 +710,26 @@ enable = false
 | **G 弹窗布局** | 单树三列 + ↔/↑/↓ + popup-modules 统一编码 | 含布局解析/构建新格式用例 |
 | **H 收尾** | i18n + 文档 + checklist stage10 + 回归 | 全量 meson test → 交用户验收 |
 
+**首轮人工验收（2026-11-16）与修复批次**：除 A-4/5/6（语言切换弹窗构造期文案反着乱）
+与 C-8（网格悬浮提示不随弹窗字体）外全部通过。
+
+- **修复批次 F1（A-4/5/6）——语言生效顺序**：弹窗面板重建原挂在 calendar-window
+  自身的 `notify::language` 连接上，store notify 消费方按连接序派发 → 重建先于
+  plugin.c 的 locale 应用执行，构造期文案（"今日"/"本地"）按旧 locale 装配、落后
+  一拍（第 k 次切换 = 标签第 k−1 次语言、其余第 k 次 → "反着乱"；重载后全新构建
+  恢复）。修复 = 语言链改为 plugin.c 在**应用 locale 之后**显式驱动：
+  `notify::language` → `cal_i18n_apply_language` → festival reload → `cal_panel_button_on_language_changed`（面板重渲染 + `cal_calendar_window_on_language_changed`
+  弹窗整面板重建）→ 对话框 idle 重建；删除 calendar-window 的自连接。
+  **教训入档：locale 类进程级状态的消费者不得依赖 store notify 连接序——应用者必须
+  在应用之后显式驱动依赖重建。**
+- **修复批次 F2（C-8）——网格 tooltip 弹窗字体**：纯文本 tooltip
+  （`gtk_widget_set_tooltip_text`）渲染在 GTK 的 tooltip 独立窗口，不是
+  `#calendar-popup` 后代，弹窗字体 CSS 作用不到。修复 = 42 格共享自定义 tooltip
+  标签（`gtk_tooltip_set_custom`，panel-button tooltip 同款形态；文本缓存格上
+  `cal-tip` 数据键），弹窗字体经 Pango 属性应用；未启用 = 无属性 = 主题默认；
+  panel-font 的面板 tooltip 语义互不干扰（面板 tooltip 归 panel-font、网格
+  tooltip 归 popup-font，各自独立）。
+
 ## 4. 构建与安装
 
 - meson 顶层声明依赖（pkg-config）：`gtk+-3.0`、`libxfce4panel-2.0`、`libxfce4ui-2`、`libxfconf-0`；阶段 3 追加 `icu-i18n`（libicu-dev 已在阶段 0 随传递依赖装好，无需新装）。

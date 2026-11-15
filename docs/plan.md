@@ -435,8 +435,13 @@ A（mv+测试拆分+env 接缝）/术语统一/批次 C（默认停用语义）/
 - [x] 提交 6 节日选择：单树勾选化 + ↑↓ + festival-categories（f269edb）
 - [x] 提交 7 弹窗布局：单树三列 + ↔/↑/↓ + popup-modules 统一编码（5e8cfbb）
 - [x] 提交 8 docs+po：design §3.23 / plan 阶段 10 / checklist stage10 / 翻译
-- [ ] 人工验收（docs/manual-test-checklist-stage10.md〔待冻结〕）：移除重加出厂商路径 + 各板块逐项 + 语言生命周期
-- 验证清单：docs/manual-test-checklist-stage10.md
+- [x] 首轮人工验收（2026-11-16）：除 A-4/5/6、C-8 外全部通过
+- [x] 修复批次 F1（A-4/5/6）：语言链重构——plugin.c 应用 locale 后显式驱动弹窗重建，
+      删 calendar-window 自连接（store notify 连接序反模式，design.md §3.23 入档）
+- [x] 修复批次 F2（C-8）：网格 tooltip 共享自定义标签承载弹窗字体 Pango 属性
+      （tooltip 独立窗口不继承 #calendar-popup CSS）
+- [ ] 回验 R-1/R-2（用户）：语言多轮切换无残留 + 网格悬浮提示字体随弹窗字体
+- 验证清单：docs/manual-test-checklist-stage10.md〔验收中，回验通过后冻结〕
 
 ## 5. 验证清单
 

@@ -590,17 +590,24 @@ test_grid_selection_signal (void)
     cal_calendar_grid_set_selected (CAL_CALENDAR_GRID (grid), day);   /* 同日不重发 */
     g_assert_cmpint (emitted, ==, 1);
 
-    /* 选中日信息可见（tooltip 非空 = 传统历法描述已接通） */
+    /* 选中日信息可见（42 格均有 tooltip = 传统历法描述已接通；阶段 10
+     * C-8 起文本缓存在 "cal-tip" 数据键、经共享自定义标签渲染，
+     * gtk_widget_get_tooltip_text 恒 NULL） */
     {
         GList *children = gtk_container_get_children (
             GTK_CONTAINER (find_inner_grid (grid)));
         GList *iter;
-        gint with_tooltip = 0;
+        gint with_tooltip = 0, with_tip_text = 0;
 
         for (iter = children; iter != NULL; iter = iter->next)
-            if (gtk_widget_get_tooltip_text (GTK_WIDGET (iter->data)) != NULL)
+        {
+            if (gtk_widget_get_has_tooltip (GTK_WIDGET (iter->data)))
                 with_tooltip++;
+            if (g_object_get_data (G_OBJECT (iter->data), "cal-tip") != NULL)
+                with_tip_text++;
+        }
         g_assert_cmpint (with_tooltip, ==, 42);
+        g_assert_cmpint (with_tip_text, ==, 42);
         g_list_free (children);
     }
 

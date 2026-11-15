@@ -118,18 +118,29 @@ cal_calendar_window_connect_panel (CalCalendarWindow *window)
 }
 
 /* popup-modules 设置变化 → 整面板重建（廉价，模块少） */
+static void cal_calendar_window_rebuild_panel (CalCalendarWindow *window);
+
 static void
 cal_calendar_window_on_layout_changed (GObject *store, GParamSpec *pspec,
                                        CalCalendarWindow *window)
 {
+    (void) store;
     (void) pspec;
+    cal_calendar_window_rebuild_panel (window);
+}
+
+/* 整面板重建（布局变化/语言切换共用；弹窗未创建 = no-op，首次构建
+ * 即为当前状态） */
+static void
+cal_calendar_window_rebuild_panel (CalCalendarWindow *window)
+{
     if (window->window == NULL || window->panel == NULL)
         return;
 
     gtk_container_remove (GTK_CONTAINER (window->window), window->panel);
     window->panel = cal_popup_modules_build_panel (
         window->store,
-        cal_settings_store_get_popup_modules (CAL_SETTINGS_STORE (store)),
+        cal_settings_store_get_popup_modules (window->store),
         NULL, NULL);
     gtk_container_add (GTK_CONTAINER (window->window), window->panel);
     gtk_widget_show_all (window->panel);    /* 重建后同样要级联显示 */
@@ -141,6 +152,15 @@ cal_calendar_window_on_layout_changed (GObject *store, GParamSpec *pspec,
     if (window->window != NULL
         && gtk_widget_get_visible (window->window))
         cal_popup_modules_set_active_all (window->panel, TRUE);
+}
+
+/* 语言切换 → 整面板重建（见 calendar-window.h；由 plugin.c 在应用新
+ * locale 之后调用，构造期文案 Today/本地 随新语言装配） */
+void
+cal_calendar_window_on_language_changed (CalCalendarWindow *window)
+{
+    g_return_if_fail (window != NULL);
+    cal_calendar_window_rebuild_panel (window);
 }
 
 static void cal_calendar_window_on_sources_changed (GObject *store,
@@ -263,11 +283,9 @@ cal_calendar_window_connect_store (CalCalendarWindow *window)
     g_signal_connect (G_OBJECT (window->store), "notify::festival-categories",
                       G_CALLBACK (cal_calendar_window_on_sources_changed),
                       window);
-    /* 语言切换 → 整面板重建（复用布局重建路径，模块文案随新语言装配；
-     * 弹窗未创建时 no-op，首次构建即为当前语言） */
-    g_signal_connect (G_OBJECT (window->store), "notify::language",
-                      G_CALLBACK (cal_calendar_window_on_layout_changed),
-                      window);
+    /* 语言切换不在此监听：整面板重建由 plugin.c 在应用新 locale 之后
+     * 显式驱动（验收 A-4/5/6 修复——store notify 自行重建会先于 locale
+     * 应用执行，构造期文案 Today/本地 落后一拍；顺序依赖连接序 = 反模式） */
     /* 弹窗字体（阶段 10）：设置变化即时重生成 CSS */
     g_signal_connect (G_OBJECT (window->store), "notify::popup-font",
                       G_CALLBACK (cal_calendar_window_on_popup_font_changed),

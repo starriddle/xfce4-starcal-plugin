@@ -32,6 +32,11 @@ cal_panel_button_get_widget (CalPanelButton *button);
 void
 cal_panel_button_refresh (CalPanelButton *button);
 
+/* 语言切换链（plugin.c 在应用新 locale 之后驱动）：面板标签重渲染 +
+ * 日历弹窗整面板重建（模块 Today/本地 等构造期文案随新语言装配） */
+void
+cal_panel_button_on_language_changed (CalPanelButton *button);
+
 /* 设置主显示格式；刷新间隔自动跟随（含秒 1s，否则 60s） */
 void
 cal_panel_button_set_format (CalPanelButton *button,

@@ -345,6 +345,16 @@ cal_panel_button_refresh (CalPanelButton *button)
     g_date_time_unref (now);
 }
 
+/* 语言切换链（见 panel-button.h） */
+void
+cal_panel_button_on_language_changed (CalPanelButton *button)
+{
+    g_return_if_fail (button != NULL);
+
+    cal_panel_button_refresh (button);
+    cal_calendar_window_on_language_changed (button->calendar);
+}
+
 void
 cal_panel_button_set_tooltip_enabled (CalPanelButton *button,
                                       gboolean enabled)

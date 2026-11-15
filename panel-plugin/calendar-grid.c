@@ -43,6 +43,10 @@ struct _CalCalendarGrid
     GtkWidget *picker_year;         /* 年份输入框（GtkSpinButton） */
     GtkWidget *picker_month;        /* 月份输入框（GtkSpinButton） */
     GtkWidget *grid;                /* 7 列 GtkGrid：表头 + 42 格 */
+    GtkWidget *tooltip_label;       /* 单元格 tooltip 共享自定义标签（阶段 10
+                                     * C-8：tooltip 独立窗口不继承
+                                     * #calendar-popup CSS，弹窗字体经 Pango
+                                     * 属性挂此标签；panel-button 同款形态） */
 };
 
 enum
@@ -79,6 +83,11 @@ cal_calendar_grid_finalize (GObject *object)
     CalCalendarGrid *grid = CAL_CALENDAR_GRID (object);
 
     g_clear_object (&grid->store);
+    if (grid->tooltip_label != NULL)
+    {
+        gtk_widget_destroy (grid->tooltip_label);   /* ref_sink 持有 */
+        grid->tooltip_label = NULL;
+    }
     if (grid->selected != NULL)
     {
         g_date_time_unref (grid->selected);
@@ -304,6 +313,70 @@ cal_calendar_grid_on_month_format_changed (GObject *store,
     update_month_label (grid);
 }
 
+/* ── 弹窗字体 → 单元格 tooltip（阶段 10 验收 C-8 修复）──────────────
+ * 纯文本 tooltip（gtk_widget_set_tooltip_text）渲染在 GTK 的 tooltip
+ * 独立窗口中——不是 #calendar-popup 后代，弹窗字体 CSS 作用不到。
+ * 改共享自定义标签承载（gtk_tooltip_set_custom，panel-button tooltip
+ * 同款形态）：弹窗字体经 Pango 属性应用；未启用 = 无属性 = 主题默认
+ * （与 panel-font 的面板 tooltip 语义互不干扰）。 */
+
+static void
+cal_calendar_grid_apply_popup_font (CalCalendarGrid *grid)
+{
+    gboolean enabled = FALSE;
+    gchar *font = NULL;
+    PangoAttrList *attrs = pango_attr_list_new ();
+
+    if (grid->store != NULL)
+    {
+        g_object_get (G_OBJECT (grid->store),
+                      "popup-font-enabled", &enabled,
+                      "popup-font", &font,
+                      NULL);
+    }
+    if (enabled && font != NULL && *font != '\0')
+    {
+        PangoFontDescription *desc = pango_font_description_from_string (font);
+
+        pango_attr_list_insert (attrs, pango_attr_font_desc_new (desc));
+        pango_font_description_free (desc);
+    }
+    gtk_label_set_attributes (GTK_LABEL (grid->tooltip_label), attrs);
+    pango_attr_list_unref (attrs);
+    g_free (font);
+}
+
+/* store 字体变化 → tooltip 标签属性即时刷新 */
+static void
+cal_calendar_grid_on_popup_font_changed (GObject *store,
+                                         GParamSpec *pspec,
+                                         CalCalendarGrid *grid)
+{
+    (void) store;
+    (void) pspec;
+    cal_calendar_grid_apply_popup_font (grid);
+}
+
+/* 每格 query-tooltip：取格上缓存的文本写入共享标签 */
+static gboolean
+cal_calendar_grid_cell_query_tooltip (GtkWidget *widget, gint x, gint y,
+                                      gboolean keyboard_mode,
+                                      GtkTooltip *tooltip,
+                                      CalCalendarGrid *grid)
+{
+    const gchar *text;
+
+    (void) x;
+    (void) y;
+    (void) keyboard_mode;
+    text = g_object_get_data (G_OBJECT (widget), "cal-tip");
+    if (text == NULL || *text == '\0')
+        return FALSE;
+    gtk_label_set_text (GTK_LABEL (grid->tooltip_label), text);
+    gtk_tooltip_set_custom (tooltip, grid->tooltip_label);
+    return TRUE;
+}
+
 static void
 rebuild_grid (CalCalendarGrid *grid)
 {
@@ -403,13 +476,18 @@ rebuild_grid (CalCalendarGrid *grid)
                           is_today, is_selected);
 
         /* 每格 tooltip（2026-11-07 规格）：公历行 + 传统历法行（如适用）
-         * + 命中节日（每条一行） */
+         * + 命中节日（每条一行）。文本缓存格上、经共享自定义标签渲染
+         * （弹窗字体随行，阶段 10 C-8） */
         {
             GDateTime *day = g_date_time_new_local (y, m, d, 12, 0, 0);
             gchar *tip = cal_traditional_build_tooltip_text (grid->store, day);
 
-            gtk_widget_set_tooltip_text (cell_event, tip);
-            g_free (tip);
+            g_object_set_data_full (G_OBJECT (cell_event), "cal-tip", tip,
+                                    g_free);
+            gtk_widget_set_has_tooltip (cell_event, TRUE);
+            g_signal_connect (G_OBJECT (cell_event), "query-tooltip",
+                              G_CALLBACK (cal_calendar_grid_cell_query_tooltip),
+                              grid);
             g_date_time_unref (day);
         }
 
@@ -796,6 +874,14 @@ cal_calendar_grid_new (CalSettingsStore *store)
                           NULL);
     }
 
+    /* 单元格 tooltip 共享自定义标签（阶段 10 C-8；弹窗字体经属性应用，
+     * 未启用 = 主题默认） */
+    grid->tooltip_label = gtk_label_new (NULL);
+    g_object_ref_sink (grid->tooltip_label);
+    gtk_label_set_line_wrap (GTK_LABEL (grid->tooltip_label), TRUE);
+    gtk_label_set_max_width_chars (GTK_LABEL (grid->tooltip_label), 60);
+    cal_calendar_grid_apply_popup_font (grid);
+
     /* 表头 + 42 格 */
     grid->grid = gtk_grid_new ();
     gtk_grid_set_column_homogeneous (GTK_GRID (grid->grid), TRUE);
@@ -838,6 +924,13 @@ cal_calendar_grid_new (CalSettingsStore *store)
                                  grid, 0);
         g_signal_connect_object (G_OBJECT (store), "notify::month-label-format",
                                  G_CALLBACK (cal_calendar_grid_on_month_format_changed),
+                                 grid, 0);
+        /* 弹窗字体变化 → 网格 tooltip 标签属性即时刷新（阶段 10 C-8） */
+        g_signal_connect_object (G_OBJECT (store), "notify::popup-font",
+                                 G_CALLBACK (cal_calendar_grid_on_popup_font_changed),
+                                 grid, 0);
+        g_signal_connect_object (G_OBJECT (store), "notify::popup-font-enabled",
+                                 G_CALLBACK (cal_calendar_grid_on_popup_font_changed),
                                  grid, 0);
     }
 
