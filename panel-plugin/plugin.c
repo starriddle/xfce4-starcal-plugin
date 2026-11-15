@@ -31,12 +31,14 @@ typedef struct
 static void
 calendar_apply_settings (CalendarPlugin *plugin)
 {
+    /* 有效格式 = mode=custom 且值非空 ? 自定义值 : 内置默认（store 组装，
+     * tick 秒检测随之使用有效格式） */
     cal_panel_button_set_format (plugin->button,
-                                 cal_settings_store_get_format (plugin->store));
+                                 cal_settings_store_get_effective_format (plugin->store));
     cal_panel_button_set_tooltip_enabled (plugin->button,
                                           cal_settings_store_get_tooltip_enabled (plugin->store));
     cal_panel_button_set_tooltip_format (plugin->button,
-                                         cal_settings_store_get_tooltip_format (plugin->store));
+                                         cal_settings_store_get_effective_tooltip_format (plugin->store));
 }
 
 /* store 任一属性变化 → 全量套用到按钮（setter 幂等，代价可忽略） */

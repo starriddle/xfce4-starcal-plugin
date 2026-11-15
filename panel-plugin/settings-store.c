@@ -7,66 +7,78 @@
 
 #include <xfconf/xfconf.h>
 
-/* xfconf 属性名（相对实例 property base） */
-#define XFCONF_PROP_FORMAT          "/format"
-#define XFCONF_PROP_TOOLTIP_ENABLED "/tooltip-enabled"
-#define XFCONF_PROP_TOOLTIP_FORMAT  "/tooltip-format"
+/* xfconf 属性名（相对实例 property base；阶段 10 键名精修，见 .h 总表） */
+#define XFCONF_PROP_LABEL_FORMAT      "/label-format"
+#define XFCONF_PROP_LABEL_FORMAT_MODE "/label-format-mode"
+#define XFCONF_PROP_TOOLTIP_ENABLED   "/tooltip-enabled"
+#define XFCONF_PROP_TOOLTIP_FORMAT    "/tooltip-format"
+#define XFCONF_PROP_TOOLTIP_FORMAT_MODE "/tooltip-format-mode"
 #define XFCONF_PROP_TRADITIONAL_CALENDAR "/traditional-calendar"
-#define XFCONF_PROP_WEEK_START      "/week-start"
-#define XFCONF_PROP_DAY_TEXT_PRIORITY "/day-text-priority"
-#define XFCONF_PROP_POPUP_LAYOUT    "/popup-layout"
-#define XFCONF_PROP_PANED_POSITION  "/paned-position"
-#define XFCONF_PROP_MONTH_LABEL_FORMAT "/month-label-format"
-#define XFCONF_PROP_WORLDCLOCK_ENTRIES "/worldclock-entries"
-#define XFCONF_PROP_WORLDCLOCK_PER_ROW "/worldclock-per-row"
 #define XFCONF_PROP_TRADITIONAL_ENABLED "/traditional-enabled"
-#define XFCONF_PROP_FONT               "/font"
-#define XFCONF_PROP_FONT_ENABLED       "/font-enabled"
+#define XFCONF_PROP_WEEK_START        "/week-start"
+#define XFCONF_PROP_FESTIVAL_CATEGORIES "/festival-categories"
+#define XFCONF_PROP_POPUP_MODULES     "/popup-modules"
+#define XFCONF_PROP_MONTH_LABEL_FORMAT "/month-label-format"
+#define XFCONF_PROP_WORLDCLOCK_CITIES "/worldclock-cities"
+#define XFCONF_PROP_WORLDCLOCK_PER_ROW "/worldclock-per-row"
+#define XFCONF_PROP_PANEL_FONT        "/panel-font"
+#define XFCONF_PROP_PANEL_FONT_ENABLED "/panel-font-enabled"
+#define XFCONF_PROP_POPUP_FONT        "/popup-font"
+#define XFCONF_PROP_POPUP_FONT_ENABLED "/popup-font-enabled"
 
-static const gchar *DEFAULT_FORMAT = "%H:%M";
-static const gchar *DEFAULT_TOOLTIP_FORMAT = "%Y-%m-%d %A %H:%M:%S";
+#define MODE_DEFAULT "default"
+#define MODE_CUSTOM  "custom"
+
+/* 内置默认格式（阶段 10 用户定稿）：仅 mode=default / 自定义值为空时生效 */
+static const gchar *DEFAULT_FORMAT = "%Y-%m %H:%M";
+static const gchar *DEFAULT_TOOLTIP_FORMAT = "%c";
 
 struct _CalSettingsStore
 {
     GObject __parent__;
 
     XfconfChannel *channel;
-    gchar *format;
+    gchar *label_format;        /* 标签格式自定义值（仅 mode=custom 生效） */
+    gchar *label_format_mode;   /* "default" | "custom" */
     gboolean tooltip_enabled;
-    gchar *tooltip_format;
+    gchar *tooltip_format;      /* 提示格式自定义值（仅 mode=custom 生效） */
+    gchar *tooltip_format_mode; /* "default" | "custom" */
     gchar *traditional_calendar;
+    gboolean traditional_enabled;
     gint week_start;
-    gchar *day_text_priority;
-    gchar *popup_layout;
-    gint paned_position;
+    gchar *festival_categories; /* 节日类别选择串（统一编码，见 .h 总表） */
+    gchar *popup_modules;       /* 弹窗模块布局串（统一编码，见 .h 总表） */
     gchar *month_label_format;  /* 月历年月标签格式（空=locale %B %Y） */
-    gchar *worldclock_entries;  /* 世界时间城市列表持久化串（批次 J 起为
-                                 * 单字符串：元素"名称|时区"以 \x1f 分隔，
-                                 * 空 = 未添加；字符串数组路径触发 xfconfd
+    gchar *worldclock_cities;   /* 世界时钟城市串（统一编码，见 .h 总表；
+                                 * 单字符串模式：字符串数组路径触发 xfconfd
                                  * "Got G_TYPE_STRV" 缺陷已弃用） */
     gint worldclock_per_row;    /* 每行城市数 1|2 */
-    gboolean traditional_enabled;       /* 阶段 6 U-1：传统历法启用开关 */
-    gboolean font_enabled;              /* 阶段 6 U-1 验收反馈：自定义字体启用 */
-    gchar *font;                /* 自定义字体（Pango 描述串） */
+    gboolean panel_font_enabled;        /* 面板字体启用开关 */
+    gchar *panel_font;          /* 面板字体（Pango 描述串） */
+    gboolean popup_font_enabled;        /* 弹窗字体启用开关 */
+    gchar *popup_font;          /* 弹窗字体（Pango 描述串） */
 };
 
 enum
 {
     PROP_0,
-    PROP_FORMAT,
+    PROP_LABEL_FORMAT,
+    PROP_LABEL_FORMAT_MODE,
     PROP_TOOLTIP_ENABLED,
     PROP_TOOLTIP_FORMAT,
+    PROP_TOOLTIP_FORMAT_MODE,
     PROP_TRADITIONAL_CALENDAR,
-    PROP_WEEK_START,
-    PROP_DAY_TEXT_PRIORITY,
-    PROP_POPUP_LAYOUT,
-    PROP_PANED_POSITION,
-    PROP_MONTH_LABEL_FORMAT,
-    PROP_WORLDCLOCK_ENTRIES,
-    PROP_WORLDCLOCK_PER_ROW,
     PROP_TRADITIONAL_ENABLED,
-    PROP_FONT,
-    PROP_FONT_ENABLED,
+    PROP_WEEK_START,
+    PROP_FESTIVAL_CATEGORIES,
+    PROP_POPUP_MODULES,
+    PROP_MONTH_LABEL_FORMAT,
+    PROP_WORLDCLOCK_CITIES,
+    PROP_WORLDCLOCK_PER_ROW,
+    PROP_PANEL_FONT,
+    PROP_PANEL_FONT_ENABLED,
+    PROP_POPUP_FONT,
+    PROP_POPUP_FONT_ENABLED,
     N_PROPS
 };
 
@@ -79,14 +91,17 @@ cal_settings_store_finalize (GObject *object)
 {
     CalSettingsStore *store = CAL_SETTINGS_STORE (object);
 
-    g_clear_pointer (&store->month_label_format, g_free);
-    g_clear_pointer (&store->format, g_free);
+    g_clear_pointer (&store->label_format, g_free);
+    g_clear_pointer (&store->label_format_mode, g_free);
     g_clear_pointer (&store->tooltip_format, g_free);
+    g_clear_pointer (&store->tooltip_format_mode, g_free);
     g_clear_pointer (&store->traditional_calendar, g_free);
-    g_clear_pointer (&store->day_text_priority, g_free);
-    g_clear_pointer (&store->popup_layout, g_free);
-    g_clear_pointer (&store->worldclock_entries, g_free);
-    g_clear_pointer (&store->font, g_free);
+    g_clear_pointer (&store->festival_categories, g_free);
+    g_clear_pointer (&store->popup_modules, g_free);
+    g_clear_pointer (&store->month_label_format, g_free);
+    g_clear_pointer (&store->worldclock_cities, g_free);
+    g_clear_pointer (&store->panel_font, g_free);
+    g_clear_pointer (&store->popup_font, g_free);
     g_clear_object (&store->channel);
 
     G_OBJECT_CLASS (cal_settings_store_parent_class)->finalize (object);
@@ -102,8 +117,12 @@ cal_settings_store_get_property (GObject *object,
 
     switch (prop_id)
     {
-        case PROP_FORMAT:
-            g_value_set_string (value, store->format);
+        case PROP_LABEL_FORMAT:
+            g_value_set_string (value, store->label_format);
+            break;
+
+        case PROP_LABEL_FORMAT_MODE:
+            g_value_set_string (value, store->label_format_mode);
             break;
 
         case PROP_TOOLTIP_ENABLED:
@@ -114,48 +133,56 @@ cal_settings_store_get_property (GObject *object,
             g_value_set_string (value, store->tooltip_format);
             break;
 
+        case PROP_TOOLTIP_FORMAT_MODE:
+            g_value_set_string (value, store->tooltip_format_mode);
+            break;
+
         case PROP_TRADITIONAL_CALENDAR:
             g_value_set_string (value, store->traditional_calendar);
-            break;
-
-        case PROP_WEEK_START:
-            g_value_set_int (value, store->week_start);
-            break;
-
-        case PROP_DAY_TEXT_PRIORITY:
-            g_value_set_string (value, store->day_text_priority);
-            break;
-
-        case PROP_POPUP_LAYOUT:
-            g_value_set_string (value, store->popup_layout);
-            break;
-
-        case PROP_PANED_POSITION:
-            g_value_set_int (value, store->paned_position);
-            break;
-
-        case PROP_MONTH_LABEL_FORMAT:
-            g_value_set_string (value, store->month_label_format);
-            break;
-
-        case PROP_WORLDCLOCK_ENTRIES:
-            g_value_set_string (value, store->worldclock_entries);
-            break;
-
-        case PROP_WORLDCLOCK_PER_ROW:
-            g_value_set_int (value, store->worldclock_per_row);
             break;
 
         case PROP_TRADITIONAL_ENABLED:
             g_value_set_boolean (value, store->traditional_enabled);
             break;
 
-        case PROP_FONT:
-            g_value_set_string (value, store->font);
+        case PROP_WEEK_START:
+            g_value_set_int (value, store->week_start);
             break;
 
-        case PROP_FONT_ENABLED:
-            g_value_set_boolean (value, store->font_enabled);
+        case PROP_FESTIVAL_CATEGORIES:
+            g_value_set_string (value, store->festival_categories);
+            break;
+
+        case PROP_POPUP_MODULES:
+            g_value_set_string (value, store->popup_modules);
+            break;
+
+        case PROP_MONTH_LABEL_FORMAT:
+            g_value_set_string (value, store->month_label_format);
+            break;
+
+        case PROP_WORLDCLOCK_CITIES:
+            g_value_set_string (value, store->worldclock_cities);
+            break;
+
+        case PROP_WORLDCLOCK_PER_ROW:
+            g_value_set_int (value, store->worldclock_per_row);
+            break;
+
+        case PROP_PANEL_FONT:
+            g_value_set_string (value, store->panel_font);
+            break;
+
+        case PROP_PANEL_FONT_ENABLED:
+            g_value_set_boolean (value, store->panel_font_enabled);
+            break;
+
+        case PROP_POPUP_FONT:
+            g_value_set_string (value, store->popup_font);
+            break;
+
+        case PROP_POPUP_FONT_ENABLED:
+            g_value_set_boolean (value, store->popup_font_enabled);
             break;
 
         default:
@@ -174,9 +201,14 @@ cal_settings_store_set_property (GObject *object,
 
     switch (prop_id)
     {
-        case PROP_FORMAT:
-            g_free (store->format);
-            store->format = g_value_dup_string (value);
+        case PROP_LABEL_FORMAT:
+            g_clear_pointer (&store->label_format, g_free);
+            store->label_format = g_value_dup_string (value);
+            break;
+
+        case PROP_LABEL_FORMAT_MODE:
+            g_clear_pointer (&store->label_format_mode, g_free);
+            store->label_format_mode = g_value_dup_string (value);
             break;
 
         case PROP_TOOLTIP_ENABLED:
@@ -184,31 +216,40 @@ cal_settings_store_set_property (GObject *object,
             break;
 
         case PROP_TOOLTIP_FORMAT:
-            g_free (store->tooltip_format);
+            g_clear_pointer (&store->tooltip_format, g_free);
             store->tooltip_format = g_value_dup_string (value);
             break;
 
+        case PROP_TOOLTIP_FORMAT_MODE:
+            g_clear_pointer (&store->tooltip_format_mode, g_free);
+            store->tooltip_format_mode = g_value_dup_string (value);
+            break;
+
         case PROP_TRADITIONAL_CALENDAR:
-            g_free (store->traditional_calendar);
+            g_clear_pointer (&store->traditional_calendar, g_free);
             store->traditional_calendar = g_value_dup_string (value);
+            break;
+
+        case PROP_TRADITIONAL_ENABLED:
+            store->traditional_enabled = g_value_get_boolean (value);
             break;
 
         case PROP_WEEK_START:
             store->week_start = g_value_get_int (value);
             break;
 
-        case PROP_DAY_TEXT_PRIORITY:
-            g_free (store->day_text_priority);
-            store->day_text_priority = g_value_dup_string (value);
+        case PROP_FESTIVAL_CATEGORIES:
+            g_clear_pointer (&store->festival_categories, g_free);
+            store->festival_categories = g_value_dup_string (value);
+            if (store->festival_categories == NULL)
+                store->festival_categories = g_strdup ("");
             break;
 
-        case PROP_POPUP_LAYOUT:
-            g_free (store->popup_layout);
-            store->popup_layout = g_value_dup_string (value);
-            break;
-
-        case PROP_PANED_POSITION:
-            store->paned_position = g_value_get_int (value);
+        case PROP_POPUP_MODULES:
+            g_clear_pointer (&store->popup_modules, g_free);
+            store->popup_modules = g_value_dup_string (value);
+            if (store->popup_modules == NULL)
+                store->popup_modules = g_strdup ("");
             break;
 
         case PROP_MONTH_LABEL_FORMAT:
@@ -216,28 +257,33 @@ cal_settings_store_set_property (GObject *object,
             store->month_label_format = g_value_dup_string (value);
             break;
 
-        case PROP_WORLDCLOCK_ENTRIES:
-            g_clear_pointer (&store->worldclock_entries, g_free);
-            store->worldclock_entries = g_value_dup_string (value);
-            if (store->worldclock_entries == NULL)
-                store->worldclock_entries = g_strdup ("");
+        case PROP_WORLDCLOCK_CITIES:
+            g_clear_pointer (&store->worldclock_cities, g_free);
+            store->worldclock_cities = g_value_dup_string (value);
+            if (store->worldclock_cities == NULL)
+                store->worldclock_cities = g_strdup ("");
             break;
 
         case PROP_WORLDCLOCK_PER_ROW:
             store->worldclock_per_row = g_value_get_int (value);
             break;
 
-        case PROP_TRADITIONAL_ENABLED:
-            store->traditional_enabled = g_value_get_boolean (value);
+        case PROP_PANEL_FONT:
+            g_clear_pointer (&store->panel_font, g_free);
+            store->panel_font = g_value_dup_string (value);
             break;
 
-        case PROP_FONT:
-            g_clear_pointer (&store->font, g_free);
-            store->font = g_value_dup_string (value);
+        case PROP_PANEL_FONT_ENABLED:
+            store->panel_font_enabled = g_value_get_boolean (value);
             break;
 
-        case PROP_FONT_ENABLED:
-            store->font_enabled = g_value_get_boolean (value);
+        case PROP_POPUP_FONT:
+            g_clear_pointer (&store->popup_font, g_free);
+            store->popup_font = g_value_dup_string (value);
+            break;
+
+        case PROP_POPUP_FONT_ENABLED:
+            store->popup_font_enabled = g_value_get_boolean (value);
             break;
 
         default:
@@ -255,47 +301,56 @@ cal_settings_store_class_init (CalSettingsStoreClass *klass)
     object_class->get_property = cal_settings_store_get_property;
     object_class->set_property = cal_settings_store_set_property;
 
-    cal_settings_store_props[PROP_FORMAT] =
-        g_param_spec_string ("format", NULL, NULL, DEFAULT_FORMAT,
+    cal_settings_store_props[PROP_LABEL_FORMAT] =
+        g_param_spec_string ("label-format", NULL, NULL, "",
+                             G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_LABEL_FORMAT_MODE] =
+        g_param_spec_string ("label-format-mode", NULL, NULL, MODE_DEFAULT,
                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
     cal_settings_store_props[PROP_TOOLTIP_ENABLED] =
         g_param_spec_boolean ("tooltip-enabled", NULL, NULL, TRUE,
                               G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
     cal_settings_store_props[PROP_TOOLTIP_FORMAT] =
-        g_param_spec_string ("tooltip-format", NULL, NULL, DEFAULT_TOOLTIP_FORMAT,
+        g_param_spec_string ("tooltip-format", NULL, NULL, "",
+                             G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_TOOLTIP_FORMAT_MODE] =
+        g_param_spec_string ("tooltip-format-mode", NULL, NULL, MODE_DEFAULT,
                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
     cal_settings_store_props[PROP_TRADITIONAL_CALENDAR] =
-        g_param_spec_string ("traditional-calendar", NULL, NULL, "none",
+        g_param_spec_string ("traditional-calendar", NULL, NULL, "chinese-lunar",
                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_TRADITIONAL_ENABLED] =
+        g_param_spec_boolean ("traditional-enabled", NULL, NULL, FALSE,
+                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
     cal_settings_store_props[PROP_WEEK_START] =
         g_param_spec_int ("week-start", NULL, NULL, 0, 6, 0,
                           G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-    cal_settings_store_props[PROP_DAY_TEXT_PRIORITY] =
-        g_param_spec_string ("day-text-priority", NULL, NULL, "",
+    cal_settings_store_props[PROP_FESTIVAL_CATEGORIES] =
+        g_param_spec_string ("festival-categories", NULL, NULL, "",
                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-    cal_settings_store_props[PROP_POPUP_LAYOUT] =
-        g_param_spec_string ("popup-layout", NULL, NULL, "",
+    cal_settings_store_props[PROP_POPUP_MODULES] =
+        g_param_spec_string ("popup-modules", NULL, NULL, "",
                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-    cal_settings_store_props[PROP_PANED_POSITION] =
-        g_param_spec_int ("paned-position", NULL, NULL, -1, G_MAXINT, -1,
-                          G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
     cal_settings_store_props[PROP_MONTH_LABEL_FORMAT] =
         g_param_spec_string ("month-label-format", NULL, NULL, "",
                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-    cal_settings_store_props[PROP_WORLDCLOCK_ENTRIES] =
-        g_param_spec_string ("worldclock-entries", NULL, NULL, "",
+    cal_settings_store_props[PROP_WORLDCLOCK_CITIES] =
+        g_param_spec_string ("worldclock-cities", NULL, NULL, "",
                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
     cal_settings_store_props[PROP_WORLDCLOCK_PER_ROW] =
         g_param_spec_int ("worldclock-per-row", NULL, NULL, 1, 2, 1,
                           G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-    cal_settings_store_props[PROP_TRADITIONAL_ENABLED] =
-        g_param_spec_boolean ("traditional-enabled", NULL, NULL, FALSE,
-                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-    cal_settings_store_props[PROP_FONT] =
-        g_param_spec_string ("font", NULL, NULL, "",
+    cal_settings_store_props[PROP_PANEL_FONT] =
+        g_param_spec_string ("panel-font", NULL, NULL, "",
                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-    cal_settings_store_props[PROP_FONT_ENABLED] =
-        g_param_spec_boolean ("font-enabled", NULL, NULL, FALSE,
+    cal_settings_store_props[PROP_PANEL_FONT_ENABLED] =
+        g_param_spec_boolean ("panel-font-enabled", NULL, NULL, FALSE,
+                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_POPUP_FONT] =
+        g_param_spec_string ("popup-font", NULL, NULL, "",
+                             G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_POPUP_FONT_ENABLED] =
+        g_param_spec_boolean ("popup-font-enabled", NULL, NULL, FALSE,
                               G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
     g_object_class_install_properties (object_class, N_PROPS, cal_settings_store_props);
@@ -306,20 +361,23 @@ cal_settings_store_init (CalSettingsStore *store)
 {
     /* g_object_new 不会自动应用参数默认值，字段须在此初始化；
      * xfconf_g_property_bind 随后用 xfconf 现值覆盖（若有） */
-    store->format = g_strdup (DEFAULT_FORMAT);
-    store->tooltip_format = g_strdup (DEFAULT_TOOLTIP_FORMAT);
+    store->label_format = g_strdup ("");
+    store->label_format_mode = g_strdup (MODE_DEFAULT);
+    store->tooltip_format = g_strdup ("");
+    store->tooltip_format_mode = g_strdup (MODE_DEFAULT);
     store->tooltip_enabled = TRUE;
-    store->traditional_calendar = g_strdup ("none");
-    store->week_start = 0;
-    store->day_text_priority = g_strdup ("");
-    store->popup_layout = g_strdup ("");
-    store->paned_position = -1;
-    store->month_label_format = g_strdup ("");
-    store->worldclock_entries = g_strdup ("");
-    store->worldclock_per_row = 1;
+    store->traditional_calendar = g_strdup ("chinese-lunar");
     store->traditional_enabled = FALSE;
-    store->font_enabled = FALSE;
-    store->font = g_strdup ("");
+    store->week_start = 0;
+    store->festival_categories = g_strdup ("");
+    store->popup_modules = g_strdup ("");
+    store->month_label_format = g_strdup ("");
+    store->worldclock_cities = g_strdup ("");
+    store->worldclock_per_row = 1;
+    store->panel_font_enabled = FALSE;
+    store->panel_font = g_strdup ("");
+    store->popup_font_enabled = FALSE;
+    store->popup_font = g_strdup ("");
 }
 
 CalSettingsStore *
@@ -354,83 +412,106 @@ cal_settings_store_new (XfcePanelPlugin *plugin)
     }
 
     /* 双向绑定：bind 时将 xfconf 现值写入 GObject 属性（无现值则保持默认），
-     * 此后任一侧变化实时同步 */
-    xfconf_g_property_bind (store->channel, XFCONF_PROP_FORMAT,
-                            G_TYPE_STRING, G_OBJECT (store), "format");
+     * 此后任一侧变化实时同步。不做任何旧键迁移（阶段 10 用户定夺：改版后
+     * 以"移除插件重加"重置，一切按新配置逻辑来） */
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_LABEL_FORMAT,
+                            G_TYPE_STRING, G_OBJECT (store), "label-format");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_LABEL_FORMAT_MODE,
+                            G_TYPE_STRING, G_OBJECT (store), "label-format-mode");
     xfconf_g_property_bind (store->channel, XFCONF_PROP_TOOLTIP_ENABLED,
                             G_TYPE_BOOLEAN, G_OBJECT (store), "tooltip-enabled");
     xfconf_g_property_bind (store->channel, XFCONF_PROP_TOOLTIP_FORMAT,
                             G_TYPE_STRING, G_OBJECT (store), "tooltip-format");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_TOOLTIP_FORMAT_MODE,
+                            G_TYPE_STRING, G_OBJECT (store), "tooltip-format-mode");
     xfconf_g_property_bind (store->channel, XFCONF_PROP_TRADITIONAL_CALENDAR,
                             G_TYPE_STRING, G_OBJECT (store), "traditional-calendar");
-    xfconf_g_property_bind (store->channel, XFCONF_PROP_WEEK_START,
-                            G_TYPE_INT, G_OBJECT (store), "week-start");
-    xfconf_g_property_bind (store->channel, XFCONF_PROP_DAY_TEXT_PRIORITY,
-                            G_TYPE_STRING, G_OBJECT (store), "day-text-priority");
-    xfconf_g_property_bind (store->channel, XFCONF_PROP_POPUP_LAYOUT,
-                            G_TYPE_STRING, G_OBJECT (store), "popup-layout");
-    xfconf_g_property_bind (store->channel, XFCONF_PROP_PANED_POSITION,
-                            G_TYPE_INT, G_OBJECT (store), "paned-position");
-    xfconf_g_property_bind (store->channel, XFCONF_PROP_MONTH_LABEL_FORMAT,
-                            G_TYPE_STRING, G_OBJECT (store), "month-label-format");
-    xfconf_g_property_bind (store->channel, XFCONF_PROP_WORLDCLOCK_ENTRIES,
-                            G_TYPE_STRING, G_OBJECT (store), "worldclock-entries");
-    xfconf_g_property_bind (store->channel, XFCONF_PROP_WORLDCLOCK_PER_ROW,
-                            G_TYPE_INT, G_OBJECT (store), "worldclock-per-row");
     xfconf_g_property_bind (store->channel, XFCONF_PROP_TRADITIONAL_ENABLED,
                             G_TYPE_BOOLEAN, G_OBJECT (store),
                             "traditional-enabled");
-    xfconf_g_property_bind (store->channel, XFCONF_PROP_FONT,
-                            G_TYPE_STRING, G_OBJECT (store), "font");
-    xfconf_g_property_bind (store->channel, XFCONF_PROP_FONT_ENABLED,
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_WEEK_START,
+                            G_TYPE_INT, G_OBJECT (store), "week-start");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_FESTIVAL_CATEGORIES,
+                            G_TYPE_STRING, G_OBJECT (store), "festival-categories");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_POPUP_MODULES,
+                            G_TYPE_STRING, G_OBJECT (store), "popup-modules");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_MONTH_LABEL_FORMAT,
+                            G_TYPE_STRING, G_OBJECT (store), "month-label-format");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_WORLDCLOCK_CITIES,
+                            G_TYPE_STRING, G_OBJECT (store), "worldclock-cities");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_WORLDCLOCK_PER_ROW,
+                            G_TYPE_INT, G_OBJECT (store), "worldclock-per-row");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_PANEL_FONT,
+                            G_TYPE_STRING, G_OBJECT (store), "panel-font");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_PANEL_FONT_ENABLED,
                             G_TYPE_BOOLEAN, G_OBJECT (store),
-                            "font-enabled");
-
-    /* 字体 schema 迁移（阶段 6 验收批 O）：既有自定义字体 → 启用 */
-    {
-        gchar *stored_font = xfconf_channel_get_string (
-            store->channel, XFCONF_PROP_FONT, NULL);
-
-        if (stored_font != NULL && *stored_font != '\0')
-            xfconf_channel_set_bool (store->channel,
-                                     XFCONF_PROP_FONT_ENABLED, TRUE);
-        g_free (stored_font);
-    }
-
-    /* 传统历法 schema 迁移（阶段 6 U-1，design.md §3.22）：旧编码
-     * traditional-calendar="none"（=关闭且丢选择）拆分为
-     * traditional-enabled + 无 "none" 的 traditional-calendar。
-     * 迁移规则：旧 "none" → enabled=FALSE + calendar=chinese-lunar；
-     * 其他既有值 → enabled=TRUE + calendar=原值 */
-    {
-        gchar *legacy = xfconf_channel_get_string (
-            store->channel, XFCONF_PROP_TRADITIONAL_CALENDAR, NULL);
-
-        if (legacy != NULL && g_strcmp0 (legacy, "none") == 0)
-        {
-            xfconf_channel_set_string (store->channel,
-                                       XFCONF_PROP_TRADITIONAL_CALENDAR,
-                                       "chinese-lunar");
-            xfconf_channel_set_bool (store->channel,
-                                     XFCONF_PROP_TRADITIONAL_ENABLED, FALSE);
-        }
-        else if (legacy != NULL && *legacy != '\0')
-        {
-            xfconf_channel_set_bool (store->channel,
-                                     XFCONF_PROP_TRADITIONAL_ENABLED, TRUE);
-        }
-        g_free (legacy);
-    }
+                            "panel-font-enabled");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_POPUP_FONT,
+                            G_TYPE_STRING, G_OBJECT (store), "popup-font");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_POPUP_FONT_ENABLED,
+                            G_TYPE_BOOLEAN, G_OBJECT (store),
+                            "popup-font-enabled");
 
     return store;
 }
 
+/* ── 面板标签：格式（默认/自定义 双态） ───────────────────────── */
+
 const gchar *
-cal_settings_store_get_format (CalSettingsStore *store)
+cal_settings_store_get_label_format (CalSettingsStore *store)
 {
     g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
-    return store->format;
+    return store->label_format;
 }
+
+void
+cal_settings_store_set_label_format (CalSettingsStore *store,
+                                     const gchar      *value)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "label-format", value != NULL ? value : "", NULL);
+}
+
+const gchar *
+cal_settings_store_get_label_format_mode (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), MODE_DEFAULT);
+    return store->label_format_mode;
+}
+
+void
+cal_settings_store_set_label_format_mode (CalSettingsStore *store,
+                                          const gchar      *value)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "label-format-mode",
+                  g_strcmp0 (value, MODE_CUSTOM) == 0 ? MODE_CUSTOM : MODE_DEFAULT,
+                  NULL);
+}
+
+/* 有效格式：mode=custom 且自定义值非空 → 自定义值；否则内置默认 */
+static const gchar *
+effective_of (const gchar *mode, const gchar *value, const gchar *default_format)
+{
+    return (g_strcmp0 (mode, MODE_CUSTOM) == 0
+            && value != NULL && *value != '\0') ? value : default_format;
+}
+
+const gchar *
+cal_settings_store_get_effective_format (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), DEFAULT_FORMAT);
+    return effective_of (store->label_format_mode, store->label_format,
+                         DEFAULT_FORMAT);
+}
+
+const gchar *
+cal_settings_store_get_default_format (void)
+{
+    return DEFAULT_FORMAT;
+}
+
+/* ── 面板标签：悬浮提示 ───────────────────────────────────────── */
 
 gboolean
 cal_settings_store_get_tooltip_enabled (CalSettingsStore *store)
@@ -446,6 +527,47 @@ cal_settings_store_get_tooltip_format (CalSettingsStore *store)
     return store->tooltip_format;
 }
 
+void
+cal_settings_store_set_tooltip_format (CalSettingsStore *store,
+                                       const gchar      *value)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "tooltip-format", value != NULL ? value : "", NULL);
+}
+
+const gchar *
+cal_settings_store_get_tooltip_format_mode (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), MODE_DEFAULT);
+    return store->tooltip_format_mode;
+}
+
+void
+cal_settings_store_set_tooltip_format_mode (CalSettingsStore *store,
+                                            const gchar      *value)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "tooltip-format-mode",
+                  g_strcmp0 (value, MODE_CUSTOM) == 0 ? MODE_CUSTOM : MODE_DEFAULT,
+                  NULL);
+}
+
+const gchar *
+cal_settings_store_get_effective_tooltip_format (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), DEFAULT_TOOLTIP_FORMAT);
+    return effective_of (store->tooltip_format_mode, store->tooltip_format,
+                         DEFAULT_TOOLTIP_FORMAT);
+}
+
+const gchar *
+cal_settings_store_get_default_tooltip_format (void)
+{
+    return DEFAULT_TOOLTIP_FORMAT;
+}
+
+/* ── 月历面板 ─────────────────────────────────────────────────── */
+
 const gchar *
 cal_settings_store_get_traditional_calendar (CalSettingsStore *store)
 {
@@ -459,112 +581,6 @@ cal_settings_store_set_traditional_calendar (CalSettingsStore *store,
 {
     g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
     g_object_set (store, "traditional-calendar", value, NULL);
-}
-
-gint
-cal_settings_store_get_week_start (CalSettingsStore *store)
-{
-    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), 0);
-    return store->week_start;
-}
-
-void
-cal_settings_store_set_week_start (CalSettingsStore *store, gint value)
-{
-    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
-    g_object_set (store, "week-start", value, NULL);
-}
-
-const gchar *
-cal_settings_store_get_day_text_priority (CalSettingsStore *store)
-{
-    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
-    return store->day_text_priority;
-}
-
-void
-cal_settings_store_set_day_text_priority (CalSettingsStore *store,
-                                          const gchar      *value)
-{
-    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
-    g_object_set (store, "day-text-priority", value, NULL);
-}
-
-const gchar *
-cal_settings_store_get_popup_layout (CalSettingsStore *store)
-{
-    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
-    return store->popup_layout;
-}
-
-void
-cal_settings_store_set_popup_layout (CalSettingsStore *store,
-                                     const gchar      *value)
-{
-    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
-    g_object_set (store, "popup-layout", value, NULL);
-}
-
-gint
-cal_settings_store_get_paned_position (CalSettingsStore *store)
-{
-    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), -1);
-    return store->paned_position;
-}
-
-void
-cal_settings_store_set_paned_position (CalSettingsStore *store, gint value)
-{
-    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
-    g_object_set (store, "paned-position", value, NULL);
-}
-
-/* 月历年月标签格式（空 = locale 默认 %B %Y；批次 K） */
-void
-cal_settings_store_set_month_label_format (CalSettingsStore *store,
-                                           const gchar      *value)
-{
-    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
-    g_object_set (store, "month-label-format", value != NULL ? value : "", NULL);
-}
-
-const gchar *
-cal_settings_store_get_month_label_format (CalSettingsStore *store)
-{
-    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
-    return store->month_label_format;
-}
-
-/* ── 阶段 4：世界时间（design.md §3.20） ───────────────────────── */
-
-const gchar *
-cal_settings_store_get_worldclock_entries (CalSettingsStore *store)
-{
-    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
-    return store->worldclock_entries;
-}
-
-void
-cal_settings_store_set_worldclock_entries (CalSettingsStore *store,
-                                           const gchar      *encoded)
-{
-    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
-    g_object_set (store, "worldclock-entries",
-                  encoded != NULL ? encoded : "", NULL);
-}
-
-gint
-cal_settings_store_get_worldclock_per_row (CalSettingsStore *store)
-{
-    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), 1);
-    return store->worldclock_per_row;
-}
-
-void
-cal_settings_store_set_worldclock_per_row (CalSettingsStore *store, gint value)
-{
-    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
-    g_object_set (store, "worldclock-per-row", CLAMP (value, 1, 2), NULL);
 }
 
 gboolean
@@ -582,30 +598,157 @@ cal_settings_store_set_traditional_enabled (CalSettingsStore *store,
     g_object_set (store, "traditional-enabled", value, NULL);
 }
 
-gboolean
-cal_settings_store_get_font_enabled (CalSettingsStore *store)
+gint
+cal_settings_store_get_week_start (CalSettingsStore *store)
 {
-    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), FALSE);
-    return store->font_enabled;
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), 0);
+    return store->week_start;
 }
 
 void
-cal_settings_store_set_font_enabled (CalSettingsStore *store, gboolean value)
+cal_settings_store_set_week_start (CalSettingsStore *store, gint value)
 {
     g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
-    g_object_set (store, "font-enabled", value, NULL);
+    g_object_set (store, "week-start", value, NULL);
+}
+
+/* 月历年月标签格式（空 = locale 默认 %B %Y；批次 K） */
+const gchar *
+cal_settings_store_get_month_label_format (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
+    return store->month_label_format;
+}
+
+void
+cal_settings_store_set_month_label_format (CalSettingsStore *store,
+                                           const gchar      *value)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "month-label-format", value != NULL ? value : "", NULL);
+}
+
+/* ── 节日选择（统一编码） ─────────────────────────────────────── */
+
+const gchar *
+cal_settings_store_get_festival_categories (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
+    return store->festival_categories;
+}
+
+void
+cal_settings_store_set_festival_categories (CalSettingsStore *store,
+                                            const gchar      *value)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "festival-categories",
+                  value != NULL ? value : "", NULL);
+}
+
+/* ── 弹窗布局（统一编码） ─────────────────────────────────────── */
+
+const gchar *
+cal_settings_store_get_popup_modules (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
+    return store->popup_modules;
+}
+
+void
+cal_settings_store_set_popup_modules (CalSettingsStore *store,
+                                      const gchar      *value)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "popup-modules", value != NULL ? value : "", NULL);
+}
+
+/* ── 世界时钟（统一编码） ─────────────────────────────────────── */
+
+const gchar *
+cal_settings_store_get_worldclock_cities (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
+    return store->worldclock_cities;
+}
+
+void
+cal_settings_store_set_worldclock_cities (CalSettingsStore *store,
+                                          const gchar      *encoded)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "worldclock-cities",
+                  encoded != NULL ? encoded : "", NULL);
+}
+
+gint
+cal_settings_store_get_worldclock_per_row (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), 1);
+    return store->worldclock_per_row;
+}
+
+void
+cal_settings_store_set_worldclock_per_row (CalSettingsStore *store, gint value)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "worldclock-per-row", CLAMP (value, 1, 2), NULL);
+}
+
+/* ── 字体（面板/弹窗两套） ────────────────────────────────────── */
+
+gboolean
+cal_settings_store_get_panel_font_enabled (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), FALSE);
+    return store->panel_font_enabled;
+}
+
+void
+cal_settings_store_set_panel_font_enabled (CalSettingsStore *store, gboolean value)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "panel-font-enabled", value, NULL);
 }
 
 const gchar *
-cal_settings_store_get_font (CalSettingsStore *store)
+cal_settings_store_get_panel_font (CalSettingsStore *store)
 {
     g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
-    return store->font;
+    return store->panel_font;
 }
 
 void
-cal_settings_store_set_font (CalSettingsStore *store, const gchar *font)
+cal_settings_store_set_panel_font (CalSettingsStore *store, const gchar *font)
 {
     g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
-    g_object_set (store, "font", font != NULL ? font : "", NULL);
+    g_object_set (store, "panel-font", font != NULL ? font : "", NULL);
+}
+
+gboolean
+cal_settings_store_get_popup_font_enabled (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), FALSE);
+    return store->popup_font_enabled;
+}
+
+void
+cal_settings_store_set_popup_font_enabled (CalSettingsStore *store, gboolean value)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "popup-font-enabled", value, NULL);
+}
+
+const gchar *
+cal_settings_store_get_popup_font (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
+    return store->popup_font;
+}
+
+void
+cal_settings_store_set_popup_font (CalSettingsStore *store, const gchar *font)
+{
+    g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
+    g_object_set (store, "popup-font", font != NULL ? font : "", NULL);
 }

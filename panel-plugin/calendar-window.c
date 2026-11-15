@@ -116,7 +116,7 @@ cal_calendar_window_connect_panel (CalCalendarWindow *window)
     g_list_free (children);
 }
 
-/* popup-layout 设置变化 → 整面板重建（廉价，模块少） */
+/* popup-modules 设置变化 → 整面板重建（廉价，模块少） */
 static void
 cal_calendar_window_on_layout_changed (GObject *store, GParamSpec *pspec,
                                        CalCalendarWindow *window)
@@ -128,7 +128,7 @@ cal_calendar_window_on_layout_changed (GObject *store, GParamSpec *pspec,
     gtk_container_remove (GTK_CONTAINER (window->window), window->panel);
     window->panel = cal_popup_modules_build_panel (
         window->store,
-        cal_settings_store_get_popup_layout (CAL_SETTINGS_STORE (store)),
+        cal_settings_store_get_popup_modules (CAL_SETTINGS_STORE (store)),
         NULL, NULL);
     gtk_container_add (GTK_CONTAINER (window->window), window->panel);
     gtk_widget_show_all (window->panel);    /* 重建后同样要级联显示 */
@@ -155,13 +155,13 @@ static void cal_calendar_window_on_data_reloaded (CalFestivalData *data,
 static void
 cal_calendar_window_connect_store (CalCalendarWindow *window)
 {
-    g_signal_connect (G_OBJECT (window->store), "notify::popup-layout",
+    g_signal_connect (G_OBJECT (window->store), "notify::popup-modules",
                       G_CALLBACK (cal_calendar_window_on_layout_changed),
                       window);
     g_signal_connect (G_OBJECT (window->store), "notify::traditional-calendar",
                       G_CALLBACK (cal_calendar_window_on_sources_changed),
                       window);
-    g_signal_connect (G_OBJECT (window->store), "notify::day-text-priority",
+    g_signal_connect (G_OBJECT (window->store), "notify::festival-categories",
                       G_CALLBACK (cal_calendar_window_on_sources_changed),
                       window);
     /* 节日数据热重载 → 右栏即时刷新（网格模块已自行接线重建） */
@@ -221,14 +221,14 @@ cal_calendar_window_toggle (CalCalendarWindow *window)
         window->window = gtk_window_new (GTK_WINDOW_TOPLEVEL);
         gtk_widget_set_name (window->window, "calendar-popup");
 
-        /* 两栏模块面板（布局来自 store 的 popup-layout；空 = 默认布局）。
+        /* 两栏模块面板（布局来自 store 的 popup-modules；空 = 默认布局）。
          * 分隔条初始位置（持久化值或两栏等分）由框架 build_panel 负责。
          * xfce_panel_plugin_popup_window 只 gtk_widget_show 窗口本身
          * （GTK3 不级联显示子件），内容必须自行 show_all——对照时钟插件
          * clock.c 的 gtk_widget_show (plugin->calendar) */
         window->panel = cal_popup_modules_build_panel (
             window->store,
-            cal_settings_store_get_popup_layout (window->store),
+            cal_settings_store_get_popup_modules (window->store),
             NULL, NULL);
         gtk_container_add (GTK_CONTAINER (window->window), window->panel);
         gtk_widget_show_all (window->panel);

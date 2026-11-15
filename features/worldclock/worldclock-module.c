@@ -142,7 +142,7 @@ wc_rebuild_rows (CalSettingsStore *store, GtkWidget *rows_box)
     if (per_row > 2)
         per_row = 2;
 
-    encoded = cal_settings_store_get_worldclock_entries (store);
+    encoded = cal_settings_store_get_worldclock_cities (store);
     entries = cal_worldclock_entries_parse (encoded);
     cells = g_ptr_array_new ();
     for (i = 0; i < entries->len; i++)
@@ -284,7 +284,7 @@ wc_module_create (CalSettingsStore *store)
     wc_rebuild_rows (store, state->rows_box);
     if (store != NULL)
     {
-        g_signal_connect_object (store, "notify::worldclock-entries",
+        g_signal_connect_object (store, "notify::worldclock-cities",
                                  G_CALLBACK (wc_on_entries_changed),
                                  state->rows_box, 0);
         g_signal_connect_object (store, "notify::worldclock-per-row",

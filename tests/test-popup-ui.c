@@ -362,7 +362,7 @@ test_traditional_settings_block (void)
          * 未列出的类别进停用列表。store 经 g_object_new 直建（无面板
          * 依赖；xfconf 绑定在 _new 中，此处不涉及） */
         store = g_object_new (CAL_TYPE_SETTINGS_STORE, NULL);
-        g_object_set (store, "day-text-priority",
+        g_object_set (store, "festival-categories",
                       "chinese-traditional-festival,chinese-solar-term-hko,"
                       "chinese-modern-observance", NULL);
         {

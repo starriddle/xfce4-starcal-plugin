@@ -3,7 +3,7 @@
  * panel-plugin/popup-modules.{c,h} - 弹窗两栏模块框架（design.md §3.8/§3.19）
  *
  * 职责：收集注册的模块（核心 month-grid/gregorian-detail + 各 feature
- * 贡献模块）、解析 popup-layout 布局串、把各模块 create() 的 widget 按
+ * 贡献模块）、解析 popup-modules 布局串、把各模块 create() 的 widget 按
  * 左右两栏装箱（GtkPaned）、选中日/翻月变化 → 广播各模块 update()。
  *
  * 布局串编码：`L:<order>:<module_id>:<0|1>,R:<order>:<module_id>:<0|1>,...`
@@ -47,8 +47,8 @@ cal_popup_modules_get_registered (gsize *n);
 /*
  * 构建两栏面板：返回 GtkPaned；左右 GtkBox 分别经 left_box/right_box
  * 返回（可为 NULL）。layout_encoded 为 NULL/空 = 默认布局；布局中
- * enabled=FALSE 的模块不构建（§3.19 v2）。paned-position 等持久化由
- * 调用方处理。
+ * enabled=FALSE 的模块不构建（§3.19 v2）。布局持久化于 xfconf
+ * popup-modules（统一编码见 settings-store.h 总表）。
  */
 GtkWidget *
 cal_popup_modules_build_panel (CalSettingsStore *store,

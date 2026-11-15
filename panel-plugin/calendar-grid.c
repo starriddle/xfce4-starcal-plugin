@@ -826,7 +826,7 @@ cal_calendar_grid_new (CalSettingsStore *store)
         g_signal_connect_object (G_OBJECT (store), "notify::traditional-calendar",
                                  G_CALLBACK (cal_calendar_grid_on_sources_changed),
                                  grid, 0);
-        g_signal_connect_object (G_OBJECT (store), "notify::day-text-priority",
+        g_signal_connect_object (G_OBJECT (store), "notify::festival-categories",
                                  G_CALLBACK (cal_calendar_grid_on_sources_changed),
                                  grid, 0);
         g_signal_connect_object (G_OBJECT (store), "notify::month-label-format",

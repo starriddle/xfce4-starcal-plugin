@@ -55,7 +55,7 @@ wc_settings_refresh (CalWcSettingsState *state)
     guint i;
 
     gtk_list_store_clear (state->model);
-    encoded = cal_settings_store_get_worldclock_entries (state->store);
+    encoded = cal_settings_store_get_worldclock_cities (state->store);
     entries = cal_worldclock_entries_parse (encoded);
     for (i = 0; i < entries->len; i++)
     {
@@ -95,7 +95,7 @@ wc_settings_commit (CalWcSettingsState *state)
     encoded = cal_worldclock_entries_encode (entries);
     g_ptr_array_unref (entries);
 
-    cal_settings_store_set_worldclock_entries (state->store, encoded);
+    cal_settings_store_set_worldclock_cities (state->store, encoded);
     g_free (encoded);
 }
 

@@ -29,8 +29,9 @@ struct _CalPanelButton
     CalSettingsStore *store;      /* 每实例设置模型（转交日历弹窗） */
 };
 
-static const gchar *DEFAULT_FORMAT = "%H:%M";
-static const gchar *DEFAULT_TOOLTIP_FORMAT = "%Y-%m-%d %A %H:%M:%S";
+/* 最后兜底常量（与 settings-store.c 的内置默认一致；阶段 10 默认改版） */
+static const gchar *DEFAULT_FORMAT = "%Y-%m %H:%M";
+static const gchar *DEFAULT_TOOLTIP_FORMAT = "%c";
 
 static void cal_panel_button_render_tooltip (CalPanelButton *button, GDateTime *now);
 
@@ -89,9 +90,9 @@ static void
 cal_panel_button_apply_font (CalPanelButton *button)
 {
     gboolean custom = (button->store != NULL)
-        && cal_settings_store_get_font_enabled (button->store);
+        && cal_settings_store_get_panel_font_enabled (button->store);
     const gchar *font = custom
-        ? cal_settings_store_get_font (button->store) : NULL;
+        ? cal_settings_store_get_panel_font (button->store) : NULL;
     PangoFontDescription *desc =
         (font != NULL && *font != '\0')
             ? pango_font_description_from_string (font) : NULL;
@@ -274,9 +275,9 @@ cal_panel_button_new (XfcePanelPlugin  *plugin,
     cal_panel_button_apply_font (button);
     if (button->store != NULL)
     {
-        g_signal_connect (G_OBJECT (button->store), "notify::font",
+        g_signal_connect (G_OBJECT (button->store), "notify::panel-font",
                           G_CALLBACK (cal_panel_button_font_changed), button);
-        g_signal_connect (G_OBJECT (button->store), "notify::font-enabled",
+        g_signal_connect (G_OBJECT (button->store), "notify::panel-font-enabled",
                           G_CALLBACK (cal_panel_button_font_changed), button);
     }
 

@@ -22,12 +22,65 @@ G_DECLARE_FINAL_TYPE (CalSettingsStore, cal_settings_store, CAL, SETTINGS_STORE,
  *   → 实例配置自动清除、重新添加即默认设置。
  * - 属性变更即时写入 xfconf 并发出 notify；外部修改（xfconf-query 等）反向同步。
  * - xfconf 中无现值时保持 GObject 默认值，首次修改才落盘。
+ *
+ * ── 属性键总表（阶段 10 键名精修；不做旧配置兼容）──────────────────
+ * /label-format        string  ""     标签格式自定义值（仅 mode=custom 时生效）
+ * /label-format-mode   string  default 标签格式来源 "default"|"custom"
+ * /tooltip-enabled     bool    TRUE   是否显示悬浮提示
+ * /tooltip-format      string  ""     提示格式自定义值（仅 mode=custom 时生效）
+ * /tooltip-format-mode string  default 提示格式来源 "default"|"custom"
+ * /traditional-calendar string chinese-lunar 传统历法 id（仅内置农历）
+ * /traditional-enabled bool    FALSE  传统历法启用开关
+ * /week-start          int     0      周起始 0=周日..6=周六
+ * /festival-categories string  ""     节日类别选择（统一编码：`类别id|1/0`
+ *                                     元素 \n 分隔；启用组在前、停用组在后；
+ *                                     未列出 = 停用；空串 = 全部停用）
+ * /popup-modules       string  ""     弹窗模块布局（统一编码：`栏别L/R|模块id|1/0`
+ *                                     元素 \n 分隔；段序 = 左启用→右启用→左停用→
+ *                                     右停用；空 = 内置默认布局）
+ * /month-label-format  string  ""     月历标签 strftime 格式（空 = %B %Y）
+ * /worldclock-cities   string  ""     世界时钟城市（统一编码：`名称|时区|1/0`
+ *                                     元素 \n 分隔；启用组在前、停用组在后）
+ * /worldclock-per-row  int     1      世界时钟每行城市数 1|2
+ * /panel-font          string  ""     面板字体（Pango 描述串）
+ * /panel-font-enabled  bool    FALSE  面板字体启用开关
+ * /popup-font          string  ""     弹窗字体（Pango 描述串）
+ * /popup-font-enabled  bool    FALSE  弹窗字体启用开关
+ *
+ * 统一列表编码的编解码位于各消费模块（worldclock.c / popup-modules.c /
+ * settings 对话框各块）；store 只承载字符串。
  */
 CalSettingsStore *
 cal_settings_store_new (XfcePanelPlugin *plugin);
 
+/* ── 面板标签：格式（默认/自定义 双态） ────────────────────────── */
+
+/* 标签格式自定义值（仅 mode="custom" 时生效；transfer none） */
 const gchar *
-cal_settings_store_get_format (CalSettingsStore *store);
+cal_settings_store_get_label_format (CalSettingsStore *store);
+
+void
+cal_settings_store_set_label_format (CalSettingsStore *store,
+                                     const gchar      *value);
+
+/* 标签格式来源："default" | "custom" */
+const gchar *
+cal_settings_store_get_label_format_mode (CalSettingsStore *store);
+
+void
+cal_settings_store_set_label_format_mode (CalSettingsStore *store,
+                                          const gchar      *value);
+
+/* 有效标签格式：mode=custom 且值非空 → 自定义值；否则内置默认
+ * （默认值见 get_default_format；渲染端空/非法格式仍会兜底回默认） */
+const gchar *
+cal_settings_store_get_effective_format (CalSettingsStore *store);
+
+/* 内置默认标签格式 "%Y-%m %H:%M"（常量，transfer none） */
+const gchar *
+cal_settings_store_get_default_format (void);
+
+/* ── 面板标签：悬浮提示（开关 + 默认/自定义 双态格式） ─────────── */
 
 gboolean
 cal_settings_store_get_tooltip_enabled (CalSettingsStore *store);
@@ -35,10 +88,27 @@ cal_settings_store_get_tooltip_enabled (CalSettingsStore *store);
 const gchar *
 cal_settings_store_get_tooltip_format (CalSettingsStore *store);
 
-/* ── 阶段 3 追加（design.md §3.12；阶段 6 U-1 拆分） ───────────── */
+void
+cal_settings_store_set_tooltip_format (CalSettingsStore *store,
+                                       const gchar      *value);
 
-/* 传统历法启用开关（阶段 6 U-1：与历法选择分离；缺省 FALSE）。
- * 存量迁移见 cal_settings_store_new：旧值 "none" → FALSE + chinese-lunar */
+const gchar *
+cal_settings_store_get_tooltip_format_mode (CalSettingsStore *store);
+
+void
+cal_settings_store_set_tooltip_format_mode (CalSettingsStore *store,
+                                            const gchar      *value);
+
+const gchar *
+cal_settings_store_get_effective_tooltip_format (CalSettingsStore *store);
+
+/* 内置默认提示格式 "%c"（常量，transfer none） */
+const gchar *
+cal_settings_store_get_default_tooltip_format (void);
+
+/* ── 月历面板（design.md §3.12；阶段 6 U-1 拆分） ──────────────── */
+
+/* 传统历法启用开关（缺省 FALSE） */
 gboolean
 cal_settings_store_get_traditional_enabled (CalSettingsStore *store);
 
@@ -46,9 +116,8 @@ void
 cal_settings_store_set_traditional_enabled (CalSettingsStore *store,
                                             gboolean          value);
 
-/* 传统历法选择：仅历法 id（无 "none"），缺省 "chinese-lunar"；
- * 取值批次 G 起仅 "chinese-lunar"（内置农历；旧配置残留的 icu:* 值由
- * 换算回退内置，无缺失备注机制）。 */
+/* 传统历法选择：历法 id（无 "none"），缺省 "chinese-lunar"；
+ * 未知 id 由换算层拒绝（不回退，批次 W5 语义） */
 const gchar *
 cal_settings_store_get_traditional_calendar (CalSettingsStore *store);
 
@@ -63,76 +132,85 @@ cal_settings_store_get_week_start (CalSettingsStore *store);
 void
 cal_settings_store_set_week_start (CalSettingsStore *store, gint value);
 
-/* 节日选择列表：逗号分隔类别 id 有序列表（阶段 9 批次 C 语义升级：
- * 未列出 = 停用——新发现的用户目录来源类别默认停用即由此表达；
- * 空串 = 显式全部停用；键缺失 = 从未配置，由 ensure 写入初始启用集） */
-const gchar *
-cal_settings_store_get_day_text_priority (CalSettingsStore *store);
-
-void
-cal_settings_store_set_day_text_priority (CalSettingsStore *store,
-                                          const gchar      *value);
-
-
-/* 弹窗两栏布局编码（design.md §3.19）；空 = 内置默认布局 */
-const gchar *
-cal_settings_store_get_popup_layout (CalSettingsStore *store);
-
-void
-cal_settings_store_set_popup_layout (CalSettingsStore *store,
-                                     const gchar      *value);
-
-/* 弹窗分隔条位置（-1 = 自动） */
-gint
-cal_settings_store_get_paned_position (CalSettingsStore *store);
-
-
 /* 月历年月标签 strftime 格式（空 = locale 默认 %B %Y） */
-void
-cal_settings_store_set_month_label_format (CalSettingsStore *store,
-                                           const gchar      *value);
 const gchar *
 cal_settings_store_get_month_label_format (CalSettingsStore *store);
 
 void
-cal_settings_store_set_paned_position (CalSettingsStore *store, gint value);
+cal_settings_store_set_month_label_format (CalSettingsStore *store,
+                                           const gchar      *value);
 
-/* ── 阶段 4 追加（design.md §3.20） ─────────────────────────────── */
+/* ── 节日选择（统一编码，design.md §3.15） ─────────────────────── */
 
-/* 世界时间城市列表持久化串（批次 J 起为单字符串，空 = 未添加）：
- * 元素编码 "名称|IANA时区"（features/worldclock/worldclock.c 的编解码，
- * 按末 "|" 切分），元素间 \x1f 分隔。返回内部串（transfer none） */
+/* 节日类别选择串：元素 "类别id|1/0"，\n 分隔；启用组在前、停用组在后；
+ * 未列出 = 停用；空串 = 全部停用。custom 类别恒启用恒最前，不入串。
+ * 返回内部串（transfer none） */
 const gchar *
-cal_settings_store_get_worldclock_entries (CalSettingsStore *store);
+cal_settings_store_get_festival_categories (CalSettingsStore *store);
 
 void
-cal_settings_store_set_worldclock_entries (CalSettingsStore *store,
-                                           const gchar      *encoded);
+cal_settings_store_set_festival_categories (CalSettingsStore *store,
+                                            const gchar      *value);
 
-/* 世界时间每行城市数：1|2（默认 1；2 = 同行并排两城） */
+/* ── 弹窗布局（统一编码，design.md §3.19） ─────────────────────── */
+
+/* 弹窗模块布局串：元素 "栏别L/R|模块id|1/0"，\n 分隔；段序 =
+ * 左栏启用→右栏启用→左栏停用→右栏停用；空 = 内置默认布局 */
+const gchar *
+cal_settings_store_get_popup_modules (CalSettingsStore *store);
+
+void
+cal_settings_store_set_popup_modules (CalSettingsStore *store,
+                                      const gchar      *value);
+
+/* ── 世界时钟（design.md §3.20） ───────────────────────────────── */
+
+/* 世界时钟城市串：元素 "名称|IANA时区|1/0"，\n 分隔（名称可含 '|'，
+ * 解析从右取两段结构字段）；启用组在前、停用组在后。
+ * 返回内部串（transfer none） */
+const gchar *
+cal_settings_store_get_worldclock_cities (CalSettingsStore *store);
+
+void
+cal_settings_store_set_worldclock_cities (CalSettingsStore *store,
+                                          const gchar      *encoded);
+
+/* 世界时钟每行城市数：1|2（默认 1；2 = 同行并排两城） */
 gint
 cal_settings_store_get_worldclock_per_row (CalSettingsStore *store);
 
 void
 cal_settings_store_set_worldclock_per_row (CalSettingsStore *store, gint value);
 
-/* ── 阶段 6 追加（design.md §3.22；字体两配置 = 启用 + 选择，U-1 验收
- * 反馈同传统历法模式） ─────────────────────────────────────────── */
+/* ── 字体（面板/弹窗两套，均为 启用开关 + Pango 描述串） ───────── */
 
-/* 自定义字体启用开关（缺省 FALSE = 使用默认字体） */
 gboolean
-cal_settings_store_get_font_enabled (CalSettingsStore *store);
+cal_settings_store_get_panel_font_enabled (CalSettingsStore *store);
 
 void
-cal_settings_store_set_font_enabled (CalSettingsStore *store, gboolean value);
+cal_settings_store_set_panel_font_enabled (CalSettingsStore *store, gboolean value);
 
-/* 自定义字体（Pango 字体描述串，如 "Sans 12"）；仅 font-enabled=TRUE
+/* 面板字体（Pango 字体描述串，如 "Sans 12"）；仅 panel-font-enabled=TRUE
  * 时应用；只对面板按钮文字与提示文字有效 */
 const gchar *
-cal_settings_store_get_font (CalSettingsStore *store);
+cal_settings_store_get_panel_font (CalSettingsStore *store);
 
 void
-cal_settings_store_set_font (CalSettingsStore *store, const gchar *font);
+cal_settings_store_set_panel_font (CalSettingsStore *store, const gchar *font);
+
+gboolean
+cal_settings_store_get_popup_font_enabled (CalSettingsStore *store);
+
+void
+cal_settings_store_set_popup_font_enabled (CalSettingsStore *store, gboolean value);
+
+/* 弹窗字体（Pango 字体描述串）；仅 popup-font-enabled=TRUE 时应用；
+ * 弹窗内普通文本 = 该字号，年月标签/今日按钮 +2，网格副行 −2 */
+const gchar *
+cal_settings_store_get_popup_font (CalSettingsStore *store);
+
+void
+cal_settings_store_set_popup_font (CalSettingsStore *store, const gchar *font);
 
 G_END_DECLS
 

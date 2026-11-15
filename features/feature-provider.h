@@ -17,7 +17,7 @@ G_BEGIN_DECLS
 
 /*
  * 弹窗模块：provider（或核心）向两栏面板注册的可摆放单元。
- * - module_id 持久化于 xfconf popup-layout（如 "month-grid"），发布后不可改；
+ * - module_id 持久化于 xfconf popup-modules（如 "month-grid"），发布后不可改；
  * - title 为 msgid（N_ 标记），使用处经 _() 翻译，NULL = 无标题（如月历）；
  * - default_column/default_order：用户布局串未覆盖该模块时的默认摆放。
  */

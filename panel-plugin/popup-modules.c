@@ -11,7 +11,7 @@
 
 /* ── 节日命中行（批次 E 自 traditional.c fill_special_days 迁移） ──
  * 类别标注 + 带时刻格式，无命中留白（U-3）；节日选择列表
- * （day-text-priority）同样生效 */
+ * （festival-categories）同样生效 */
 
 /* 启用顺序解析（阶段 9 批次 C 语义升级）：store 为 NULL = 离屏测试/
  * 无过滤路径，返回 NULL（get_hits 视为全部放行）；真实 store **永不**
@@ -24,7 +24,7 @@ enabled_order_from_store (CalSettingsStore *store)
 
     if (store == NULL)
         return NULL;
-    setting = cal_settings_store_get_day_text_priority (store);
+    setting = cal_settings_store_get_festival_categories (store);
     return g_strsplit (setting == NULL ? "" : setting, ",", -1);
 }
 

@@ -77,7 +77,7 @@ cal_settings_dialog_write_format (CalSettingsDialog *dialog,
     if (tooltip)
         g_object_set (G_OBJECT (dialog->store), "tooltip-format", format, NULL);
     else
-        g_object_set (G_OBJECT (dialog->store), "format", format, NULL);
+        g_object_set (G_OBJECT (dialog->store), "label-format", format, NULL);
 }
 
 /* 按格式串同步下拉选择：匹配预设则选中，否则选中"自定义" */
@@ -112,7 +112,7 @@ cal_settings_dialog_sync (CalSettingsDialog *dialog)
 {
     dialog->updating++;
     gtk_entry_set_text (GTK_ENTRY (dialog->format_entry),
-                        cal_settings_store_get_format (dialog->store));
+                        cal_settings_store_get_label_format (dialog->store));
     gtk_entry_set_text (GTK_ENTRY (dialog->tooltip_entry),
                         cal_settings_store_get_tooltip_format (dialog->store));
     gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (dialog->tooltip_check),
@@ -120,7 +120,7 @@ cal_settings_dialog_sync (CalSettingsDialog *dialog)
     dialog->updating--;
 
     cal_settings_dialog_sync_combo (dialog, FALSE,
-                                    cal_settings_store_get_format (dialog->store));
+                                    cal_settings_store_get_label_format (dialog->store));
     cal_settings_dialog_sync_combo (dialog, TRUE,
                                     cal_settings_store_get_tooltip_format (dialog->store));
 }
@@ -333,14 +333,14 @@ static void
 cal_font_row_update (CalFontRowState *state)
 {
     gboolean custom = state->store != NULL
-        && cal_settings_store_get_font_enabled (state->store);
+        && cal_settings_store_get_panel_font_enabled (state->store);
 
     /* 批 R：程序化 set_font 会触发 font-set 信号 → syncing 防护，
      * 否则默认字体串会覆盖用户已存的自定义字体配置 */
     state->syncing = TRUE;
     gtk_font_chooser_set_font (
         GTK_FONT_CHOOSER (state->font_button),
-        custom ? cal_settings_store_get_font (state->store)
+        custom ? cal_settings_store_get_panel_font (state->store)
                : state->default_font);
     state->syncing = FALSE;
     gtk_widget_set_sensitive (state->font_button, custom);
@@ -354,7 +354,7 @@ on_font_check_toggled (GtkToggleButton *check, CalFontRowState *state)
     (void) check;
     if (state->syncing || state->store == NULL)
         return;
-    cal_settings_store_set_font_enabled (
+    cal_settings_store_set_panel_font_enabled (
         state->store, gtk_toggle_button_get_active (check));
     cal_font_row_update (state);
 }
@@ -364,7 +364,7 @@ on_font_button_font_set (GtkFontButton *button, CalFontRowState *state)
 {
     if (state->syncing || state->store == NULL)
         return;
-    cal_settings_store_set_font (state->store,
+    cal_settings_store_set_panel_font (state->store,
                                  gtk_font_chooser_get_font (
                                      GTK_FONT_CHOOSER (button)));
 }
@@ -384,7 +384,7 @@ cal_settings_dialog_build_font_row (CalSettingsDialog *dialog,
     state->check = gtk_check_button_new ();
     gtk_toggle_button_set_active (
         GTK_TOGGLE_BUTTON (state->check),
-        cal_settings_store_get_font_enabled (dialog->store));
+        cal_settings_store_get_panel_font_enabled (dialog->store));
     gtk_grid_attach (grid, state->check, 0, row, 1, 1);
 
     state->state_label = gtk_label_new (_ ("Default font:"));
@@ -579,7 +579,7 @@ cal_settings_dialog_layout_entries (CalSettingsStore *store,
     guint j;
 
     modules = cal_popup_modules_get_registered (&n);
-    layout = cal_popup_layout_parse (cal_settings_store_get_popup_layout (store));
+    layout = cal_popup_layout_parse (cal_settings_store_get_popup_modules (store));
 
     for (i = 0; i < n; i++)
     {
@@ -779,7 +779,7 @@ cal_settings_dialog_layout_commit (CalLayoutState *state)
                                     GTK_TOGGLE_BUTTON (check)) ? 1 : 0);
     }
     g_list_free (children);
-    cal_settings_store_set_popup_layout (state->store, out->str);
+    cal_settings_store_set_popup_modules (state->store, out->str);
     g_string_free (out, TRUE);
 }
 

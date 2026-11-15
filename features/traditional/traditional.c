@@ -71,7 +71,7 @@ enabled_order_from_store (CalSettingsStore *store)
 
     if (store == NULL)
         return NULL;
-    setting = cal_settings_store_get_day_text_priority (store);
+    setting = cal_settings_store_get_festival_categories (store);
     return g_strsplit (setting == NULL ? "" : setting, ",", -1);
 }
 
@@ -310,7 +310,7 @@ priority_list_commit (TradSettingsState *state)
     }
     g_list_free (children);
     if (state->store != NULL)
-        cal_settings_store_set_day_text_priority (state->store, out->str);
+        cal_settings_store_set_festival_categories (state->store, out->str);
     g_string_free (out, TRUE);
 }
 
