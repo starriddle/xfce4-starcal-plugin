@@ -838,7 +838,7 @@ cal_calendar_grid_new (CalSettingsStore *store)
     month_event = gtk_event_box_new ();
     grid->label_month = gtk_label_new (NULL);
     gtk_widget_set_hexpand (grid->label_month, TRUE);
-    /* cal-title（F6）：恒定 偏大一步 + 加粗（静态 CSS，随基准自动缩放） */
+    /* cal-title（F6）：恒定 120% + 加粗（静态 CSS，随基准自动缩放） */
     gtk_style_context_add_class (gtk_widget_get_style_context (grid->label_month),
                                  "cal-title");
     gtk_container_add (GTK_CONTAINER (month_event), grid->label_month);
@@ -850,7 +850,7 @@ cal_calendar_grid_new (CalSettingsStore *store)
     {
         GtkWidget *today_btn = gtk_button_new_with_label (_ ("Today"));
 
-        /* cal-title（F6）：恒定 偏大一步 + 加粗（同年月标签） */
+        /* cal-title（F6）：恒定 120% + 加粗（同年月标签） */
         gtk_style_context_add_class (gtk_widget_get_style_context (today_btn),
                                      "cal-title");
         gtk_box_pack_start (GTK_BOX (nav), today_btn, FALSE, FALSE, 0);
