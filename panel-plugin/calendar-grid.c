@@ -256,11 +256,10 @@ static const gchar grid_css[] =
     ".cal-selected { background: alpha(@theme_selected_bg_color, 0.45); }\n"
     /* 标题元素（年月标签/今日按钮）恒定 偏大一步 + 加粗（验收调整批次
      * F6 用户定夺：×1.2 类似星期标签，不随弹窗字体开关变化——相对值
-     * 随基准自动缩放）；副行 = 偏小一步（×0.8333，原 80% 按标准步进
-     * 归一）。屏幕级 provider，类规则可达（弹窗窗口 provider 不下发
-     * 后代——F6 探针实证） */
+     * 随基准自动缩放）；副行保持原 80%（验收调整批次 F7 用户定夺：
+     * 83.33% 观感偏大，回退） */
     ".cal-title { font-size: 120%; font-weight: bold; }\n"
-    ".cal-sub { font-size: 83.33%; opacity: 0.8; }\n"
+    ".cal-sub { font-size: 80%; opacity: 0.8; }\n"
     ".cal-header { font-weight: bold; opacity: 0.75; }\n"
     /* 弹窗内全部直角（2026-11-07 用户要求；Yaru 等主题按钮默认圆角） */
     "#calendar-popup button, #calendar-popup combobox,"
