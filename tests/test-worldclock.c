@@ -2,7 +2,8 @@
 /*
  * tests/test-worldclock.c - 世界时钟数据层单测（阶段 4 批次 A，design.md §3.20）
  *
- * 覆盖：条目编解码往返（含名称带 "|"）、非法元素跳过、时区校验、
+ * 覆盖：条目编解码往返（含名称带 "|"、启停标志）、严格三段式解析
+ * （两段式/非法元素跳过——阶段 10 用户定夺不做旧格式兼容）、时区校验、
  * UTC 偏移量格式化、zone.tab 候选表解析与缺失回退。无头运行。
  */
 
@@ -16,7 +17,7 @@ swallow_warning (const gchar *domain, GLogLevelFlags level,
     (void) domain; (void) level; (void) message; (void) data;
 }
 
-/* ── 条目编解码（批次 J：单字符串持久化，元素 \n 分隔） ──────── */
+/* ── 条目编解码（批次 J 单字符串 + 阶段 10 统一三段式） ────────── */
 
 static void
 test_entries_roundtrip (void)
@@ -25,15 +26,16 @@ test_entries_roundtrip (void)
     gchar *encoded;
 
     entries = cal_worldclock_entries_parse (
-        "东京|Asia/Tokyo\n纽约|America/New_York\n尼泊尔|Asia/Kathmandu");
+        "东京|Asia/Tokyo|1\n纽约|America/New_York|1\n尼泊尔|Asia/Kathmandu|1");
     g_assert_cmpuint (entries->len, ==, 3);
     g_assert_cmpstr (((CalWorldclockEntry *) g_ptr_array_index (entries, 0))->name, ==, "东京");
     g_assert_cmpstr (((CalWorldclockEntry *) g_ptr_array_index (entries, 0))->tz_id, ==, "Asia/Tokyo");
+    g_assert_true (((CalWorldclockEntry *) g_ptr_array_index (entries, 0))->enabled);
     g_assert_cmpstr (((CalWorldclockEntry *) g_ptr_array_index (entries, 2))->tz_id, ==, "Asia/Kathmandu");
 
     encoded = cal_worldclock_entries_encode (entries);
     g_assert_cmpstr (encoded, ==,
-        "东京|Asia/Tokyo\n纽约|America/New_York\n尼泊尔|Asia/Kathmandu");
+        "东京|Asia/Tokyo|1\n纽约|America/New_York|1\n尼泊尔|Asia/Kathmandu|1");
     g_free (encoded);
     g_ptr_array_unref (entries);
 
@@ -46,7 +48,28 @@ test_entries_roundtrip (void)
     g_ptr_array_unref (entries);
 }
 
-/* 名称含 "|"：元素内按最后一个 "|" 切分，名称原样保留 */
+/* 启停标志：0/1 逐条保留，往返不变（阶段 10 勾选化载体） */
+static void
+test_entries_flags (void)
+{
+    GPtrArray *entries;
+    gchar *encoded;
+
+    entries = cal_worldclock_entries_parse (
+        "上海|Asia/Shanghai|1\n东京|Asia/Tokyo|1\n纽约|America/New_York|0");
+    g_assert_cmpuint (entries->len, ==, 3);
+    g_assert_true (((CalWorldclockEntry *) g_ptr_array_index (entries, 0))->enabled);
+    g_assert_true (((CalWorldclockEntry *) g_ptr_array_index (entries, 1))->enabled);
+    g_assert_false (((CalWorldclockEntry *) g_ptr_array_index (entries, 2))->enabled);
+
+    encoded = cal_worldclock_entries_encode (entries);
+    g_assert_cmpstr (encoded, ==,
+        "上海|Asia/Shanghai|1\n东京|Asia/Tokyo|1\n纽约|America/New_York|0");
+    g_free (encoded);
+    g_ptr_array_unref (entries);
+}
+
+/* 名称含 "|"：从右取两段结构字段（标志段、时区段），名称原样保留 */
 static void
 test_entries_name_with_pipe (void)
 {
@@ -57,20 +80,31 @@ test_entries_name_with_pipe (void)
 
     e->name = g_strdup ("a|b|城");
     e->tz_id = g_strdup ("Asia/Tokyo");
+    e->enabled = TRUE;
     g_ptr_array_add (entries, e);
     encoded = cal_worldclock_entries_encode (entries);
-    g_assert_cmpstr (encoded, ==, "a|b|城|Asia/Tokyo");
+    g_assert_cmpstr (encoded, ==, "a|b|城|Asia/Tokyo|1");
 
     back = cal_worldclock_entries_parse (encoded);
     g_assert_cmpuint (back->len, ==, 1);
     g_assert_cmpstr (((CalWorldclockEntry *) g_ptr_array_index (back, 0))->name, ==, "a|b|城");
     g_assert_cmpstr (((CalWorldclockEntry *) g_ptr_array_index (back, 0))->tz_id, ==, "Asia/Tokyo");
+    g_assert_true (((CalWorldclockEntry *) g_ptr_array_index (back, 0))->enabled);
+
+    /* 名称本身形似标志段也不歧义：东京|1|Asia/Tokyo|1 → 名称 "东京|1" */
+    g_ptr_array_unref (back);
+    back = cal_worldclock_entries_parse ("东京|1|Asia/Tokyo|1");
+    g_assert_cmpuint (back->len, ==, 1);
+    g_assert_cmpstr (((CalWorldclockEntry *) g_ptr_array_index (back, 0))->name, ==, "东京|1");
+    g_assert_cmpstr (((CalWorldclockEntry *) g_ptr_array_index (back, 0))->tz_id, ==, "Asia/Tokyo");
+    g_assert_true (((CalWorldclockEntry *) g_ptr_array_index (back, 0))->enabled);
     g_ptr_array_unref (back);
     g_free (encoded);
     g_ptr_array_unref (entries);
 }
 
-/* 非法元素警告并跳过：缺分隔、空名、空时区、未知时区（警告预期内，
+/* 非法元素警告并跳过（阶段 10 严格三段式：旧两段式一并不兼容）：
+ * 缺分隔、缺标志段、标志非法、空名、空时区、未知时区（警告预期内，
  * 由 handler 吞掉） */
 static void
 test_entries_invalid_skipped (void)
@@ -81,7 +115,8 @@ test_entries_invalid_skipped (void)
     handler = g_log_set_handler (NULL, G_LOG_LEVEL_WARNING,
                                  swallow_warning, NULL);
     entries = cal_worldclock_entries_parse (
-        "没有分隔符\n|Asia/Tokyo\n名|\n名|Mars/Olympus\n东京|Asia/Tokyo");
+        "没有分隔符\n|Asia/Tokyo|1\n名||1\n名|Mars/Olympus|1\n"
+        "东京|Asia/Tokyo\n东京|Asia/Tokyo|2\n东京|Asia/Tokyo|1");
     g_log_remove_handler (NULL, handler);
 
     g_assert_cmpuint (entries->len, ==, 1);
@@ -191,6 +226,7 @@ main (int argc, char *argv[])
      * 降回默认致命掩码（ERROR/CRITICAL 仍致命），告警由用例内 handler 控制 */
     g_log_set_always_fatal (G_LOG_LEVEL_ERROR | G_LOG_LEVEL_CRITICAL);
     g_test_add_func ("/worldclock/entries-roundtrip", test_entries_roundtrip);
+    g_test_add_func ("/worldclock/entries-flags", test_entries_flags);
     g_test_add_func ("/worldclock/entries-name-with-pipe", test_entries_name_with_pipe);
     g_test_add_func ("/worldclock/entries-invalid-skipped", test_entries_invalid_skipped);
     g_test_add_func ("/worldclock/tz-valid", test_tz_valid);

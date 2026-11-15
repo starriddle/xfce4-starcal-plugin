@@ -1,11 +1,14 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
- * features/worldclock/worldclock-settings.c - 世界时间设置区块
- * （design.md §3.20，2026-11-08 用户定稿）
+ * features/worldclock/worldclock-settings.c - 世界时钟设置区块
+ * （design.md §3.20；阶段 10 勾选化改版）
  *
- * 列表框三列（名称 | IANA 时区名 | UTC 偏移量）+ 右侧符号按钮列
- * （添加 + / 删除 − / 上移 ↑ / 下移 ↓；无编辑按钮——改 = 删 + 加；
- * 首行禁上移、末行禁下移）。所有改动即时写 store。
+ * 列表框四列（启用勾选 | 名称 | IANA 时区名 | UTC 偏移量）+ 右侧符号
+ * 按钮列（添加 + / 删除 − / 上移 ↑ / 下移 ↓；无编辑按钮——改 = 删 + 加）。
+ * 启用/停用（阶段 10 用户定夺）：勾选切换后行立即移到所属新组末尾
+ * （启用 = 首个停用行之前；停用 = 列表末尾），列表恒为"启用组在前、
+ * 停用组在后"；↑↓ 仅组内移动（跨组边界禁用）；新城市 = 启用态插入
+ * 启用组末尾。所有改动即时写 store（弹窗模块 notify 即时生效）。
  *
  * 添加对话框：底部 确定/取消；三行——名称（自定义，未动过时随所选城市
  * 自动填充）；IANA = 区域下拉 + 城市可编辑下拉（手动输入仅用于筛选，
@@ -25,10 +28,22 @@ typedef struct
 {
     CalSettingsStore *store;    /* 引用（区块销毁时解） */
     GtkWidget *treeview;
-    GtkListStore *model;        /* 列：0 名称 / 1 IANA / 2 UTC 偏移 */
+    GtkListStore *model;        /* 列：0 启用 / 1 名称 / 2 IANA / 3 UTC 偏移 */
     GtkWidget *btn_add, *btn_del, *btn_up, *btn_down;
     GPtrArray *zones;           /* 候选表（区块生命周期缓存） */
 } CalWcSettingsState;
+
+/* 读一行启用标志 */
+static gboolean
+wc_settings_row_enabled (CalWcSettingsState *state, GtkTreeIter *iter)
+{
+    gboolean enabled = TRUE;
+
+    gtk_tree_model_get (GTK_TREE_MODEL (state->model), iter, 0, &enabled, -1);
+    return enabled;
+}
+
+static void wc_settings_buttons_update (CalWcSettingsState *state);
 
 static void
 wc_settings_state_free (gpointer data)
@@ -41,11 +56,13 @@ wc_settings_state_free (gpointer data)
 }
 
 /* store → 列表模型（仅区块构建时的初始填充）。**不做 store 反向同步**
- * （批次 L，与节日类型/弹窗布局列表完全一致）：本区块是该值唯一写入者，
+ * （批次 L，与节日选择/弹窗布局列表完全一致）：本区块是该值唯一写入者，
  * 自身操作直接改模型；外部 xfconf 编辑的兜底 = 重开对话框/重载面板。
  * 历史：批次 D 曾加防御性监听（持久化路径两度出问题的伤疤）+ 批次 H
  * 的回显抑制——J 改单字符串根治后两者一并移除。弹窗模块的 store 监听
- * 保留（常驻视图，性质不同） */
+ * 保留（常驻视图，性质不同）。
+ * 填充做稳定分段（启用组在前、停用组在后，两组各保相对序）——对非规范
+ * 存储序（手工 xfconf 编辑）稳健，规范存储序下为无操作。 */
 static void
 wc_settings_refresh (CalWcSettingsState *state)
 {
@@ -53,25 +70,35 @@ wc_settings_refresh (CalWcSettingsState *state)
     const gchar *encoded;
     GPtrArray *entries;
     guint i;
+    gint pass;
 
     gtk_list_store_clear (state->model);
     encoded = cal_settings_store_get_worldclock_cities (state->store);
     entries = cal_worldclock_entries_parse (encoded);
-    for (i = 0; i < entries->len; i++)
+    /* 两遍填充 = 稳定分区：先启用组、后停用组 */
+    for (pass = 0; pass < 2; pass++)
     {
-        CalWorldclockEntry *entry = g_ptr_array_index (entries, i);
-        gchar *offset = cal_worldclock_utc_offset_string (entry->tz_id, NULL);
+        for (i = 0; i < entries->len; i++)
+        {
+            CalWorldclockEntry *entry = g_ptr_array_index (entries, i);
+            gchar *offset;
 
-        gtk_list_store_append (state->model, &iter);
-        gtk_list_store_set (state->model, &iter,
-                            0, entry->name, 1, entry->tz_id,
-                            2, offset != NULL ? offset : "—", -1);
-        g_free (offset);
+            if ((pass == 0) != entry->enabled)
+                continue;
+            offset = cal_worldclock_utc_offset_string (entry->tz_id, NULL);
+            gtk_list_store_append (state->model, &iter);
+            gtk_list_store_set (state->model, &iter,
+                                0, entry->enabled, 1, entry->name,
+                                2, entry->tz_id,
+                                3, offset != NULL ? offset : "—", -1);
+            g_free (offset);
+        }
     }
     g_ptr_array_unref (entries);
 }
 
-/* 列表模型 → store（所有按钮操作的共同出口） */
+/* 列表模型 → store（所有按钮操作的共同出口）。列表恒为规范段序
+ * （勾选/添加路径实时移行），按行序直写即可 */
 static void
 wc_settings_commit (CalWcSettingsState *state)
 {
@@ -87,7 +114,8 @@ wc_settings_commit (CalWcSettingsState *state)
         CalWorldclockEntry *entry = g_slice_new0 (CalWorldclockEntry);
 
         gtk_tree_model_get (GTK_TREE_MODEL (state->model), &iter,
-                            0, &entry->name, 1, &entry->tz_id, -1);
+                            0, &entry->enabled, 1, &entry->name,
+                            2, &entry->tz_id, -1);
         g_ptr_array_add (entries, entry);
         valid = gtk_tree_model_iter_next (GTK_TREE_MODEL (state->model),
                                           &iter);
@@ -97,6 +125,70 @@ wc_settings_commit (CalWcSettingsState *state)
 
     cal_settings_store_set_worldclock_cities (state->store, encoded);
     g_free (encoded);
+}
+
+/* 移到所属新组末尾（阶段 10）：停用 = 列表末尾；启用 = 首个停用行之前
+ * （无停用行 = 列表末尾）。iter 随行引用自动跟随 */
+static void
+wc_settings_move_to_group_end (CalWcSettingsState *state,
+                               GtkTreeIter *iter, gboolean enabled)
+{
+    GtkTreeIter scan, target;
+    gboolean valid, have_target = FALSE;
+
+    if (!enabled)
+    {
+        gtk_list_store_move_before (state->model, iter, NULL);
+        return;
+    }
+    valid = gtk_tree_model_get_iter_first (GTK_TREE_MODEL (state->model),
+                                           &scan);
+    while (valid)
+    {
+        if (!wc_settings_row_enabled (state, &scan))
+        {
+            target = scan;
+            have_target = TRUE;
+            break;
+        }
+        valid = gtk_tree_model_iter_next (GTK_TREE_MODEL (state->model),
+                                          &scan);
+    }
+    if (have_target)
+        gtk_list_store_move_before (state->model, iter, &target);
+    else
+        gtk_list_store_move_before (state->model, iter, NULL);
+}
+
+/* 勾选切换：翻标志 → 移到所属新组末尾 → 提交（弹窗 notify 即时生效） */
+static void
+wc_settings_enabled_toggled (GtkCellRendererToggle *cell,
+                             gchar *path_str, gpointer user_data)
+{
+    CalWcSettingsState *state = user_data;
+    GtkTreeIter iter, moved;
+    GtkTreePath *path;
+
+    (void) cell;
+    path = gtk_tree_path_new_from_string (path_str);
+    if (!gtk_tree_model_get_iter (GTK_TREE_MODEL (state->model), &iter, path))
+    {
+        gtk_tree_path_free (path);
+        return;
+    }
+    gtk_tree_path_free (path);
+
+    gtk_list_store_set (state->model, &iter, 0,
+                        !wc_settings_row_enabled (state, &iter), -1);
+    moved = iter;
+    wc_settings_move_to_group_end (state, &moved,
+                                   wc_settings_row_enabled (state, &moved));
+    /* 恢复选中（选中行随 iter 跟随，但敏感态须显式刷新，批次 K 同源） */
+    gtk_tree_selection_select_iter (
+        gtk_tree_view_get_selection (GTK_TREE_VIEW (state->treeview)),
+        &moved);
+    wc_settings_buttons_update (state);
+    wc_settings_commit (state);
 }
 
 /* 选中行（无选中 → FALSE） */
@@ -110,8 +202,6 @@ wc_settings_selected (CalWcSettingsState *state, GtkTreeIter *iter)
 }
 
 /* ── 按钮动作 ───────────────────────────────────────────────────── */
-
-static void wc_settings_buttons_update (CalWcSettingsState *state);
 
 static void
 wc_settings_remove (GtkButton *button, gpointer user_data)
@@ -149,6 +239,11 @@ wc_settings_move (CalWcSettingsState *state, gint delta)
         return;                     /* 已在端点（按钮本应置灰，双保险） */
     }
     gtk_tree_path_free (path);
+    /* 阶段 10：↑↓ 仅组内移动（相邻行启用标志不同 = 组边界，按钮本应
+     * 置灰，双保险拦截） */
+    if (wc_settings_row_enabled (state, &iter)
+        != wc_settings_row_enabled (state, &other))
+        return;
     gtk_list_store_swap (state->model, &iter, &other);
     /* 交换后 iter 仍指向被移动行（位置已变）——恢复选中（批次 G）；
      * 选中行随行引用自动跟随、select_iter 不会再发 changed 信号，
@@ -174,30 +269,46 @@ wc_settings_down (GtkButton *button, gpointer user_data)
     wc_settings_move (user_data, +1);
 }
 
-/* 首行禁上移、末行禁下移；无选中仅"添加"可用 */
+/* 组内边界刷新按钮态（阶段 10）：↑ 禁 = 已在启用组（或停用组）首行
+ * （前一行启用标志不同或不存在）；↓ 禁 = 已在组末行；无选中仅"添加"
+ * 可用（删除也禁） */
 static void
 wc_settings_buttons_update (CalWcSettingsState *state)
 {
     GtkTreeIter iter;
     gboolean have = wc_settings_selected (state, &iter);
-    gboolean first = FALSE, last = FALSE;
+    gboolean first_in_group = TRUE, last_in_group = TRUE;
 
     if (have)
     {
         GtkTreePath *path =
             gtk_tree_model_get_path (GTK_TREE_MODEL (state->model), &iter);
-        gint depth = gtk_tree_path_get_depth (path);
-        gint *idx = gtk_tree_path_get_indices (path);
-        gint rows = gtk_tree_model_iter_n_children (
-            GTK_TREE_MODEL (state->model), NULL);
+        GtkTreePath *probe;
+        GtkTreeIter other;
+        gboolean my_flag = wc_settings_row_enabled (state, &iter);
 
-        first = depth == 1 && idx[0] == 0;
-        last = depth == 1 && idx[0] == rows - 1;
+        probe = gtk_tree_path_copy (path);
+        if (gtk_tree_path_prev (probe)
+            && gtk_tree_model_get_iter (GTK_TREE_MODEL (state->model),
+                                        &other, probe))
+        {
+            first_in_group = wc_settings_row_enabled (state, &other) != my_flag;
+        }
+        gtk_tree_path_free (probe);
+
+        probe = gtk_tree_path_copy (path);
+        gtk_tree_path_next (probe);
+        if (gtk_tree_model_get_iter (GTK_TREE_MODEL (state->model),
+                                     &other, probe))
+        {
+            last_in_group = wc_settings_row_enabled (state, &other) != my_flag;
+        }
+        gtk_tree_path_free (probe);
         gtk_tree_path_free (path);
     }
     gtk_widget_set_sensitive (state->btn_del, have);
-    gtk_widget_set_sensitive (state->btn_up, have && !first);
-    gtk_widget_set_sensitive (state->btn_down, have && !last);
+    gtk_widget_set_sensitive (state->btn_up, have && !first_in_group);
+    gtk_widget_set_sensitive (state->btn_down, have && !last_in_group);
 }
 
 static void
@@ -497,17 +608,35 @@ wc_settings_add (GtkButton *button, gpointer user_data)
         }
         tz_id = wc_add_city_to_tz (region, city_text);
 
-        /* 追加到列表最底行（用户定稿：新城市默认置底）；UTC 偏移量即时
-         * 计算（批次 K：添加路径不走 refresh，写 "—" 要重开设置才显示）；
-         * 新城市自动选中并滚动到可见（批次 M 用户定稿：新增的焦点应落
-         * 在新行上） */
+        /* 插入启用组末尾（阶段 10：新城市 = 启用态；首个停用行之前，
+         * 无停用行则列表末尾）；UTC 偏移量即时计算（批次 K：添加路径
+         * 不走 refresh，写 "—" 要重开设置才显示）；新城市自动选中并
+         * 滚动到可见（批次 M 用户定稿：新增的焦点应落在新行上） */
         {
             gchar *offset = cal_worldclock_utc_offset_string (tz_id, NULL);
+            GtkTreeIter scan, target;
+            gboolean valid, have_target = FALSE;
             GtkTreePath *path;
 
-            gtk_list_store_append (state->model, &iter);
-            gtk_list_store_set (state->model, &iter, 0, name, 1, tz_id, 2,
-                                offset != NULL ? offset : "—", -1);
+            valid = gtk_tree_model_get_iter_first (
+                GTK_TREE_MODEL (state->model), &scan);
+            while (valid)
+            {
+                if (!wc_settings_row_enabled (state, &scan))
+                {
+                    target = scan;
+                    have_target = TRUE;
+                    break;
+                }
+                valid = gtk_tree_model_iter_next (
+                    GTK_TREE_MODEL (state->model), &scan);
+            }
+            if (have_target)
+                gtk_list_store_insert_before (state->model, &iter, &target);
+            else
+                gtk_list_store_append (state->model, &iter);
+            gtk_list_store_set (state->model, &iter, 0, TRUE, 1, name, 2,
+                                tz_id, 3, offset != NULL ? offset : "—", -1);
             g_free (offset);
             gtk_tree_selection_select_iter (
                 gtk_tree_view_get_selection (
@@ -584,21 +713,29 @@ cal_worldclock_create_settings_block (CalSettingsStore *store)
 
     state->store = g_object_ref (store);
     state->zones = cal_worldclock_load_zone_table ();
-    state->model = gtk_list_store_new (3, G_TYPE_STRING, G_TYPE_STRING,
-                                       G_TYPE_STRING);
+    state->model = gtk_list_store_new (4, G_TYPE_BOOLEAN, G_TYPE_STRING,
+                                       G_TYPE_STRING, G_TYPE_STRING);
     state->treeview = gtk_tree_view_new_with_model (
         GTK_TREE_MODEL (state->model));
 
+    /* 启用勾选列（阶段 10）：勾选切换 = 显示/隐藏该城市（配置保留） */
+    cell = gtk_cell_renderer_toggle_new ();
+    g_signal_connect (G_OBJECT (cell), "toggled",
+                      G_CALLBACK (wc_settings_enabled_toggled), state);
+    col = gtk_tree_view_column_new_with_attributes (_ ("Enabled"), cell,
+                                                    "active", 0, NULL);
+    gtk_tree_view_append_column (GTK_TREE_VIEW (state->treeview), col);
+
     cell = gtk_cell_renderer_text_new ();
     col = gtk_tree_view_column_new_with_attributes (_ ("Name"), cell,
-                                                    "text", 0, NULL);
+                                                    "text", 1, NULL);
     gtk_tree_view_column_set_expand (col, TRUE);
     gtk_tree_view_append_column (GTK_TREE_VIEW (state->treeview), col);
     col = gtk_tree_view_column_new_with_attributes (_ ("IANA time zone"), cell,
-                                                    "text", 1, NULL);
+                                                    "text", 2, NULL);
     gtk_tree_view_append_column (GTK_TREE_VIEW (state->treeview), col);
     col = gtk_tree_view_column_new_with_attributes (_ ("UTC offset"), cell,
-                                                    "text", 2, NULL);
+                                                    "text", 3, NULL);
     gtk_tree_view_append_column (GTK_TREE_VIEW (state->treeview), col);
     gtk_tree_view_set_headers_visible (GTK_TREE_VIEW (state->treeview), TRUE);
 

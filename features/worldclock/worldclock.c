@@ -59,26 +59,43 @@ cal_worldclock_entries_parse (const gchar *encoded)
 
     /* 分隔符 = 换行符：XML 合法（\x1f 会被 xfconfd 序列化为 XML 1.0
      * 非法的 &#x1f;，致整个频道文件解析失败——批次 J 实测）；名称为
-     * GtkEntry 单行输入天然不含换行，IANA id 亦不含 */
+     * GtkEntry 单行输入天然不含换行，IANA id 亦不含。
+     * 严格三段式（阶段 10 用户定夺，不做旧两段式兼容）：从右往左取
+     * 结构字段——末段标志 "0"/"1"、倒数第二段时区、其余归名称（名称
+     * 可含 "|"）；任一条件不满足即警告跳过 */
     elems = g_strsplit (encoded, "\n", -1);
     for (i = 0; elems[i] != NULL; i++)
     {
         const gchar *elem = elems[i];
-        const gchar *sep;           /* 最后一个 '|'：名称可含 '|' */
+        const gchar *flag_sep, *tz_sep;
         CalWorldclockEntry *entry;
-        gchar *name, *tz_id;
+        gchar *head, *name, *tz_id;
+        gboolean enabled;
 
-        sep = strrchr (elem, '|');
-        if (sep == NULL)
+        flag_sep = strrchr (elem, '|');
+        if (flag_sep == NULL
+            || (g_strcmp0 (flag_sep + 1, "0") != 0
+                && g_strcmp0 (flag_sep + 1, "1") != 0))
         {
-            g_warning ("世界时间条目缺少 \"|\" 分隔，已忽略: \"%s\"", elem);
+            g_warning ("世界时钟条目缺启用标志段或标志非法，已忽略: \"%s\"", elem);
             continue;
         }
-        name = g_strndup (elem, sep - elem);
-        tz_id = g_strdup (sep + 1);
+        enabled = flag_sep[1] == '1';
+
+        head = g_strndup (elem, flag_sep - elem);
+        tz_sep = strrchr (head, '|');
+        if (tz_sep == NULL)
+        {
+            g_warning ("世界时钟条目缺时区段，已忽略: \"%s\"", elem);
+            g_free (head);
+            continue;
+        }
+        name = g_strndup (head, tz_sep - head);
+        tz_id = g_strdup (tz_sep + 1);
+        g_free (head);
         if (*name == '\0' || !cal_worldclock_tz_is_valid (tz_id))
         {
-            g_warning ("世界时间条目名称为空或时区无效，已忽略: \"%s\"", elem);
+            g_warning ("世界时钟条目名称为空或时区无效，已忽略: \"%s\"", elem);
             g_free (name);
             g_free (tz_id);
             continue;
@@ -87,6 +104,7 @@ cal_worldclock_entries_parse (const gchar *encoded)
         entry = g_slice_new0 (CalWorldclockEntry);
         entry->name = name;
         entry->tz_id = tz_id;
+        entry->enabled = enabled;
         g_ptr_array_add (entries, entry);
     }
     g_strfreev (elems);
@@ -108,7 +126,8 @@ cal_worldclock_entries_encode (GPtrArray *entries)
 
         if (i > 0)
             g_string_append_c (out, '\n');
-        g_string_append_printf (out, "%s|%s", entry->name, entry->tz_id);
+        g_string_append_printf (out, "%s|%s|%d", entry->name, entry->tz_id,
+                                entry->enabled ? 1 : 0);
     }
     return g_string_free (out, FALSE);
 }

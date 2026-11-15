@@ -150,9 +150,15 @@ wc_rebuild_rows (CalSettingsStore *store, GtkWidget *rows_box)
         CalWorldclockEntry *entry = g_ptr_array_index (entries, i);
         GtkWidget *cell, *time_label;
         WcRow *row;
-        GTimeZone *tz = g_time_zone_new_identifier (entry->tz_id);
+        GTimeZone *tz;
+
+        /* 停用城市 = 保留配置不显示（阶段 10；类似删除，notify 即时生效）；
+         * 显示顺序 = 启用组行序 = 设置列表勾选序 */
+        if (!entry->enabled)
+            continue;
 
         /* parse 已校验时区；异常（tzdata 变动）退 UTC 占位 */
+        tz = g_time_zone_new_identifier (entry->tz_id);
         if (tz == NULL)
             tz = g_time_zone_new_identifier ("UTC");
 
