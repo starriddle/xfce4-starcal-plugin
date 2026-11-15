@@ -2,11 +2,11 @@
 /*
  * features/worldclock/worldclock-module.c - 世界时钟弹窗模块（design.md §3.20）
  *
- * 右栏第 1 位（world-clock）：第 1 行固定"本地"、其后按设置列表顺序
+ * 右栏第 1 位（world-clock）：第 1 格固定"本地"、其后按设置列表顺序
  * 显示各城市"名称 时间"（批次 H 起本地与城市行同格式；F10 起格式
  * 默认 %R 可自定义，tick 间隔随含秒动态）。每行城市数 1|2 由
- * worldclock-per-row 设置；城市行/本地行均装入列均分 Grid 首列
- * （单城行时间与首列对齐）；store 变化实时重建。
+ * worldclock-per-row 设置；全部格装入**单一**列均分 Grid（本地 (0,0)、
+ * 城市格行主序——单城行/本地时间与首列时间对齐）；store 变化实时重建。
  *
  * 等宽数字经 Pango tnum 字体特性（避免 GTK3 CSS 兼容性问题）；
  * 跟随主题 fg/bg，零硬编码色。
@@ -132,23 +132,25 @@ wc_render_city_rows (GPtrArray *rows, gint64 unix_time, const gchar *fmt)
 }
 
 static void
-wc_rebuild_rows (CalSettingsStore *store, GtkWidget *rows_box)
+wc_rebuild_rows (CalSettingsStore *store, GtkWidget *grid)
 {
-    GtkContainer *box = GTK_CONTAINER (rows_box);
-    GPtrArray *rows = wc_rows_get (rows_box);
+    GtkContainer *box = GTK_CONTAINER (grid);
+    GPtrArray *rows = wc_rows_get (grid);
     const gchar *encoded;
     GPtrArray *entries;
-    GPtrArray *cells;           /* 顺序与 rows 对齐的城市格 */
     gint per_row;
-    GtkWidget *current_grid = NULL;
-    gint in_row = 0;
+    gint slot;                  /* 全局格位（(0,0) = "本地"），行主序 */
     guint i;
     GList *children, *iter;
 
-    /* 清空旧行与其 tz 缓存 */
+    /* 清空旧城市格（保留 (0,0) 的"本地"格）与其 tz 缓存 */
     children = gtk_container_get_children (box);
     for (iter = children; iter != NULL; iter = iter->next)
+    {
+        if (g_object_get_data (G_OBJECT (iter->data), "cal-wc-local") != NULL)
+            continue;
         gtk_container_remove (box, GTK_WIDGET (iter->data));
+    }
     g_list_free (children);
     g_ptr_array_set_size (rows, 0);
 
@@ -160,10 +162,12 @@ wc_rebuild_rows (CalSettingsStore *store, GtkWidget *rows_box)
         per_row = 1;
     if (per_row > 2)
         per_row = 2;
+    /* 每行城市数运行期变化：列距随建（创建期按当时值设过一次） */
+    gtk_grid_set_column_spacing (GTK_GRID (grid), per_row > 1 ? 12 : 0);
 
     encoded = cal_settings_store_get_worldclock_cities (store);
     entries = cal_worldclock_entries_parse (encoded);
-    cells = g_ptr_array_new ();
+    slot = 1;
     for (i = 0; i < entries->len; i++)
     {
         CalWorldclockEntry *entry = g_ptr_array_index (entries, i);
@@ -182,48 +186,24 @@ wc_rebuild_rows (CalSettingsStore *store, GtkWidget *rows_box)
             tz = g_time_zone_new_identifier ("UTC");
 
         cell = wc_city_cell_new (entry->name, &time_label);
-        g_ptr_array_add (cells, cell);
 
         row = g_slice_new0 (WcRow);
         row->tz = tz;
         row->time_label = time_label;
         g_ptr_array_add (rows, row);
+
+        /* 行主序装格（列位固定）：单城行/双城行/本地同行列几何 */
+        gtk_grid_attach (GTK_GRID (grid), cell, slot % per_row,
+                         slot / per_row, 1, 1);
+        slot++;
     }
     g_ptr_array_unref (entries);
-
-    /* 按每行城市数分组装箱（2 = 同行并排两城）。用 GtkGrid 列均分固定
-     * 列位（F10 修正：单数城市时末行仅一格——hbox+expand 会让该格横跨
-     * 整行，时间标签右对齐到第二列位置；Grid 列位固定使末行单城时间
-     * 与上方首列时间对齐） */
-    for (i = 0; i < cells->len; i++)
-    {
-        GtkWidget *cell = g_ptr_array_index (cells, i);
-
-        if (current_grid == NULL || in_row >= per_row)
-        {
-            current_grid = gtk_grid_new ();
-            gtk_grid_set_column_homogeneous (GTK_GRID (current_grid), TRUE);
-            if (per_row > 1)
-                gtk_grid_set_column_spacing (GTK_GRID (current_grid), 12);
-            /* 行 Grid 必须横向扩展到模块全宽：列均分只在单个 Grid 内部
-             * 生效，各行 Grid 各自等于自身自然宽的话，末行单格 Grid 宽
-             * 仍只有一格、列位不对齐（首轮修正未生效的根因）。hexpand
-             * 使所有行 Grid 等宽 → 列几何跨行一致 */
-            gtk_widget_set_hexpand (current_grid, TRUE);
-            gtk_box_pack_start (GTK_BOX (rows_box), current_grid,
-                                FALSE, FALSE, 0);
-            in_row = 0;
-        }
-        gtk_grid_attach (GTK_GRID (current_grid), cell, in_row, 0, 1, 1);
-        in_row++;
-    }
-    g_ptr_array_unref (cells);
 
     /* 重建的新行必须自行 show：弹窗关闭只是 hide（窗口与模块复用），
      * 初始 show_all 不会再跑——不 show 则新行不可见（批次 I：设置增删
      * 城市后弹窗模块"无变化"、调整布局整面板重建才显示的根因；
      * 同阶段 3 批次 G 教训） */
-    gtk_widget_show_all (rows_box);
+    gtk_widget_show_all (grid);
 
     /* 新行标签为空：立即渲染当前时间（否则空白到下一分钟，批次 K） */
     {
@@ -339,26 +319,21 @@ wc_module_create (CalSettingsStore *store)
 
     state->store = (store != NULL) ? g_object_ref (store) : NULL;
 
-    /* 行 1：固定"本地"（不存配置、不可删、恒最前）。装入与城市行同构
-     * 的列均分 Grid 首列（F10：单城行时间与首列对齐——本地行同样生效，
-     * 时间标签列位与各城市行对齐） */
-    {
-        GtkWidget *local_grid = gtk_grid_new ();
-        gint per_row = cal_settings_store_get_worldclock_per_row (store);
-
-        gtk_grid_set_column_homogeneous (GTK_GRID (local_grid), TRUE);
-        if (per_row > 1)
-            gtk_grid_set_column_spacing (GTK_GRID (local_grid), 12);
-        /* 与城市行 Grid 同宽（模块全宽）——本地时间列位对齐的前提 */
-        gtk_widget_set_hexpand (local_grid, TRUE);
-        local_cell = wc_city_cell_new (_ ("Local"), &time_label);
-        state->local_time_label = time_label;
-        gtk_grid_attach (GTK_GRID (local_grid), local_cell, 0, 0, 1, 1);
-        gtk_box_pack_start (GTK_BOX (box), local_grid, FALSE, FALSE, 0);
-    }
-    state->rows_box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 2);
-    /* 与本地行 Grid 同宽（模块全宽）——城市行 Grid 扩展的承载体 */
+    /* 单一 Grid 承载全部行（F10 对齐终案，探针 align-probe 实证：行独立
+     * Grid 方案列位不齐——本地/末行单格时间落到第二列；单一 Grid 列均分
+     * 使本地 (0,0) 与全部城市格共用同一列几何）：列均分（每行城市数列）、
+     * (0,0) 固定"本地"、城市格随其后行主序（wc_rebuild_rows 保留本格） */
+    state->rows_box = gtk_grid_new ();
+    gtk_grid_set_column_homogeneous (GTK_GRID (state->rows_box), TRUE);
+    if (store != NULL
+        && cal_settings_store_get_worldclock_per_row (store) > 1)
+        gtk_grid_set_column_spacing (GTK_GRID (state->rows_box), 12);
     gtk_widget_set_hexpand (state->rows_box, TRUE);
+    local_cell = wc_city_cell_new (_ ("Local"), &time_label);
+    state->local_time_label = time_label;
+    g_object_set_data (G_OBJECT (local_cell), "cal-wc-local",
+                       GINT_TO_POINTER (1));
+    gtk_grid_attach (GTK_GRID (state->rows_box), local_cell, 0, 0, 1, 1);
     /* 状态指针借宿行容器（时间格式变化路径经 rows_box 反查 state） */
     g_object_set_data (G_OBJECT (state->rows_box), "cal-wc-state", state);
     gtk_box_pack_start (GTK_BOX (box), state->rows_box, FALSE, FALSE, 0);
