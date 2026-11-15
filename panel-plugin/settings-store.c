@@ -5,6 +5,8 @@
 
 #include "settings-store.h"
 
+#include <string.h>
+
 #include <xfconf/xfconf.h>
 
 /* xfconf 属性名（相对实例 property base；阶段 10 键名精修，见 .h 总表） */
@@ -665,6 +667,37 @@ cal_settings_store_set_festival_categories (CalSettingsStore *store,
     g_return_if_fail (CAL_IS_SETTINGS_STORE (store));
     g_object_set (store, "festival-categories",
                   value != NULL ? value : "", NULL);
+}
+
+/* 启用类别 id 向量：解析统一编码串、过滤标志==1 的行（按存储序 = 启用
+ * 优先序；停用行/非法元素静默跳过——本 getter 供每次渲染的 get_hits
+ * 消费，警告会刷屏，严格警告归设置界面的解析）。返回 g_strfreev 释放；
+ * 空串 = 显式空启用集（全部停用）。custom 恒不入串（get_hits 直通） */
+gchar **
+cal_settings_store_get_festival_enabled_order (CalSettingsStore *store)
+{
+    const gchar *setting;
+    gchar **elems;
+    GPtrArray *out;
+    gsize i;
+
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
+
+    setting = cal_settings_store_get_festival_categories (store);
+    out = g_ptr_array_new ();
+    elems = g_strsplit (setting == NULL ? "" : setting, "\n", -1);
+    for (i = 0; elems[i] != NULL; i++)
+    {
+        const gchar *elem = elems[i];
+        const gchar *sep = strrchr (elem, '|');
+
+        if (sep == NULL || g_strcmp0 (sep + 1, "1") != 0)
+            continue;
+        g_ptr_array_add (out, g_strndup (elem, sep - elem));
+    }
+    g_strfreev (elems);
+    g_ptr_array_add (out, NULL);
+    return (gchar **) g_ptr_array_free (out, FALSE);
 }
 
 /* ── 弹窗布局（统一编码） ─────────────────────────────────────── */

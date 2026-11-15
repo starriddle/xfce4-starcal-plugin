@@ -67,12 +67,12 @@ cal_traditional_backend_from_setting (CalSettingsStore *store)
 static gchar **
 enabled_order_from_store (CalSettingsStore *store)
 {
-    const gchar *setting;
-
     if (store == NULL)
         return NULL;
-    setting = cal_settings_store_get_festival_categories (store);
-    return g_strsplit (setting == NULL ? "" : setting, ",", -1);
+    /* 统一编码解析（标志==1 行过滤）由 store 提供；语义不变：真实
+     * store 永不返回 NULL——空串 = 显式空启用集（全部停用，禁用全选
+     * 语义保留），未列出的类别 = 停用 */
+    return cal_settings_store_get_festival_enabled_order (store);
 }
 
 /* ── 文本构建 ─────────────────────────────────────────────────── */
@@ -262,18 +262,15 @@ cal_traditional_build_tooltip_text (CalSettingsStore *store, GDateTime *day)
     return g_string_free (out, FALSE);
 }
 
-/* ── 设置区块 UI（design.md §3.8/§3.12） ────────────────────────── */
+/* ── 设置区块 UI（design.md §3.8/§3.12；阶段 10 单树勾选化） ────── */
 
 typedef struct
 {
     CalSettingsStore *store;
-    GtkWidget *enabled_list;    /* 启用类别（GtkListBox） */
-    GtkWidget *disabled_list;   /* 停用类别 */
+    GtkWidget *treeview;        /* 单列表（启用|类别；custom 不入列表） */
+    GtkListStore *model;        /* 列：0 启用 / 1 类别名 / 2 类别 id（不渲染） */
     GtkWidget *btn_up;
     GtkWidget *btn_down;
-    GtkWidget *btn_enable;      /* ←：停用 → 启用 */
-    GtkWidget *btn_disable;     /* →：启用 → 停用 */
-    gboolean   syncing;         /* 重填列表期间抑制信号 */
 } TradSettingsState;
 
 static void
@@ -285,343 +282,347 @@ trad_settings_state_free (gpointer data)
     g_slice_free (TradSettingsState, state);
 }
 
-/* 把当前启用顺序写回 store（逗号连接类别 id） */
+/* 读一行启用标志 */
+static gboolean
+priority_row_enabled (TradSettingsState *state, GtkTreeIter *iter)
+{
+    gboolean enabled = TRUE;
+
+    gtk_tree_model_get (GTK_TREE_MODEL (state->model), iter, 0, &enabled, -1);
+    return enabled;
+}
+
+/* 把当前列表写回 store（统一编码：元素 "类别id|1/0"、\n 分隔；列表恒
+ * 为规范段序（启用组在前），行序直写即可。custom 恒不入串——恒参与
+ * 恒最前由 get_hits 直通契约保证，不经列表表达） */
 static void
 priority_list_commit (TradSettingsState *state)
 {
+    GtkTreeIter iter;
+    gboolean valid;
     GString *out = g_string_new (NULL);
-    GList *children, *iter;
 
-    children = gtk_container_get_children (GTK_CONTAINER (state->enabled_list));
-    for (iter = children; iter != NULL; iter = iter->next)
+    valid = gtk_tree_model_get_iter_first (GTK_TREE_MODEL (state->model),
+                                           &iter);
+    while (valid)
     {
-        const gchar *id = g_object_get_data (G_OBJECT (iter->data),
-                                             "cal-category-id");
+        gchar *id;
+        gboolean enabled;
 
-        /* custom 钉顶行不落盘（恒参与恒最前由 get_hits 直通契约保证） */
-        if (id != NULL &&
-            g_object_get_data (G_OBJECT (iter->data),
-                               "cal-category-pinned") == NULL)
-        {
-            if (out->len > 0)
-                g_string_append_c (out, ',');
-            g_string_append (out, id);
-        }
+        gtk_tree_model_get (GTK_TREE_MODEL (state->model), &iter,
+                            0, &enabled, 2, &id, -1);
+        if (out->len > 0)
+            g_string_append_c (out, '\n');
+        g_string_append_printf (out, "%s|%d", id, enabled ? 1 : 0);
+        g_free (id);
+        valid = gtk_tree_model_iter_next (GTK_TREE_MODEL (state->model),
+                                          &iter);
     }
-    g_list_free (children);
     if (state->store != NULL)
         cal_settings_store_set_festival_categories (state->store, out->str);
     g_string_free (out, TRUE);
 }
 
-static GtkWidget *
-category_row_new (const gchar *type_id, const gchar *display_name)
+/* 存储串 → 启用序/停用序 id 数组（严格末段标志；非法/空 id/旧数据残留
+ * 的 "custom" 条目跳过）。数组挂 g_free，调用方 g_ptr_array_unref */
+static void
+priority_parse_categories (const gchar *setting,
+                           GPtrArray *enabled, GPtrArray *disabled)
 {
-    GtkWidget *row = gtk_list_box_row_new ();
-    GtkWidget *label = gtk_label_new (display_name);
+    gchar **elems;
+    gsize i;
 
-    g_object_set_data_full (G_OBJECT (row), "cal-category-id",
-                            g_strdup (type_id), g_free);
-    gtk_widget_set_halign (label, GTK_ALIGN_START);
-    gtk_container_add (GTK_CONTAINER (row), label);
-    gtk_widget_set_margin_start (label, 6);
-    gtk_widget_set_margin_top (label, 2);
-    gtk_widget_set_margin_bottom (label, 2);
-    return row;
+    if (setting == NULL || *setting == '\0')
+        return;
+    elems = g_strsplit (setting, "\n", -1);
+    for (i = 0; elems[i] != NULL; i++)
+    {
+        const gchar *elem = elems[i];
+        const gchar *sep = strrchr (elem, '|');
+        gchar *id;
+        gboolean on;
+
+        if (sep == NULL
+            || (g_strcmp0 (sep + 1, "0") != 0
+                && g_strcmp0 (sep + 1, "1") != 0))
+        {
+            g_warning ("节日类别条目缺标志段或标志非法，已忽略: \"%s\"", elem);
+            continue;
+        }
+        id = g_strndup (elem, sep - elem);
+        if (*id == '\0' || g_strcmp0 (id, "custom") == 0)
+        {
+            g_free (id);
+            continue;
+        }
+        on = sep[1] == '1';
+        g_ptr_array_add (on ? enabled : disabled, id);
+    }
+    g_strfreev (elems);
+}
+
+static CalFestivalCategory *
+priority_find_category (GPtrArray *cats, const gchar *id)
+{
+    guint i;
+
+    for (i = 0; i < cats->len; i++)
+    {
+        CalFestivalCategory *cat = g_ptr_array_index (cats, i);
+
+        if (g_strcmp0 (cat->type_id, id) == 0)
+            return cat;
+    }
+    return NULL;
+}
+
+static gboolean
+priority_id_listed (GPtrArray *ids, const gchar *id)
+{
+    guint i;
+
+    for (i = 0; i < ids->len; i++)
+    {
+        if (g_strcmp0 (g_ptr_array_index (ids, i), id) == 0)
+            return TRUE;
+    }
+    return FALSE;
+}
+
+/* 行 = 启用勾选 + 类别显示名（id 存隐藏列 2） */
+static void
+priority_append_row (TradSettingsState *state,
+                     CalFestivalCategory *cat, gboolean enabled)
+{
+    GtkTreeIter iter;
+
+    gtk_list_store_append (state->model, &iter);
+    gtk_list_store_set (state->model, &iter,
+                        0, enabled, 1, cat->display_name, 2, cat->type_id,
+                        -1);
 }
 
 static void priority_buttons_update (TradSettingsState *state);
 
+/* store → 列表模型（仅区块构建时填充；批次 N 存储序语义保留）。
+ * 渲染顺序 = 启用序 → 停用序 → 未列出类别（发现序，未勾选）——即统一
+ * 编码的规范段序；无 store（离屏测试/展示路径）= 全部启用、按类别
+ * 发现序。custom 不渲染（恒启用恒最前，由 get_hits 直通契约保证） */
 static void
 priority_list_refresh (TradSettingsState *state)
 {
     CalFestivalData *data = cal_festival_data_get_default ();
     GPtrArray *cats = cal_festival_data_get_categories (data);
-    gchar **order = enabled_order_from_store (state->store);
-    GList *children, *iter;
+    GPtrArray *enabled = g_ptr_array_new_with_free_func (g_free);
+    GPtrArray *disabled = g_ptr_array_new_with_free_func (g_free);
+    const gchar *setting = NULL;
     guint i;
     gint j;
 
-    state->syncing = TRUE;
+    gtk_list_store_clear (state->model);
 
-    children = gtk_container_get_children (GTK_CONTAINER (state->enabled_list));
-    for (iter = children; iter != NULL; iter = iter->next)
-        gtk_container_remove (GTK_CONTAINER (state->enabled_list),
-                              GTK_WIDGET (iter->data));
-    g_list_free (children);
-    children = gtk_container_get_children (GTK_CONTAINER (state->disabled_list));
-    for (iter = children; iter != NULL; iter = iter->next)
-        gtk_container_remove (GTK_CONTAINER (state->disabled_list),
-                              GTK_WIDGET (iter->data));
-    g_list_free (children);
-
-    /* 阶段 9 批次 C：custom 类别恒启用恒最前（不受列表启停约束，
-     * 与 get_hits 的 custom 直通契约一致）——钉在启用帧顶部渲染、
-     * 不可选中、不参与 commit 与移动；其余类别 = 未列出即停用 */
-    for (i = 0; i < cats->len; i++)
+    if (state->store != NULL)
     {
-        CalFestivalCategory *cat = g_ptr_array_index (cats, i);
-        GtkWidget *row;
+        setting = cal_settings_store_get_festival_categories (state->store);
+        priority_parse_categories (setting, enabled, disabled);
 
-        if (g_strcmp0 (cat->type_id, "custom") != 0)
-            continue;
-        row = category_row_new (cat->type_id, cat->display_name);
-        gtk_list_box_row_set_selectable (GTK_LIST_BOX_ROW (row), FALSE);
-        g_object_set_data (G_OBJECT (row), "cal-category-pinned",
-                           GINT_TO_POINTER (TRUE));
-        gtk_list_box_insert (GTK_LIST_BOX (state->enabled_list), row, -1);
-        break;
+        for (j = 0; j < (gint) enabled->len; j++)
+        {
+            CalFestivalCategory *cat = priority_find_category (
+                cats, g_ptr_array_index (enabled, j));
+
+            if (cat != NULL)
+                priority_append_row (state, cat, TRUE);
+        }
+        for (j = 0; j < (gint) disabled->len; j++)
+        {
+            CalFestivalCategory *cat = priority_find_category (
+                cats, g_ptr_array_index (disabled, j));
+
+            if (cat != NULL)
+                priority_append_row (state, cat, FALSE);
+        }
+        for (i = 0; i < cats->len; i++)
+        {
+            CalFestivalCategory *cat = g_ptr_array_index (cats, i);
+
+            if (!priority_id_listed (enabled, cat->type_id)
+                && !priority_id_listed (disabled, cat->type_id))
+                priority_append_row (state, cat, FALSE);
+        }
     }
-
-    if (order == NULL)
+    else
     {
         /* 无 store（离屏测试/展示路径）= 全部启用、按类别发现序 */
         for (i = 0; i < cats->len; i++)
         {
             CalFestivalCategory *cat = g_ptr_array_index (cats, i);
 
-            if (g_strcmp0 (cat->type_id, "custom") == 0)
-                continue;           /* custom 已钉顶 */
-            gtk_list_box_insert (GTK_LIST_BOX (state->enabled_list),
-                                 category_row_new (cat->type_id,
-                                                   cat->display_name), -1);
+            priority_append_row (state, cat, TRUE);
         }
     }
-    else
-    {
-        /* 非空设置：启用行按存储顺序渲染（批次 N 修复——此前按发现序
-         * 插入、忽略存储序，重开设置总是回到字母序，同阶段 4 批次 G
-         * 布局列表问题）；未列出的类别 = 停用（发现序追加）。
-         * 旧串中的 "custom" 条目跳过（custom 已钉顶、不落盘） */
-        for (j = 0; order[j] != NULL; j++)
-        {
-            if (g_strcmp0 (order[j], "custom") == 0)
-                continue;
-            for (i = 0; i < cats->len; i++)
-            {
-                CalFestivalCategory *cat = g_ptr_array_index (cats, i);
-
-                if (g_strcmp0 (order[j], cat->type_id) == 0)
-                {
-                    gtk_list_box_insert (
-                        GTK_LIST_BOX (state->enabled_list),
-                        category_row_new (cat->type_id, cat->display_name),
-                        -1);
-                    break;
-                }
-            }
-        }
-        for (i = 0; i < cats->len; i++)
-        {
-            CalFestivalCategory *cat = g_ptr_array_index (cats, i);
-            gboolean listed = FALSE;
-
-            if (g_strcmp0 (cat->type_id, "custom") == 0)
-                continue;           /* custom 钉顶，不进停用列表 */
-            for (j = 0; order[j] != NULL && !listed; j++)
-                listed = g_strcmp0 (order[j], cat->type_id) == 0;
-            if (!listed)
-                gtk_list_box_insert (
-                    GTK_LIST_BOX (state->disabled_list),
-                    category_row_new (cat->type_id, cat->display_name), -1);
-        }
-    }
-    g_strfreev (order);
+    g_ptr_array_unref (enabled);
+    g_ptr_array_unref (disabled);
     g_ptr_array_unref (cats);
-    gtk_widget_show_all (state->enabled_list);
-    gtk_widget_show_all (state->disabled_list);
-    state->syncing = FALSE;
     priority_buttons_update (state);
 }
 
-/* ── 列表行选中修复辅助 ────────────────────────────────────────── */
-/* GtkListBox 对刚 insert、尚未 map 的行立即 select_row 只会遗留
- * "selected" 状态标志而不记录为列表选中（实测复现：视觉假选中、
- * 按钮查询 get_selected_row 为 NULL 无响应、unselect_row 也清不掉）。
- * 故：remove 前先 unselect 清标志；选中延迟到行 mapped 之后执行 */
+/* ── 组移动与勾选（阶段 10；TreeView 选中随行引用跟随，无需 ListBox
+ * 时代的"映射前选中"修复 hack） ───────────────────────────────── */
 
-typedef struct
+/* 移到所属新组末尾：启用 = 首个停用行之前；停用 = 列表末尾 */
+static void
+priority_move_to_group_end (TradSettingsState *state,
+                            GtkTreeIter *iter, gboolean enabled)
 {
-    GtkListBox *list;
-    GtkListBoxRow *row;
-    gint tries;
-} ListSelectIdle;
+    GtkTreeIter scan, target;
+    gboolean valid, have_target = FALSE;
 
-static gboolean
-list_select_when_mapped (gpointer data)
-{
-    ListSelectIdle *s = data;
-
-    if (gtk_widget_get_parent (GTK_WIDGET (s->row)) !=
-            (GtkWidget *) s->list || s->tries++ > 200)
+    if (!enabled)
     {
-        g_object_unref (s->row);
-        g_slice_free (ListSelectIdle, s);
-        return FALSE;
+        gtk_list_store_move_before (state->model, iter, NULL);
+        return;
     }
-    if (!gtk_widget_get_mapped (GTK_WIDGET (s->row)))
-        return TRUE;
-    gtk_list_box_select_row (s->list, s->row);
-    g_object_unref (s->row);
-    g_slice_free (ListSelectIdle, s);
-    return FALSE;
+    valid = gtk_tree_model_get_iter_first (GTK_TREE_MODEL (state->model),
+                                           &scan);
+    while (valid)
+    {
+        if (!priority_row_enabled (state, &scan))
+        {
+            target = scan;
+            have_target = TRUE;
+            break;
+        }
+        valid = gtk_tree_model_iter_next (GTK_TREE_MODEL (state->model),
+                                          &scan);
+    }
+    gtk_list_store_move_before (state->model, iter,
+                                have_target ? &target : NULL);
 }
 
-/* 行移动/重插共用：from 中移除（先清选中）→ to 的 pos 处插入 →
- * 行 mapped 后恢复选中 */
-static void
-list_row_reinsert (GtkListBox *from, GtkListBoxRow *row,
-                   GtkListBox *to, gint pos)
-{
-    ListSelectIdle *s;
-
-    gtk_list_box_unselect_row (from, row);
-    g_object_ref (row);
-    gtk_container_remove (GTK_CONTAINER (from), GTK_WIDGET (row));
-    gtk_list_box_insert (to, GTK_WIDGET (row), pos);
-    s = g_slice_new (ListSelectIdle);
-    s->list = to;
-    s->row = g_object_ref (row);
-    s->tries = 0;
-    g_timeout_add (30, list_select_when_mapped, s);
-    g_object_unref (row);
-}
-
-static void
-priority_move_selected (TradSettingsState *state, gint delta,
-                        GtkListBox *list)
-{
-    GtkListBoxRow *row = gtk_list_box_get_selected_row (list);
-    GtkListBoxRow *first;
-    gint pos, min_pos = 0;
-
-    if (row == NULL)
-        return;
-    /* 启用列表顶部若钉有 custom 行（恒最前），其余行不得越过它 */
-    first = gtk_list_box_get_row_at_index (list, 0);
-    if (first != NULL && g_object_get_data (G_OBJECT (first),
-                                            "cal-category-pinned") != NULL)
-        min_pos = 1;
-    pos = gtk_list_box_row_get_index (row);
-    if (pos + delta < min_pos)
-        return;
-    list_row_reinsert (list, row, list, pos + delta);
-    priority_list_commit (state);
-}
-
-static void
-priority_toggle_selected (TradSettingsState *state, gboolean to_disabled)
-{
-    GtkListBox *from = GTK_LIST_BOX (to_disabled ? state->enabled_list
-                                                 : state->disabled_list);
-    GtkListBox *to = GTK_LIST_BOX (to_disabled ? state->disabled_list
-                                               : state->enabled_list);
-    GtkListBoxRow *row = gtk_list_box_get_selected_row (from);
-    const gchar *id;
-
-    if (row == NULL)
-        return;
-    id = g_object_get_data (G_OBJECT (row), "cal-category-id");
-    if (id == NULL)
-        return;
-    list_row_reinsert (from, row, to, -1);
-    priority_list_commit (state);
-}
-
-/* ↑/↓ 作用于"有选中的那个列表"（停用列表顺序不落盘，重排无副作用） */
-static GtkListBox *
-priority_active_list (TradSettingsState *state)
-{
-    if (gtk_list_box_get_selected_row (GTK_LIST_BOX (state->enabled_list))
-        != NULL)
-        return GTK_LIST_BOX (state->enabled_list);
-    return GTK_LIST_BOX (state->disabled_list);
-}
-
-/* 依选中位置刷新四按钮可点状态（规格同"日历布局"区块，2026-11-07）：
- * 无选中全灰；启用列表选中 → ← 灰、→ 可点；停用列表选中 → → 灰、
- * ← 可点；↑/↓ 按是否在列表端点 */
+/* 依选中位置刷新 ↑/↓ 可点状态（组内边界：相邻行启用标志不同 = 边界）；
+ * 无选中全灰 */
 static void
 priority_buttons_update (TradSettingsState *state)
 {
-    GtkListBoxRow *row = gtk_list_box_get_selected_row (
-        GTK_LIST_BOX (state->enabled_list));
-    gboolean in_enabled = row != NULL;
-    gint pos, n;
+    GtkTreeIter iter;
+    GtkTreeModel *model;
+    gboolean have, my_flag, first_in_group = TRUE, last_in_group = TRUE;
 
-    if (row == NULL)
-        row = gtk_list_box_get_selected_row (
-            GTK_LIST_BOX (state->disabled_list));
-
-    if (row == NULL)
+    have = gtk_tree_selection_get_selected (
+        gtk_tree_view_get_selection (GTK_TREE_VIEW (state->treeview)),
+        &model, &iter);
+    if (have)
     {
-        gtk_widget_set_sensitive (state->btn_enable, FALSE);
-        gtk_widget_set_sensitive (state->btn_disable, FALSE);
-        gtk_widget_set_sensitive (state->btn_up, FALSE);
-        gtk_widget_set_sensitive (state->btn_down, FALSE);
-        return;
+        GtkTreePath *path = gtk_tree_model_get_path (model, &iter);
+        GtkTreePath *probe;
+        GtkTreeIter other;
+
+        my_flag = priority_row_enabled (state, &iter);
+
+        probe = gtk_tree_path_copy (path);
+        if (gtk_tree_path_prev (probe)
+            && gtk_tree_model_get_iter (model, &other, probe))
+        {
+            first_in_group = priority_row_enabled (state, &other) != my_flag;
+        }
+        gtk_tree_path_free (probe);
+
+        probe = gtk_tree_path_copy (path);
+        gtk_tree_path_next (probe);
+        if (gtk_tree_model_get_iter (model, &other, probe))
+        {
+            last_in_group = priority_row_enabled (state, &other) != my_flag;
+        }
+        gtk_tree_path_free (probe);
+        gtk_tree_path_free (path);
     }
-
-    pos = gtk_list_box_row_get_index (row);
-    n = g_list_length (gtk_container_get_children (GTK_CONTAINER (
-        in_enabled ? state->enabled_list : state->disabled_list)));
-
-    gtk_widget_set_sensitive (state->btn_enable, !in_enabled);
-    gtk_widget_set_sensitive (state->btn_disable, in_enabled);
-    gtk_widget_set_sensitive (state->btn_up, pos > 0);
-    gtk_widget_set_sensitive (state->btn_down, pos < n - 1);
+    gtk_widget_set_sensitive (state->btn_up, have && !first_in_group);
+    gtk_widget_set_sensitive (state->btn_down, have && !last_in_group);
 }
 
-/* 任一列表选中变化：清空另一列表的选中（跨列表最多一个选中）+ 刷按钮 */
+/* 选中变化 → 刷按钮态 */
 static void
-on_priority_selection_changed (GtkListBox *list, TradSettingsState *state)
+on_priority_selection_changed (GtkTreeSelection *sel, TradSettingsState *state)
 {
-    GtkListBox *other;
+    (void) sel;
+    priority_buttons_update (state);
+}
 
-    if (state->syncing)
-        return;
-    if (gtk_list_box_get_selected_row (list) == NULL)
+/* 勾选切换：翻标志 → 移到所属新组末尾 → 提交（get_hits 启用序经 store
+ * notify 即时生效） */
+static void
+on_category_toggled (GtkCellRendererToggle *cell, gchar *path_str,
+                     TradSettingsState *state)
+{
+    GtkTreeIter iter, moved;
+    GtkTreePath *path;
+    gboolean enabled;
+
+    (void) cell;
+    path = gtk_tree_path_new_from_string (path_str);
+    if (!gtk_tree_model_get_iter (GTK_TREE_MODEL (state->model), &iter, path))
     {
-        priority_buttons_update (state);
+        gtk_tree_path_free (path);
         return;
     }
+    gtk_tree_path_free (path);
 
-    other = (list == GTK_LIST_BOX (state->enabled_list))
-        ? GTK_LIST_BOX (state->disabled_list)
-        : GTK_LIST_BOX (state->enabled_list);
-    state->syncing = TRUE;
-    gtk_list_box_unselect_all (other);
-    state->syncing = FALSE;
-
+    enabled = priority_row_enabled (state, &iter);
+    gtk_list_store_set (state->model, &iter, 0, !enabled, -1);
+    moved = iter;
+    priority_move_to_group_end (state, &moved, !enabled);
     priority_buttons_update (state);
+    priority_list_commit (state);
+}
+
+/* ↑/↓ 组内移动（跨组边界拒绝——按钮已按边界置灰，双保险） */
+static void
+priority_move_selected (TradSettingsState *state, gint delta)
+{
+    GtkTreeIter iter, other;
+    GtkTreeModel *model;
+    GtkTreePath *path;
+
+    if (!gtk_tree_selection_get_selected (
+            gtk_tree_view_get_selection (GTK_TREE_VIEW (state->treeview)),
+            &model, &iter))
+        return;
+    path = gtk_tree_model_get_path (model, &iter);
+    if (delta < 0)
+        gtk_tree_path_prev (path);
+    else
+        gtk_tree_path_next (path);
+    if (!gtk_tree_model_get_iter (model, &other, path))
+    {
+        gtk_tree_path_free (path);
+        return;                     /* 已在端点（按钮本应置灰，双保险） */
+    }
+    gtk_tree_path_free (path);
+    if (priority_row_enabled (state, &iter)
+        != priority_row_enabled (state, &other))
+        return;
+    gtk_list_store_swap (state->model, &iter, &other);
+    /* 交换后 iter 仍指向被移动行——恢复选中并刷新按钮态（批次 G/K 同源） */
+    gtk_tree_selection_select_iter (
+        gtk_tree_view_get_selection (GTK_TREE_VIEW (state->treeview)),
+        &iter);
+    priority_buttons_update (state);
+    priority_list_commit (state);
 }
 
 static void
 on_priority_up (GtkButton *button, TradSettingsState *state)
 {
     (void) button;
-    priority_move_selected (state, -1, priority_active_list (state));
+    priority_move_selected (state, -1);
 }
 
 static void
 on_priority_down (GtkButton *button, TradSettingsState *state)
 {
     (void) button;
-    priority_move_selected (state, +1, priority_active_list (state));
-}
-
-static void
-on_priority_disable (GtkButton *button, TradSettingsState *state)
-{
-    (void) button;
-    priority_toggle_selected (state, TRUE);
-}
-
-static void
-on_priority_enable (GtkButton *button, TradSettingsState *state)
-{
-    (void) button;
-    priority_toggle_selected (state, FALSE);
+    priority_move_selected (state, +1);
 }
 
 /* "月历面板"块第二行的行状态（阶段 6 U-1：启用开关 + 历法选择分离） */
@@ -729,76 +730,73 @@ cal_traditional_create_calendar_row (CalSettingsStore *store)
     return row;
 }
 
-/* 节日选择块：节日选择双列表（阶段 6 U-1 拆分——传统历法行移入
- * "月历面板"块，本块仅剩优先级列表） */
+/* 节日选择块（阶段 10 单树勾选化）：启用|类别 双列 TreeView + ↑/↓
+ * （组内移动）；勾选切换 = 启停 + 行移到所属新组末尾；custom 不入列表
+ * （阶段 6 U-1 拆分——传统历法行移入"月历面板"块，本块仅剩选择列表） */
 static GtkWidget *
 traditional_create_settings_block (CalSettingsStore *store)
 {
     TradSettingsState *state = g_slice_new0 (TradSettingsState);
     GtkWidget *block = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
+    GtkWidget *listrow = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *scroll = gtk_scrolled_window_new (NULL, NULL);
+    GtkWidget *btns = gtk_box_new (GTK_ORIENTATION_VERTICAL, 4);
+    GtkTreeViewColumn *col;
+    GtkCellRenderer *cell;
+    struct { const gchar *label; GCallback cb; } button_defs[] = {
+        { "↑", G_CALLBACK (on_priority_up) },
+        { "↓", G_CALLBACK (on_priority_down) },
+    };
+    guint k;
 
     state->store = (store != NULL) ? g_object_ref (store) : NULL;
+    state->model = gtk_list_store_new (3, G_TYPE_BOOLEAN, G_TYPE_STRING,
+                                       G_TYPE_STRING);
+    state->treeview = gtk_tree_view_new_with_model (
+        GTK_TREE_MODEL (state->model));
 
-    /* 节日选择列表：双列表 + 四按钮（上下排序 / 左右启停，用户确认） */
+    /* 启用勾选列（阶段 10）：勾选切换 = 启停 + 移到所属新组末尾 */
+    cell = gtk_cell_renderer_toggle_new ();
+    g_signal_connect (G_OBJECT (cell), "toggled",
+                      G_CALLBACK (on_category_toggled), state);
+    col = gtk_tree_view_column_new_with_attributes (_ ("Enabled"), cell,
+                                                    "active", 0, NULL);
+    gtk_tree_view_append_column (GTK_TREE_VIEW (state->treeview), col);
+
+    cell = gtk_cell_renderer_text_new ();
+    col = gtk_tree_view_column_new_with_attributes (_ ("Category"), cell,
+                                                    "text", 1, NULL);
+    gtk_tree_view_column_set_expand (col, TRUE);
+    gtk_tree_view_append_column (GTK_TREE_VIEW (state->treeview), col);
+
+    gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scroll),
+                                    GTK_POLICY_AUTOMATIC,
+                                    GTK_POLICY_AUTOMATIC);
+    gtk_widget_set_size_request (scroll, -1, 150);
+    gtk_container_add (GTK_CONTAINER (scroll), state->treeview);
+    gtk_box_pack_start (GTK_BOX (listrow), scroll, TRUE, TRUE, 0);
+
+    for (k = 0; k < G_N_ELEMENTS (button_defs); k++)
     {
-        GtkWidget *lists = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
-        GtkWidget *btns = gtk_box_new (GTK_ORIENTATION_VERTICAL, 4);
-        GtkWidget *scroll_enabled, *scroll_disabled;
-        GtkWidget *enabled_frame, *disabled_frame;
-        struct { const gchar *label; GCallback cb; } button_defs[] = {
-            { "↑", G_CALLBACK (on_priority_up) },
-            { "↓", G_CALLBACK (on_priority_down) },
-            { "←", G_CALLBACK (on_priority_enable) },
-            { "→", G_CALLBACK (on_priority_disable) },
-        };
-        guint k;
+        GtkWidget *b = gtk_button_new_with_label (button_defs[k].label);
 
-        state->enabled_list = gtk_list_box_new ();
-        state->disabled_list = gtk_list_box_new ();
-
-        scroll_enabled = gtk_scrolled_window_new (NULL, NULL);
-        gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scroll_enabled),
-                                        GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-        gtk_widget_set_size_request (scroll_enabled, 150, 120);
-        gtk_container_add (GTK_CONTAINER (scroll_enabled), state->enabled_list);
-
-        scroll_disabled = gtk_scrolled_window_new (NULL, NULL);
-        gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scroll_disabled),
-                                        GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-        gtk_widget_set_size_request (scroll_disabled, 150, 120);
-        gtk_container_add (GTK_CONTAINER (scroll_disabled), state->disabled_list);
-
-        for (k = 0; k < G_N_ELEMENTS (button_defs); k++)
-        {
-            GtkWidget *b = gtk_button_new_with_label (button_defs[k].label);
-
-            g_signal_connect (G_OBJECT (b), "clicked",
-                              button_defs[k].cb, state);
-            gtk_box_pack_start (GTK_BOX (btns), b, FALSE, FALSE, 0);
-            if (k == 0) state->btn_up = b;
-            else if (k == 1) state->btn_down = b;
-            else if (k == 2) state->btn_enable = b;
-            else state->btn_disable = b;
-        }
-        g_signal_connect (G_OBJECT (state->enabled_list),
-                          "selected-rows-changed",
-                          G_CALLBACK (on_priority_selection_changed), state);
-        g_signal_connect (G_OBJECT (state->disabled_list),
-                          "selected-rows-changed",
-                          G_CALLBACK (on_priority_selection_changed), state);
-        priority_buttons_update (state);
-
-        enabled_frame = gtk_frame_new (_ ("Enabled"));
-        gtk_container_add (GTK_CONTAINER (enabled_frame), scroll_enabled);
-        disabled_frame = gtk_frame_new (_ ("Disabled"));
-        gtk_container_add (GTK_CONTAINER (disabled_frame), scroll_disabled);
-
-        gtk_box_pack_start (GTK_BOX (lists), enabled_frame, TRUE, TRUE, 0);
-        gtk_box_pack_start (GTK_BOX (lists), btns, FALSE, FALSE, 0);
-        gtk_box_pack_start (GTK_BOX (lists), disabled_frame, TRUE, TRUE, 0);
-        gtk_box_pack_start (GTK_BOX (block), lists, TRUE, TRUE, 0);
+        g_signal_connect (G_OBJECT (b), "clicked",
+                          button_defs[k].cb, state);
+        gtk_box_pack_start (GTK_BOX (btns), b, FALSE, FALSE, 0);
+        if (k == 0) state->btn_up = b;
+        else state->btn_down = b;
     }
+    gtk_box_pack_start (GTK_BOX (listrow), btns, FALSE, FALSE, 0);
+    gtk_box_pack_start (GTK_BOX (block), listrow, TRUE, TRUE, 0);
+
+    g_signal_connect (
+        gtk_tree_view_get_selection (GTK_TREE_VIEW (state->treeview)),
+        "changed", G_CALLBACK (on_priority_selection_changed), state);
+    /* 不监听 store：本区块是该值唯一写入者（批次 L，同世界时钟列表；
+     * 外部编辑兜底 = 重开对话框/重载面板） */
+
     priority_list_refresh (state);
+    priority_buttons_update (state);
 
     g_object_set_data_full (G_OBJECT (block), "cal-trad-settings", state,
                             trad_settings_state_free);
@@ -849,9 +847,8 @@ cal_feature_traditional (void)
 }
 
 gboolean
-cal_traditional_settings_get_lists (GtkWidget   *settings_block,
-                                    GtkWidget  **enabled_list,
-                                    GtkWidget  **disabled_list)
+cal_traditional_settings_get_list (GtkWidget   *settings_block,
+                                   GtkWidget  **treeview)
 {
     TradSettingsState *state;
 
@@ -860,9 +857,7 @@ cal_traditional_settings_get_lists (GtkWidget   *settings_block,
     state = g_object_get_data (G_OBJECT (settings_block), "cal-trad-settings");
     if (state == NULL)
         return FALSE;
-    if (enabled_list != NULL)
-        *enabled_list = state->enabled_list;
-    if (disabled_list != NULL)
-        *disabled_list = state->disabled_list;
+    if (treeview != NULL)
+        *treeview = state->treeview;
     return TRUE;
 }

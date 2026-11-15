@@ -45,11 +45,11 @@ cal_traditional_backend_from_setting (CalSettingsStore *store);
 GtkWidget *
 cal_traditional_create_calendar_row (CalSettingsStore *store);
 
-/* 测试钩子：取设置区块内的启用/停用列表 widget（非传统历法块返回 FALSE） */
+/* 测试钩子：取设置区块内的单列表 TreeView widget（阶段 10 勾选化；
+ * 非传统历法块返回 FALSE） */
 gboolean
-cal_traditional_settings_get_lists (GtkWidget   *settings_block,
-                                    GtkWidget  **enabled_list,
-                                    GtkWidget  **disabled_list);
+cal_traditional_settings_get_list (GtkWidget   *settings_block,
+                                   GtkWidget  **treeview);
 
 G_END_DECLS
 

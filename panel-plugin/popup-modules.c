@@ -20,12 +20,12 @@
 static gchar **
 enabled_order_from_store (CalSettingsStore *store)
 {
-    const gchar *setting;
-
     if (store == NULL)
         return NULL;
-    setting = cal_settings_store_get_festival_categories (store);
-    return g_strsplit (setting == NULL ? "" : setting, ",", -1);
+    /* 统一编码解析（标志==1 行过滤）由 store 提供；语义不变：真实
+     * store 永不返回 NULL——空串 = 显式空启用集（全部停用，禁用全选
+     * 语义保留），未列出的类别 = 停用 */
+    return cal_settings_store_get_festival_enabled_order (store);
 }
 
 static GtkWidget *

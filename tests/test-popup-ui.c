@@ -306,6 +306,30 @@ count_widgets (GtkWidget *widget, gint *combos, gint *combo_items)
     g_list_free (children);
 }
 
+/* 读单树第 index 行（id/启用标志；越界返回 FALSE） */
+static gboolean
+trad_row_at (GtkListStore *model, gint index,
+             gchar **id_out, gboolean *enabled_out)
+{
+    GtkTreeIter iter;
+    gint i = 0;
+    gboolean valid = gtk_tree_model_get_iter_first (GTK_TREE_MODEL (model),
+                                                    &iter);
+
+    while (valid)
+    {
+        if (i == index)
+        {
+            gtk_tree_model_get (GTK_TREE_MODEL (model), &iter,
+                                0, enabled_out, 2, id_out, -1);
+            return TRUE;
+        }
+        i++;
+        valid = gtk_tree_model_iter_next (GTK_TREE_MODEL (model), &iter);
+    }
+    return FALSE;
+}
+
 static void
 test_traditional_settings_block (void)
 {
@@ -313,7 +337,6 @@ test_traditional_settings_block (void)
     gsize n, i;
     GtkWidget *block = NULL;
     gint combos = 0;
-    gint enabled_rows = 0;
 
     features = cal_features_get_all (&n);
     for (i = 0; i < n; i++)
@@ -337,58 +360,93 @@ test_traditional_settings_block (void)
         g_ptr_array_unref (cats);
     }
 
-    /* 结构（阶段 6 U-1 拆分后）：本块 = 节日选择（双列表），无下拉；
-     * 传统历法行（勾选+下拉）移入"月历面板"块（create_settings_row） */
+    /* 结构（阶段 10 单树勾选化）：本块 = 节日选择（启用|类别 TreeView），
+     * 无下拉；传统历法行（勾选+下拉）移入"月历面板"块（create_settings_row） */
     count_widgets (block, &combos, NULL);
     g_assert_cmpint (combos, ==, 0);
 
     {
-        GtkWidget *list_e = NULL, *list_d = NULL;
-        GList *rows_e, *rows_d;
+        GtkWidget *treeview = NULL;
+        GtkListStore *model;
+        gint rows = 0;
+        gboolean valid;
+        GtkTreeIter iter;
         CalSettingsStore *store;
 
-        g_assert_true (cal_traditional_settings_get_lists (block, &list_e, &list_d));
-        rows_e = gtk_container_get_children (GTK_CONTAINER (list_e));
-        rows_d = gtk_container_get_children (GTK_CONTAINER (list_d));
-        enabled_rows = g_list_length (rows_e) + g_list_length (rows_d);
-        /* store 为 NULL → 无优先级设置 → 全部类别在启用列表 */
-        g_assert_cmpuint (g_list_length (rows_e), ==, enabled_rows);
-        g_assert_cmpuint (enabled_rows, >=, 3);
-        g_list_free (rows_e);
-        g_list_free (rows_d);
+        g_assert_true (cal_traditional_settings_get_list (block, &treeview));
+        model = GTK_LIST_STORE (gtk_tree_view_get_model (GTK_TREE_VIEW (treeview)));
 
-        /* 批次 N（阶段 5）：非空存储序 → 启用行按存储顺序渲染
-         * （此前按发现序忽略存储序，重开设置回到字母序的显示 bug）；
-         * 未列出的类别进停用列表。store 经 g_object_new 直建（无面板
-         * 依赖；xfconf 绑定在 _new 中，此处不涉及） */
+        /* store 为 NULL → 无设置 → 全部类别启用（发现序，custom 不入列表） */
+        valid = gtk_tree_model_get_iter_first (GTK_TREE_MODEL (model), &iter);
+        while (valid)
+        {
+            gchar *id;
+            gboolean enabled;
+
+            gtk_tree_model_get (GTK_TREE_MODEL (model), &iter,
+                                0, &enabled, 2, &id, -1);
+            g_assert_true (enabled);
+            g_assert_cmpstr (id, !=, "custom");
+            g_free (id);
+            rows++;
+            valid = gtk_tree_model_iter_next (GTK_TREE_MODEL (model), &iter);
+        }
+        g_assert_cmpuint (rows, >=, 3);
+
+        /* 阶段 10 统一编码 + 规范段序：启用序按存储序渲染（批次 N 语义
+         * 保留）、停用序其后、未列出类别（发现序）追加且未勾选；非规范
+         * 存储序（混排输入）按稳定分段显示。store 经 g_object_new 直建 */
         store = g_object_new (CAL_TYPE_SETTINGS_STORE, NULL);
         g_object_set (store, "festival-categories",
-                      "chinese-traditional-festival,chinese-solar-term-hko,"
-                      "chinese-modern-observance", NULL);
+                      "chinese-traditional-festival|1\n"
+                      "chinese-solar-term-hko|0\n"
+                      "chinese-modern-observance|1", NULL);
         {
             GtkWidget *block2 =
                 cal_feature_traditional ()->create_settings_block (store);
-            GtkWidget *le = NULL, *ld = NULL;
-            const gchar *want[] = { "chinese-traditional-festival",
-                                    "chinese-solar-term-hko",
-                                    "chinese-modern-observance" };
-            gsize wi;
+            GtkWidget *tv = NULL;
+            GtkListStore *m2;
+            gchar *id;
+            gboolean enabled;
 
-            g_assert_true (cal_traditional_settings_get_lists (block2,
-                                                               &le, &ld));
-            rows_e = gtk_container_get_children (GTK_CONTAINER (le));
-            g_assert_cmpuint (g_list_length (rows_e), ==, 3);
-            for (wi = 0; wi < G_N_ELEMENTS (want); wi++, rows_e = rows_e->next)
+            g_assert_true (cal_traditional_settings_get_list (block2, &tv));
+            m2 = GTK_LIST_STORE (gtk_tree_view_get_model (GTK_TREE_VIEW (tv)));
+
+            /* 启用组在前（存储序）→ 停用组在后 → 未列出（发现序，未勾） */
+            g_assert_true (trad_row_at (m2, 0, &id, &enabled));
+            g_assert_cmpstr (id, ==, "chinese-traditional-festival");
+            g_assert_true (enabled);
+            g_free (id);
+            g_assert_true (trad_row_at (m2, 1, &id, &enabled));
+            g_assert_cmpstr (id, ==, "chinese-modern-observance");
+            g_assert_true (enabled);
+            g_free (id);
+            g_assert_true (trad_row_at (m2, 2, &id, &enabled));
+            g_assert_cmpstr (id, ==, "chinese-solar-term-hko");
+            g_assert_false (enabled);
+            g_free (id);
+
+            /* 勾选切换回写：emit toggled 翻转首行（启用→停用，移到停用组
+             * 末尾）→ commit 按行序直写（启用序在前、停用序在后；原未列出
+             * 类别随首次 commit 显式落盘为停用，此处用前缀/后缀断言对
+             * 类别发现序稳健） */
             {
-                const gchar *id = g_object_get_data (
-                    G_OBJECT (rows_e->data), "cal-category-id");
+                GtkTreeViewColumn *col = gtk_tree_view_get_column (
+                    GTK_TREE_VIEW (tv), 0);
+                GList *cells = gtk_cell_layout_get_cells (GTK_CELL_LAYOUT (col));
+                const gchar *committed;
 
-                g_assert_cmpstr (id, ==, want[wi]);
+                g_assert_true (cells != NULL);
+                g_signal_emit_by_name (cells->data, "toggled", "0");
+                g_list_free (cells);
+
+                committed = cal_settings_store_get_festival_categories (store);
+                g_assert_true (g_str_has_prefix (committed,
+                                                 "chinese-modern-observance|1\n"
+                                                 "chinese-solar-term-hko|0\n"));
+                g_assert_true (g_str_has_suffix (committed,
+                                                 "chinese-traditional-festival|0"));
             }
-            g_list_free (rows_e);
-            rows_d = gtk_container_get_children (GTK_CONTAINER (ld));
-            g_assert_cmpuint (g_list_length (rows_d), >=, 2);
-            g_list_free (rows_d);
             gtk_widget_destroy (block2);
         }
         g_object_unref (store);

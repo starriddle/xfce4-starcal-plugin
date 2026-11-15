@@ -153,6 +153,11 @@ void
 cal_settings_store_set_festival_categories (CalSettingsStore *store,
                                             const gchar      *value);
 
+/* 启用类别 id 向量（统一编码解析 + 过滤标志==1；g_strfreev 释放）。
+ * 供 get_hits/resolve 的启用序消费方（traditional.c/popup-modules.c） */
+gchar **
+cal_settings_store_get_festival_enabled_order (CalSettingsStore *store);
+
 /* ── 弹窗布局（统一编码，design.md §3.19） ─────────────────────── */
 
 /* 弹窗模块布局串：元素 "栏别L/R|模块id|1/0"，\n 分隔；段序 =
