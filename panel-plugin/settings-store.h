@@ -49,6 +49,9 @@ G_DECLARE_FINAL_TYPE (CalSettingsStore, cal_settings_store, CAL, SETTINGS_STORE,
  * /calendar-format-mode string default 历法格式来源
  * /festival-format     string  ""     日期详情节日格式自定义值（占位同上）
  * /festival-format-mode string default 节日格式来源
+ * /weather-source      string  open-meteo 天气源 id（open-meteo|wttr-in；
+ *                                     天气功能未实现，设置先行）
+ * /weather-city        string  ""     天气城市自由文本（可输入下拉框，无候选）
  * /worldclock-cities   string  ""     世界时钟城市（统一编码：`名称|时区|1/0`
  *                                     元素 \n 分隔；启用组在前、停用组在后）
  * /worldclock-per-row  int     1      世界时钟每行城市数 1|2
@@ -187,6 +190,14 @@ cal_settings_store_find_time_tag (const gchar *format);
 
 const gchar *
 cal_settings_store_get_default_date_format (void);
+
+/* ── 天气板块（2026-11-21）：天气功能未实现，设置先行持久化 ────── */
+
+const gchar *
+cal_settings_store_get_weather_source (CalSettingsStore *store);
+
+const gchar *
+cal_settings_store_get_weather_city (CalSettingsStore *store);
 
 /* ── 节日选择（统一编码，design.md §3.15） ─────────────────────── */
 

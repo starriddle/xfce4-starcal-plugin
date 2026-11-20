@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: xfce4-starcal-plugin 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-21 04:07+0800\n"
+"POT-Creation-Date: 2026-11-21 04:17+0800\n"
 "PO-Revision-Date: 2026-11-14 00:00+0800\n"
 "Last-Translator: chen\n"
 "Language-Team: English\n"
@@ -33,103 +33,111 @@ msgstr ""
 msgid "Time tag %s is not available"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:768
+#: panel-plugin/settings-dialog.c:789
 msgid "Right"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:768
+#: panel-plugin/settings-dialog.c:789
 msgid "Left"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1027
+#: panel-plugin/settings-dialog.c:1048 panel-plugin/settings-dialog.c:1465
 msgid "Weather"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1095 features/traditional/traditional.c:767
+#: panel-plugin/settings-dialog.c:1116 features/traditional/traditional.c:767
 #: features/worldclock/worldclock-settings.c:725
 msgid "Enabled"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1102
+#: panel-plugin/settings-dialog.c:1123
 msgid "Module"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1110
+#: panel-plugin/settings-dialog.c:1131
 msgid "Column"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1134
+#: panel-plugin/settings-dialog.c:1155
 msgid "Popup font:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1229
+#: panel-plugin/settings-dialog.c:1250
 msgid "StarCal"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1235
+#: panel-plugin/settings-dialog.c:1256
 msgid "_Close"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1258
+#: panel-plugin/settings-dialog.c:1279
 msgid "Panel label"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1271
+#: panel-plugin/settings-dialog.c:1292
 msgid "Panel font:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1275
+#: panel-plugin/settings-dialog.c:1296
 msgid "Label format:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1283
+#: panel-plugin/settings-dialog.c:1304
 msgid "Show tooltip"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1295
+#: panel-plugin/settings-dialog.c:1316
 msgid "Tooltip format:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1315
+#: panel-plugin/settings-dialog.c:1336
 msgid "Popup layout"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1330 panel-plugin/calendar-grid.c:1123
+#: panel-plugin/settings-dialog.c:1351 panel-plugin/calendar-grid.c:1123
 msgid "Month calendar"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1333
+#: panel-plugin/settings-dialog.c:1354
 msgid "Week number"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1356
+#: panel-plugin/settings-dialog.c:1377
 msgid "Month label format:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1374
+#: panel-plugin/settings-dialog.c:1395
 #: features/worldclock/worldclock-module.c:444
 #: features/worldclock/worldclock-module.c:463
 msgid "World clock"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1395 panel-plugin/popup-modules.c:195
+#: panel-plugin/settings-dialog.c:1416 panel-plugin/popup-modules.c:195
 msgid "Date details"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1406
+#: panel-plugin/settings-dialog.c:1427
 msgid "Date format:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1417
+#: panel-plugin/settings-dialog.c:1438
 msgid "Calendar format:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1420
+#: panel-plugin/settings-dialog.c:1441
 msgid "Festival format:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1426
-msgid "Festival selection"
+#: panel-plugin/settings-dialog.c:1447
+msgid "Festival"
+msgstr ""
+
+#: panel-plugin/settings-dialog.c:1467
+msgid "Weather source:"
+msgstr ""
+
+#: panel-plugin/settings-dialog.c:1469
+msgid "City:"
 msgstr ""
 
 #: panel-plugin/format-row.c:128

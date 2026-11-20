@@ -8,7 +8,7 @@
  *   ① 面板标签：面板字体行 / 标签格式（默认|自定义+输入框）/
  *               显示提示勾选框 / 提示格式（默认|自定义+输入框）
  *   ② 弹窗布局：弹窗字体行 + 模块单列表（启用|模块|栏别）
- *   ③ 月历面板 / ④ 世界时钟 / ⑤ 日期详情 / ⑥ 节日选择
+ *   ③ 月历面板 / ④ 世界时钟 / ⑤ 日期详情 / ⑥ 节日 / ⑦ 天气
  *   ①—⑥ 全部挂入顶部之下同一网格（跨板块列对齐，见统一网格注释）
  * 格式行双态：默认 = 输入框显示内置默认格式串且不可编辑；自定义 =
  * 显示上一次自定义值（从未自定义则空）且可编辑；mode 与值分离持久化。
@@ -587,6 +587,27 @@ cal_settings_dialog_date_format_validate (GtkEditable *editable,
         gtk_widget_set_tooltip_text (entry, tip);
         g_free (tip);
     }
+}
+
+/* 天气板块 handler（2026-11-21）：天气功能未实现，设置仅持久化 */
+static void
+cal_settings_dialog_weather_source_changed (GtkComboBox *combo,
+                                            CalSettingsDialog *dialog)
+{
+    const gchar *id = gtk_combo_box_get_active_id (combo);
+
+    if (id != NULL)
+        g_object_set (G_OBJECT (dialog->store), "weather-source", id, NULL);
+}
+
+static void
+cal_settings_dialog_weather_city_changed (GtkEditable *entry,
+                                          gpointer user_data)
+{
+    CalSettingsDialog *dialog = user_data;
+
+    g_object_set (G_OBJECT (dialog->store), "weather-city",
+                  gtk_entry_get_text (GTK_ENTRY (entry)), NULL);
 }
 
 /* 年月标签格式改版为 format-row 双态（验收调整批次 F3/F4：默认 "%Y %B"，
@@ -1421,9 +1442,9 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
                                 "festival-format", "festival-format-mode",
                                 "", GTK_GRID (grid), 19, NULL);
 
-    /* ⑥ 节日选择 */
+    /* ⑥ 节日（2026-11-21 板块名"节日选择"→"节日"） */
     {
-        GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Festival selection"));
+        GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Festival"));
         GtkWidget *spacer = gtk_label_new (NULL);
         GtkWidget *block = cal_settings_dialog_feature_block ("traditional",
                                                               store);
@@ -1434,6 +1455,54 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
         gtk_grid_attach (GTK_GRID (grid), hdr, 0, 21, 4, 1);
         if (block != NULL)
             gtk_grid_attach (GTK_GRID (grid), block, 0, 22, 4, 1);
+    }
+
+    /* ⑦ 天气（2026-11-21 新增）：天气功能未实现，设置先行持久化——
+     * 天气源 = 预置公开源下拉（Open-Meteo/wttr.in，id 持久化，用户定
+     * 夺）；城市 = 可输入下拉框（自由输入无候选，后续接天气源地理编
+     * 码再加候选与校验）；两者暂不参与任何渲染 */
+    {
+        GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Weather"));
+        GtkWidget *spacer = gtk_label_new (NULL);
+        GtkWidget *source_label = gtk_label_new (_ ("Weather source:"));
+        GtkWidget *source_combo = gtk_combo_box_text_new ();
+        GtkWidget *city_label = gtk_label_new (_ ("City:"));
+        GtkWidget *city_combo = gtk_combo_box_text_new_with_entry ();
+        GtkWidget *city_entry;
+
+        gtk_widget_set_size_request (spacer, -1,
+                                     dialog->section_row_height);
+        gtk_grid_attach (GTK_GRID (grid), spacer, 0, 23, 4, 1);
+        gtk_grid_attach (GTK_GRID (grid), hdr, 0, 24, 4, 1);
+
+        /* 天气源：col 1 文案 + col 2-3 下拉（预置公开源，id 持久化） */
+        gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (source_combo),
+                                   "open-meteo", "Open-Meteo");
+        gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (source_combo),
+                                   "wttr-in", "wttr.in");
+        if (!gtk_combo_box_set_active_id (
+                GTK_COMBO_BOX (source_combo),
+                cal_settings_store_get_weather_source (dialog->store)))
+            gtk_combo_box_set_active (GTK_COMBO_BOX (source_combo), 0);
+        g_signal_connect (G_OBJECT (source_combo), "changed",
+                          G_CALLBACK (cal_settings_dialog_weather_source_changed),
+                          dialog);
+        gtk_widget_set_halign (source_label, GTK_ALIGN_START);
+        gtk_grid_attach (GTK_GRID (grid), source_label, 1, 25, 1, 1);
+        gtk_widget_set_hexpand (source_combo, TRUE);
+        gtk_grid_attach (GTK_GRID (grid), source_combo, 2, 25, 2, 1);
+
+        /* 城市：可输入下拉框（has_entry，暂无候选），文本即时持久化 */
+        city_entry = gtk_bin_get_child (GTK_BIN (city_combo));
+        gtk_entry_set_text (GTK_ENTRY (city_entry),
+                            cal_settings_store_get_weather_city (dialog->store));
+        g_signal_connect (G_OBJECT (city_entry), "changed",
+                          G_CALLBACK (cal_settings_dialog_weather_city_changed),
+                          dialog);
+        gtk_widget_set_halign (city_label, GTK_ALIGN_START);
+        gtk_grid_attach (GTK_GRID (grid), city_label, 1, 26, 1, 1);
+        gtk_widget_set_hexpand (city_combo, TRUE);
+        gtk_grid_attach (GTK_GRID (grid), city_combo, 2, 26, 2, 1);
     }
     gtk_box_pack_start (GTK_BOX (body), grid, FALSE, FALSE, 0);
 
