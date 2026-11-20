@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: xfce4-starcal-plugin 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-21 02:01+0800\n"
+"POT-Creation-Date: 2026-11-21 02:16+0800\n"
 "PO-Revision-Date: 2026-11-04 03:00+0800\n"
 "Last-Translator: chen\n"
 "Language-Team: Chinese (Simplified)\n"
@@ -15,108 +15,99 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: panel-plugin/settings-dialog.c:161
-#, c-format
-msgid "Ver %s"
-msgstr "版本 %s"
-
-#: panel-plugin/settings-dialog.c:170
-msgid "Author"
-msgstr "作者"
-
-#: panel-plugin/settings-dialog.c:186
+#: panel-plugin/settings-dialog.c:180
 #, c-format
 msgid "Default (%s)"
 msgstr "默认（%s）"
 
-#: panel-plugin/settings-dialog.c:199
+#: panel-plugin/settings-dialog.c:193
 msgid "Language:"
 msgstr "语言："
 
-#: panel-plugin/settings-dialog.c:530
+#: panel-plugin/settings-dialog.c:524
 msgid "Week starts on:"
 msgstr "周起始："
 
-#: panel-plugin/settings-dialog.c:724
+#: panel-plugin/settings-dialog.c:718
 msgid "Right"
 msgstr "右"
 
-#: panel-plugin/settings-dialog.c:724
+#: panel-plugin/settings-dialog.c:718
 msgid "Left"
 msgstr "左"
 
-#: panel-plugin/settings-dialog.c:983
+#: panel-plugin/settings-dialog.c:977
 msgid "Weather"
 msgstr "天气"
 
-#: panel-plugin/settings-dialog.c:1051 features/traditional/traditional.c:766
+#: panel-plugin/settings-dialog.c:1045 features/traditional/traditional.c:766
 #: features/worldclock/worldclock-settings.c:725
 msgid "Enabled"
 msgstr "启用"
 
-#: panel-plugin/settings-dialog.c:1058
+#: panel-plugin/settings-dialog.c:1052
 msgid "Module"
 msgstr "模块"
 
-#: panel-plugin/settings-dialog.c:1066
+#: panel-plugin/settings-dialog.c:1060
 msgid "Column"
 msgstr "栏别"
 
-#: panel-plugin/settings-dialog.c:1090
+#: panel-plugin/settings-dialog.c:1084
 msgid "Popup font:"
 msgstr "弹窗字体："
 
-#: panel-plugin/settings-dialog.c:1184
+#: panel-plugin/settings-dialog.c:1178
 msgid "StarCal"
 msgstr "星历"
 
-#: panel-plugin/settings-dialog.c:1190
+#: panel-plugin/settings-dialog.c:1184
 msgid "_Close"
 msgstr "关闭(_C)"
 
-#: panel-plugin/settings-dialog.c:1209
+#: panel-plugin/settings-dialog.c:1203
 msgid "Panel label"
 msgstr "面板标签"
 
-#: panel-plugin/settings-dialog.c:1215
+#: panel-plugin/settings-dialog.c:1209
 msgid "Panel font:"
 msgstr "面板字体："
 
-#: panel-plugin/settings-dialog.c:1219
+#: panel-plugin/settings-dialog.c:1213
 msgid "Label format:"
 msgstr "标签格式："
 
-#: panel-plugin/settings-dialog.c:1225
+#: panel-plugin/settings-dialog.c:1219
 msgid "Show tooltip"
 msgstr "显示提示"
 
-#: panel-plugin/settings-dialog.c:1236
+#: panel-plugin/settings-dialog.c:1230
 msgid "Tooltip format:"
 msgstr "提示格式："
 
-#: panel-plugin/settings-dialog.c:1253
+#: panel-plugin/settings-dialog.c:1247
 msgid "Popup layout"
 msgstr "弹窗布局"
 
-#: panel-plugin/settings-dialog.c:1270 panel-plugin/calendar-grid.c:1123
+#: panel-plugin/settings-dialog.c:1264 panel-plugin/calendar-grid.c:1123
 msgid "Month calendar"
 msgstr "月历面板"
 
-#: panel-plugin/settings-dialog.c:1281
+#: panel-plugin/settings-dialog.c:1275
 msgid "Week number"
 msgstr "周次"
 
-#: panel-plugin/settings-dialog.c:1300
+#: panel-plugin/settings-dialog.c:1294
 msgid "Month label format:"
 msgstr "年月格式："
 
-#: panel-plugin/settings-dialog.c:1322
+#: panel-plugin/settings-dialog.c:1316
 #: features/worldclock/worldclock-module.c:444
 #: features/worldclock/worldclock-module.c:463
 msgid "World clock"
 msgstr "世界时钟"
 
-#: panel-plugin/settings-dialog.c:1341
+#: panel-plugin/settings-dialog.c:1335
 msgid "Festival selection"
 msgstr "节日选择"
 
