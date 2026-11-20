@@ -135,11 +135,12 @@ cal_settings_dialog_sync_language (CalSettingsDialog *dialog)
 #define CAL_PROJECT_URL_GITEE  "https://gitee.com/starriddle/xfce4-starcal-plugin"
 #define CAL_PROJECT_URL_GITHUB "https://github.com/starriddle/xfce4-starcal-plugin"
 
-/* 顶部信息行构建：左 = "版本号 by starriddle@Gitee/Github"（作者名为链
- * 接，按当前生效语言开 Gitee/GitHub 项目页，语言切换经对话框 idle 重建
- * 随之更新）；右 = 语言标签 + 下拉（仅开发开关 CAL_LANGUAGE_SWITCHER
+/* 顶部信息行构建：左 = 语言标签 + 下拉（仅开发开关 CAL_LANGUAGE_SWITCHER
  * 开启时创建；默认态标签动态显示实际生效语言，如"默认（简体中文）"；
- * 系统语言不受支持时 gettext 自动回退英文，标签显示 Default (English)） */
+ * 系统语言不受支持时 gettext 自动回退英文，标签显示 Default (English)）；
+ * 右 = "版本号 by starriddle@Gitee/Github"（作者名为链接，按当前生效语言
+ * 开 Gitee/GitHub 项目页，语言切换经对话框 idle 重建随之更新）——
+ * 2026-11-21 用户定夺：语言切换靠左，版本作者信息恒靠右 */
 static GtkWidget *
 cal_settings_dialog_build_info_row (CalSettingsDialog *dialog)
 {
@@ -179,7 +180,7 @@ cal_settings_dialog_build_info_row (CalSettingsDialog *dialog)
     gtk_label_set_track_visited_links (GTK_LABEL (info_label), FALSE);
     gtk_widget_set_halign (info_label, GTK_ALIGN_START);
     gtk_widget_set_valign (info_label, GTK_ALIGN_CENTER);
-    gtk_box_pack_start (GTK_BOX (row), info_label, FALSE, FALSE, 0);
+    gtk_box_pack_end (GTK_BOX (row), info_label, FALSE, FALSE, 0);
     g_free (text);
 
 #if CAL_LANGUAGE_SWITCHER
@@ -199,8 +200,8 @@ cal_settings_dialog_build_info_row (CalSettingsDialog *dialog)
                       G_CALLBACK (cal_settings_dialog_language_changed), dialog);
 
     lang_label = gtk_label_new (_ ("Language:"));
-    gtk_box_pack_end (GTK_BOX (row), combo, FALSE, FALSE, 0);
-    gtk_box_pack_end (GTK_BOX (row), lang_label, FALSE, FALSE, 0);
+    gtk_box_pack_start (GTK_BOX (row), lang_label, FALSE, FALSE, 0);
+    gtk_box_pack_start (GTK_BOX (row), combo, FALSE, FALSE, 0);
 #else
     dialog->language_combo = NULL;      /* 发布构建：无语言下拉 */
 #endif
