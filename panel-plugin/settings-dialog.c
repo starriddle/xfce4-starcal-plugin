@@ -138,9 +138,9 @@ cal_settings_dialog_sync_language (CalSettingsDialog *dialog)
 /* 顶部信息行构建：左 = 语言标签 + 下拉（仅开发开关 CAL_LANGUAGE_SWITCHER
  * 开启时创建；默认态标签动态显示实际生效语言，如"默认（简体中文）"；
  * 系统语言不受支持时 gettext 自动回退英文，标签显示 Default (English)）；
- * 右 = "版本号 by starriddle@Gitee/Github"（作者名为链接，按当前生效语言
- * 开 Gitee/GitHub 项目页，语言切换经对话框 idle 重建随之更新）——
- * 2026-11-21 用户定夺：语言切换靠左，版本作者信息恒靠右 */
+ * 右 = "版本 · starriddle"（整段为链接，按当前生效语言开 Gitee/GitHub
+ * 项目页，语言切换经对话框 idle 重建随之更新）——2026-11-21 用户定夺：
+ * 语言切换靠左，版本作者信息恒靠右 */
 static GtkWidget *
 cal_settings_dialog_build_info_row (CalSettingsDialog *dialog)
 {
@@ -166,14 +166,13 @@ cal_settings_dialog_build_info_row (CalSettingsDialog *dialog)
                       : effective != NULL ? effective->code : "en",
                        "en") == 0;
 
-    /* 单段文本："{版本号} by starriddle@{Gitee|Github}"（2026-11-21 用户
-     * 定稿，无翻译字样）——作者名 = 链接（GtkLabel 默认经 gtk_show_uri
-     * 开浏览器） */
-    text = g_strdup_printf ("%s by <a href=\"%s\">starriddle@%s</a>",
-                            PLUGIN_VERSION,
+    /* 单段链接："{版本} · starriddle"（2026-11-21 用户定稿，无翻译字样）
+     * ——整段可点击（GtkLabel 默认经 gtk_show_uri 开浏览器），链接目标
+     * 随生效语言 */
+    text = g_strdup_printf ("<a href=\"%s\">%s · starriddle</a>",
                             is_en ? CAL_PROJECT_URL_GITHUB
                                   : CAL_PROJECT_URL_GITEE,
-                            is_en ? "Github" : "Gitee");
+                            PLUGIN_VERSION);
     info_label = gtk_label_new (NULL);
     gtk_label_set_markup (GTK_LABEL (info_label), text);
     /* 访问后不变访问态颜色（信息行观感稳定） */
