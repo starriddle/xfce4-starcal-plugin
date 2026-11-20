@@ -913,12 +913,49 @@ cal_settings_store_get_default_month_label_format (void)
  *    （格式标签待设计，渲染暂不消费） ───────────────────────────── */
 
 const gchar *
+cal_settings_store_find_time_tag (const gchar *format)
+{
+    /* 时间类转换标签（g_date_time_format 支持集）：含任一即"不可用"，
+     * 渲染回退默认、设置界面红框+tooltip 提示（2026-11-21 用户定夺）。
+     * 全部为 % + 单字符，逐字符比对即可；%% 为转义字面量跳过 */
+    static const gchar *time_tags[] = {
+        "%H", "%I", "%k", "%l", "%M", "%S", "%p", "%P",
+        "%r", "%R", "%T", "%X", "%c", "%s", NULL,
+    };
+    const gchar *p;
+    gint i;
+
+    if (format == NULL)
+        return NULL;
+    for (p = format; *p != '\0'; p++)
+    {
+        if (*p != '%')
+            continue;
+        if (*(p + 1) == '%')
+        {
+            p++;                    /* "%%" = 字面百分号 */
+            continue;
+        }
+        for (i = 0; time_tags[i] != NULL; i++)
+            if (p[1] == time_tags[i][1])
+                return time_tags[i];
+    }
+    return NULL;
+}
+
+const gchar *
 cal_settings_store_get_effective_date_format (CalSettingsStore *store)
 {
+    const gchar *fmt;
+
     g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store),
                           DEFAULT_DATE_FORMAT);
-    return effective_of (store->date_format_mode, store->date_format,
-                         DEFAULT_DATE_FORMAT);
+    fmt = effective_of (store->date_format_mode, store->date_format,
+                        DEFAULT_DATE_FORMAT);
+    /* 时间类标签不可用：含时间标签的自定义格式回退默认渲染（设置界面
+     * 同步红框+tooltip 提示首个非法标签） */
+    return cal_settings_store_find_time_tag (fmt) != NULL
+        ? DEFAULT_DATE_FORMAT : fmt;
 }
 
 const gchar *

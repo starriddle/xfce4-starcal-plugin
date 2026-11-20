@@ -559,6 +559,36 @@ cal_settings_dialog_build_week_start (CalSettingsDialog *dialog,
     gtk_grid_attach (grid, combo, 3, row, 1, 1);
 }
 
+/* 日期格式校验（2026-11-21 用户需求，形态同年月选择器输入框：实时
+ * error 红框 + tooltip）：自定义格式含时间类标签（%H/%M/%S/%p/%R/%X/
+ * %c 等）时提示该标签不可用——红框保留至文本合法；渲染端经 store 生效
+ * getter 同步回退默认格式（find_time_tag 两处共用）。只提示不改文本 */
+static void
+cal_settings_dialog_date_format_validate (GtkEditable *editable,
+                                          gpointer user_data)
+{
+    GtkWidget *entry = GTK_WIDGET (editable);
+    GtkStyleContext *ctx = gtk_widget_get_style_context (entry);
+    const gchar *text = gtk_entry_get_text (GTK_ENTRY (entry));
+    const gchar *tag = cal_settings_store_find_time_tag (text);
+
+    (void) user_data;
+
+    if (tag == NULL)
+    {
+        gtk_style_context_remove_class (ctx, GTK_STYLE_CLASS_ERROR);
+        gtk_widget_set_tooltip_text (entry, NULL);
+    }
+    else
+    {
+        gchar *tip = g_strdup_printf (_ ("Time tag %s is not available"), tag);
+
+        gtk_style_context_add_class (ctx, GTK_STYLE_CLASS_ERROR);
+        gtk_widget_set_tooltip_text (entry, tip);
+        g_free (tip);
+    }
+}
+
 /* 年月标签格式改版为 format-row 双态（验收调整批次 F3/F4：默认 "%Y %B"，
  * 见 cal_settings_dialog_new "月历面板"块装配；独立构建器撤销） */
 
@@ -1356,9 +1386,11 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     }
 
     /* ⑤ 日期详情（2026-11-21 新增）：弹窗 date-detail 模块三格式行——
-     * 日期格式生效（默认 = 公历行现行 "%x %A"，时间类标签不适用未校验）；
-     * 历法/节日格式为占位（各自格式标签待设计，设置暂不参与渲染——
-     * 默认/自定义均显示当前效果） */
+     * 日期格式生效（默认 = 公历行现行 "%x %A"；自定义含时间类标签 =
+     * 不可用：红框+tooltip 实时提示该标签，渲染回退默认——扫描助手
+     * find_time_tag 内置于 store 生效 getter，两处共用）；历法/节日
+     * 格式为占位（各自格式标签待设计，设置暂不参与渲染——默认/自定义
+     * 均显示当前效果） */
     {
         GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Date details"));
         GtkWidget *spacer = gtk_label_new (NULL);
@@ -1368,10 +1400,19 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
         gtk_grid_attach (GTK_GRID (grid), spacer, 0, 15, 4, 1);
         gtk_grid_attach (GTK_GRID (grid), hdr, 0, 16, 4, 1);
     }
-    cal_format_mode_row_attach (dialog->store, _ ("Date format:"),
-                                "date-format", "date-format-mode",
-                                cal_settings_store_get_default_date_format (),
-                                GTK_GRID (grid), 17, NULL);
+    {
+        GtkWidget *entry;
+
+        cal_format_mode_row_attach (dialog->store, _ ("Date format:"),
+                                    "date-format", "date-format-mode",
+                                    cal_settings_store_get_default_date_format (),
+                                    GTK_GRID (grid), 17, &entry);
+        g_signal_connect (G_OBJECT (entry), "changed",
+                          G_CALLBACK (cal_settings_dialog_date_format_validate),
+                          NULL);
+        /* 构建态主动校验一次（store notify 仅变化时触发，既有教训） */
+        cal_settings_dialog_date_format_validate (GTK_EDITABLE (entry), NULL);
+    }
     /* 占位行：默认格式串空（格式标签待设计），默认/自定义均不参与渲染 */
     cal_format_mode_row_attach (dialog->store, _ ("Calendar format:"),
                                 "calendar-format", "calendar-format-mode",

@@ -180,6 +180,11 @@ cal_settings_store_get_default_month_label_format (void);
 const gchar *
 cal_settings_store_get_effective_date_format (CalSettingsStore *store);
 
+/* 扫描格式串中的时间类标签（%H/%M/%S/%p/%R/%T/%X/%c/%s 等），返回首个
+ * 命中标签（如 "%H"），无则 NULL——渲染回退与设置提示共用 */
+const gchar *
+cal_settings_store_find_time_tag (const gchar *format);
+
 const gchar *
 cal_settings_store_get_default_date_format (void);
 
