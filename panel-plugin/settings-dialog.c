@@ -1179,6 +1179,7 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     GtkWidget *content;
     GtkWidget *body;
     GtkWidget *grid;
+    GtkWidget *panel_spacer;    /* ① 面板标签头部前空行（高度后量回填） */
 
     g_return_val_if_fail (XFCE_IS_PANEL_PLUGIN (plugin), NULL);
     g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), NULL);
@@ -1214,7 +1215,10 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
 
     /* ── 五分块（阶段 10 重排：弹窗布局提前至第二位）──────────── */
 
-    /* ① 面板标签 */
+    /* ① 面板标签（与其他板块一致：头部前加空行与首行信息隔开——空行
+     * 高度 = section_row_height，在下方网格装配后量取回填） */
+    panel_spacer = gtk_label_new (NULL);
+    gtk_box_pack_start (GTK_BOX (body), panel_spacer, FALSE, FALSE, 0);
     gtk_box_pack_start (GTK_BOX (body),
                         cal_settings_dialog_section_header (_ ("Panel label")),
                         FALSE, FALSE, 0);
@@ -1320,12 +1324,15 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     gtk_box_pack_start (GTK_BOX (body), grid, FALSE, FALSE, 0);
 
     /* 空行高度 = 实际行高（批 R3 用户公式：行高 + 2×行间距——前后各
-     * 6px 间距 + 本空行恰为公式值）；量取格式行输入框的自然高度 */
+     * 6px 间距 + 本空行恰为公式值）；量取格式行输入框的自然高度，回填
+     * ①面板标签头部前空行（装配顺序早于量取，先建后补高） */
     {
         GtkWidget *entry = gtk_grid_get_child_at (GTK_GRID (grid), 3, 1);
 
         gtk_widget_get_preferred_height (entry, NULL,
                                          &dialog->section_row_height);
+        gtk_widget_set_size_request (panel_spacer, -1,
+                                     dialog->section_row_height);
     }
 
     /* ④ 世界时钟 */
