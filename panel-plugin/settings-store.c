@@ -27,6 +27,12 @@
 #define XFCONF_PROP_WORLDCLOCK_PER_ROW "/worldclock-per-row"
 #define XFCONF_PROP_WORLDCLOCK_TIME_FORMAT "/worldclock-time-format"
 #define XFCONF_PROP_WORLDCLOCK_TIME_FORMAT_MODE "/worldclock-time-format-mode"
+#define XFCONF_PROP_DATE_FORMAT      "/date-format"
+#define XFCONF_PROP_DATE_FORMAT_MODE "/date-format-mode"
+#define XFCONF_PROP_CALENDAR_FORMAT  "/calendar-format"
+#define XFCONF_PROP_CALENDAR_FORMAT_MODE "/calendar-format-mode"
+#define XFCONF_PROP_FESTIVAL_FORMAT  "/festival-format"
+#define XFCONF_PROP_FESTIVAL_FORMAT_MODE "/festival-format-mode"
 #define XFCONF_PROP_PANEL_FONT        "/panel-font"
 #define XFCONF_PROP_PANEL_FONT_ENABLED "/panel-font-enabled"
 #define XFCONF_PROP_POPUP_FONT        "/popup-font"
@@ -43,6 +49,8 @@
 static const gchar *DEFAULT_FORMAT = "%R";
 static const gchar *DEFAULT_TOOLTIP_FORMAT = "%c";
 static const gchar *DEFAULT_MONTH_LABEL_FORMAT = "%Y %B";
+/* 日期详情公历行默认 = 批次 I 终稿 "%x %A"（2026-11-21 日期详情板块） */
+static const gchar *DEFAULT_DATE_FORMAT = "%x %A";
 static const gchar *DEFAULT_WORLDCLOCK_TIME_FORMAT = "%R";
 
 struct _CalSettingsStore
@@ -63,6 +71,13 @@ struct _CalSettingsStore
     gchar *popup_modules;       /* 弹窗模块布局串（统一编码，见 .h 总表） */
     gchar *month_label_format;  /* 月历年月标签自定义值（仅 mode=custom 生效） */
     gchar *month_label_format_mode;     /* "default" | "custom" */
+    gchar *date_format;         /* 日期详情公历行格式自定义值（仅 mode=custom 生效） */
+    gchar *date_format_mode;    /* "default" | "custom" */
+    gchar *calendar_format;     /* 日期详情传统历法格式自定义值（占位——格式
+                                 * 标签待设计，渲染暂不消费） */
+    gchar *calendar_format_mode;        /* "default" | "custom" */
+    gchar *festival_format;     /* 日期详情节日格式自定义值（占位同上） */
+    gchar *festival_format_mode;        /* "default" | "custom" */
     gchar *worldclock_cities;   /* 世界时钟城市串（统一编码，见 .h 总表；
                                  * 单字符串模式：字符串数组路径触发 xfconfd
                                  * "Got G_TYPE_STRV" 缺陷已弃用） */
@@ -105,6 +120,12 @@ enum
     PROP_POPUP_FONT_ENABLED,
     PROP_LANGUAGE,
     PROP_SETTINGS_DIALOG_HEIGHT,
+    PROP_DATE_FORMAT,
+    PROP_DATE_FORMAT_MODE,
+    PROP_CALENDAR_FORMAT,
+    PROP_CALENDAR_FORMAT_MODE,
+    PROP_FESTIVAL_FORMAT,
+    PROP_FESTIVAL_FORMAT_MODE,
     N_PROPS
 };
 
@@ -209,6 +230,30 @@ cal_settings_store_get_property (GObject *object,
 
         case PROP_WORLDCLOCK_TIME_FORMAT_MODE:
             g_value_set_string (value, store->worldclock_time_format_mode);
+            break;
+
+        case PROP_DATE_FORMAT:
+            g_value_set_string (value, store->date_format);
+            break;
+
+        case PROP_DATE_FORMAT_MODE:
+            g_value_set_string (value, store->date_format_mode);
+            break;
+
+        case PROP_CALENDAR_FORMAT:
+            g_value_set_string (value, store->calendar_format);
+            break;
+
+        case PROP_CALENDAR_FORMAT_MODE:
+            g_value_set_string (value, store->calendar_format_mode);
+            break;
+
+        case PROP_FESTIVAL_FORMAT:
+            g_value_set_string (value, store->festival_format);
+            break;
+
+        case PROP_FESTIVAL_FORMAT_MODE:
+            g_value_set_string (value, store->festival_format_mode);
             break;
 
         case PROP_PANEL_FONT:
@@ -337,6 +382,36 @@ cal_settings_store_set_property (GObject *object,
             store->worldclock_time_format_mode = g_value_dup_string (value);
             break;
 
+        case PROP_DATE_FORMAT:
+            g_clear_pointer (&store->date_format, g_free);
+            store->date_format = g_value_dup_string (value);
+            break;
+
+        case PROP_DATE_FORMAT_MODE:
+            g_clear_pointer (&store->date_format_mode, g_free);
+            store->date_format_mode = g_value_dup_string (value);
+            break;
+
+        case PROP_CALENDAR_FORMAT:
+            g_clear_pointer (&store->calendar_format, g_free);
+            store->calendar_format = g_value_dup_string (value);
+            break;
+
+        case PROP_CALENDAR_FORMAT_MODE:
+            g_clear_pointer (&store->calendar_format_mode, g_free);
+            store->calendar_format_mode = g_value_dup_string (value);
+            break;
+
+        case PROP_FESTIVAL_FORMAT:
+            g_clear_pointer (&store->festival_format, g_free);
+            store->festival_format = g_value_dup_string (value);
+            break;
+
+        case PROP_FESTIVAL_FORMAT_MODE:
+            g_clear_pointer (&store->festival_format_mode, g_free);
+            store->festival_format_mode = g_value_dup_string (value);
+            break;
+
         case PROP_PANEL_FONT:
             g_clear_pointer (&store->panel_font, g_free);
             store->panel_font = g_value_dup_string (value);
@@ -432,6 +507,24 @@ cal_settings_store_class_init (CalSettingsStoreClass *klass)
     cal_settings_store_props[PROP_WORLDCLOCK_TIME_FORMAT_MODE] =
         g_param_spec_string ("worldclock-time-format-mode", NULL, NULL, MODE_DEFAULT,
                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_DATE_FORMAT] =
+        g_param_spec_string ("date-format", NULL, NULL, "",
+                             G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_DATE_FORMAT_MODE] =
+        g_param_spec_string ("date-format-mode", NULL, NULL, MODE_DEFAULT,
+                             G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_CALENDAR_FORMAT] =
+        g_param_spec_string ("calendar-format", NULL, NULL, "",
+                             G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_CALENDAR_FORMAT_MODE] =
+        g_param_spec_string ("calendar-format-mode", NULL, NULL, MODE_DEFAULT,
+                             G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_FESTIVAL_FORMAT] =
+        g_param_spec_string ("festival-format", NULL, NULL, "",
+                             G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_FESTIVAL_FORMAT_MODE] =
+        g_param_spec_string ("festival-format-mode", NULL, NULL, MODE_DEFAULT,
+                             G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
     cal_settings_store_props[PROP_PANEL_FONT] =
         g_param_spec_string ("panel-font", NULL, NULL, "",
                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
@@ -472,6 +565,12 @@ cal_settings_store_init (CalSettingsStore *store)
     store->popup_modules = g_strdup ("");
     store->month_label_format = g_strdup ("");
     store->month_label_format_mode = g_strdup (MODE_DEFAULT);
+    store->date_format = g_strdup ("");
+    store->date_format_mode = g_strdup (MODE_DEFAULT);
+    store->calendar_format = g_strdup ("");
+    store->calendar_format_mode = g_strdup (MODE_DEFAULT);
+    store->festival_format = g_strdup ("");
+    store->festival_format_mode = g_strdup (MODE_DEFAULT);
     store->worldclock_cities = g_strdup ("");
     store->worldclock_per_row = 1;
     store->worldclock_time_format = g_strdup ("");
@@ -557,6 +656,18 @@ cal_settings_store_new (XfcePanelPlugin *plugin)
                             XFCONF_PROP_WORLDCLOCK_TIME_FORMAT_MODE,
                             G_TYPE_STRING, G_OBJECT (store),
                             "worldclock-time-format-mode");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_DATE_FORMAT,
+                            G_TYPE_STRING, G_OBJECT (store), "date-format");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_DATE_FORMAT_MODE,
+                            G_TYPE_STRING, G_OBJECT (store), "date-format-mode");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_CALENDAR_FORMAT,
+                            G_TYPE_STRING, G_OBJECT (store), "calendar-format");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_CALENDAR_FORMAT_MODE,
+                            G_TYPE_STRING, G_OBJECT (store), "calendar-format-mode");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_FESTIVAL_FORMAT,
+                            G_TYPE_STRING, G_OBJECT (store), "festival-format");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_FESTIVAL_FORMAT_MODE,
+                            G_TYPE_STRING, G_OBJECT (store), "festival-format-mode");
     xfconf_g_property_bind (store->channel, XFCONF_PROP_PANEL_FONT,
                             G_TYPE_STRING, G_OBJECT (store), "panel-font");
     xfconf_g_property_bind (store->channel, XFCONF_PROP_PANEL_FONT_ENABLED,
@@ -796,6 +907,24 @@ const gchar *
 cal_settings_store_get_default_month_label_format (void)
 {
     return DEFAULT_MONTH_LABEL_FORMAT;
+}
+
+/* ── 日期详情板块（2026-11-21）：日期格式生效；历法/节日格式为占位
+ *    （格式标签待设计，渲染暂不消费） ───────────────────────────── */
+
+const gchar *
+cal_settings_store_get_effective_date_format (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store),
+                          DEFAULT_DATE_FORMAT);
+    return effective_of (store->date_format_mode, store->date_format,
+                         DEFAULT_DATE_FORMAT);
+}
+
+const gchar *
+cal_settings_store_get_default_date_format (void)
+{
+    return DEFAULT_DATE_FORMAT;
 }
 
 /* ── 节日选择（统一编码） ─────────────────────────────────────── */

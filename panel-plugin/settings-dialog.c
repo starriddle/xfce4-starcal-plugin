@@ -3,11 +3,13 @@
  * panel-plugin/settings-dialog.c - 设置对话框实现
  *
  * 布局（XfceTitledDialog，单页"外观"，阶段 10 改版）：
- *   顶部信息行：插件名+版本（左）| 语言选择（右）——见提交 3
+ *   顶部信息行：版本号+作者名链接（右，作者名随生效语言开项目页）|
+ *               语言下拉（左，仅开发开关开启时显示）
  *   ① 面板标签：面板字体行 / 标签格式（默认|自定义+输入框）/
  *               显示提示勾选框 / 提示格式（默认|自定义+输入框）
  *   ② 弹窗布局：弹窗字体行 + 模块单列表（启用|模块|栏别）
- *   ③ 月历面板 / ④ 世界时钟 / ⑤ 节日选择
+ *   ③ 月历面板 / ④ 世界时钟 / ⑤ 日期详情 / ⑥ 节日选择
+ *   ①—⑥ 全部挂入顶部之下同一网格（跨板块列对齐，见统一网格注释）
  * 格式行双态：默认 = 输入框显示内置默认格式串且不可编辑；自定义 =
  * 显示上一次自定义值（从未自定义则空）且可编辑；mode 与值分离持久化。
  * 所有变更即时生效（store → xfconf；store notify → 面板按钮）。
@@ -1152,8 +1154,8 @@ cal_settings_dialog_build_layout (CalSettingsDialog *dialog)
     return box;
 }
 
-/* 块间分割线（阶段 6 U-1 五分块） */
-/* 按 feature id 取设置内容块（阶段 6 U-1：五分块固定装配，对话框按
+/* 块间分割线（阶段 6 U-1 六分块） */
+/* 按 feature id 取设置内容块（阶段 6 U-1：分块固定装配，对话框按
  * 功能 id 取块——装配结构本身是应用特定的） */
 static GtkWidget *
 cal_settings_dialog_feature_block (const gchar *feature_id,
@@ -1215,7 +1217,8 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
                         cal_settings_dialog_build_info_row (dialog),
                         FALSE, FALSE, 0);
 
-    /* ── 五分块（阶段 10 重排：弹窗布局提前至第二位）──────────── */
+    /* ── 六分块（阶段 10 重排：弹窗布局提前至第二位；2026-11-21 增
+     *    日期详情板块）────────────────────────────────────────── */
 
     /* ① 面板标签（与其他板块一致：头部前加空行与首行信息隔开——空行
      * 高度 = section_row_height，在下方网格装配后量取回填） */
@@ -1224,12 +1227,12 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     gtk_box_pack_start (GTK_BOX (body),
                         cal_settings_dialog_section_header (_ ("Panel label")),
                         FALSE, FALSE, 0);
-    /* 统一网格（2026-11-21 对齐改版）：①面板标签 / ②弹窗布局 / ③月历面板
-     * 三块并入单一 Grid——跨板块列宽均分只在单一 Grid 内生效（世界时钟
-     * 对齐三轮教训），列语义 = col 0 勾选指示器 / col 1 文案（一律
-     * halign START）/ col 2-3 控件；每行勾选框指示器、文案与跨板块控件
-     * x 恒对齐。grid hexpand = 伸展至正文宽（与弹窗布局树块对齐），多余
-     * 宽由 col 3 的 hexpand 输入框与 span 2-3 的 hexpand 下拉吸收 */
+    /* 统一网格（2026-11-21 对齐改版）：①—⑥ 全部板块挂入同一 Grid——
+     * 跨板块列宽均分只在单一 Grid 内生效（世界时钟对齐三轮教训），列
+     * 语义 = col 0 勾选指示器 / col 1 文案（一律 halign START）/ col 2-3
+     * 控件；每行勾选框指示器、文案与跨板块控件 x 恒对齐。grid hexpand =
+     * 伸展至正文宽（与弹窗布局树块对齐），多余宽由 col 3 的 hexpand
+     * 输入框与 span 2-3 的 hexpand 下拉吸收 */
     grid = gtk_grid_new ();
     gtk_grid_set_row_spacing (GTK_GRID (grid), 6);
     gtk_grid_set_column_spacing (GTK_GRID (grid), 8);
@@ -1263,6 +1266,19 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
                                 "tooltip-format", "tooltip-format-mode",
                                 cal_settings_store_get_default_tooltip_format (),
                                 GTK_GRID (grid), 3, NULL);
+
+    /* 空行高度 = 实际行高（批 R3 用户公式：行高 + 2×行间距——前后各
+     * 6px 间距 + 本空行恰为公式值）；量取格式行输入框的自然高度，回填
+     * ①面板标签头部前空行——必须在后续各板块空行装配前完成（各板块
+     * 头部前空行高度都取此值） */
+    {
+        GtkWidget *entry = gtk_grid_get_child_at (GTK_GRID (grid), 3, 1);
+
+        gtk_widget_get_preferred_height (entry, NULL,
+                                         &dialog->section_row_height);
+        gtk_widget_set_size_request (panel_spacer, -1,
+                                     dialog->section_row_height);
+    }
 
     /* ② 弹窗布局（标题与内容块挂入统一网格，span 4 保持整行宽） */
     {
@@ -1323,57 +1339,62 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
             features[i]->create_settings_row (store, GTK_GRID (grid), 11);
         }
     }
-    gtk_box_pack_start (GTK_BOX (body), grid, FALSE, FALSE, 0);
-
-    /* 空行高度 = 实际行高（批 R3 用户公式：行高 + 2×行间距——前后各
-     * 6px 间距 + 本空行恰为公式值）；量取格式行输入框的自然高度，回填
-     * ①面板标签头部前空行（装配顺序早于量取，先建后补高） */
-    {
-        GtkWidget *entry = gtk_grid_get_child_at (GTK_GRID (grid), 3, 1);
-
-        gtk_widget_get_preferred_height (entry, NULL,
-                                         &dialog->section_row_height);
-        gtk_widget_set_size_request (panel_spacer, -1,
-                                     dialog->section_row_height);
-    }
-
     /* ④ 世界时钟 */
     {
         GtkWidget *hdr = cal_settings_dialog_section_header (_ ("World clock"));
         GtkWidget *spacer = gtk_label_new (NULL);
-
-        /* 空行（批 R3 公式：行高 + 前后各 6px 行间距） */
-        gtk_widget_set_size_request (spacer, -1,
-                                     dialog->section_row_height);
-        gtk_box_pack_start (GTK_BOX (body), spacer, FALSE, FALSE, 0);
-        gtk_box_pack_start (GTK_BOX (body), hdr, FALSE, FALSE, 0);
-    }
-    {
         GtkWidget *block = cal_settings_dialog_feature_block ("worldclock",
                                                               store);
 
-        if (block != NULL)
-            gtk_box_pack_start (GTK_BOX (body), block, FALSE, FALSE, 0);
-    }
-
-    /* ⑤ 节日选择 */
-    {
-        GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Festival selection"));
-        GtkWidget *spacer = gtk_label_new (NULL);
-
         /* 空行（批 R3 公式：行高 + 前后各 6px 行间距） */
         gtk_widget_set_size_request (spacer, -1,
                                      dialog->section_row_height);
-        gtk_box_pack_start (GTK_BOX (body), spacer, FALSE, FALSE, 0);
-        gtk_box_pack_start (GTK_BOX (body), hdr, FALSE, FALSE, 0);
+        gtk_grid_attach (GTK_GRID (grid), spacer, 0, 12, 4, 1);
+        gtk_grid_attach (GTK_GRID (grid), hdr, 0, 13, 4, 1);
+        if (block != NULL)
+            gtk_grid_attach (GTK_GRID (grid), block, 0, 14, 4, 1);
     }
+
+    /* ⑤ 日期详情（2026-11-21 新增）：弹窗 date-detail 模块三格式行——
+     * 日期格式生效（默认 = 公历行现行 "%x %A"，时间类标签不适用未校验）；
+     * 历法/节日格式为占位（各自格式标签待设计，设置暂不参与渲染——
+     * 默认/自定义均显示当前效果） */
     {
+        GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Date details"));
+        GtkWidget *spacer = gtk_label_new (NULL);
+
+        gtk_widget_set_size_request (spacer, -1,
+                                     dialog->section_row_height);
+        gtk_grid_attach (GTK_GRID (grid), spacer, 0, 15, 4, 1);
+        gtk_grid_attach (GTK_GRID (grid), hdr, 0, 16, 4, 1);
+    }
+    cal_format_mode_row_attach (dialog->store, _ ("Date format:"),
+                                "date-format", "date-format-mode",
+                                cal_settings_store_get_default_date_format (),
+                                GTK_GRID (grid), 17, NULL);
+    /* 占位行：默认格式串空（格式标签待设计），默认/自定义均不参与渲染 */
+    cal_format_mode_row_attach (dialog->store, _ ("Calendar format:"),
+                                "calendar-format", "calendar-format-mode",
+                                "", GTK_GRID (grid), 18, NULL);
+    cal_format_mode_row_attach (dialog->store, _ ("Festival format:"),
+                                "festival-format", "festival-format-mode",
+                                "", GTK_GRID (grid), 19, NULL);
+
+    /* ⑥ 节日选择 */
+    {
+        GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Festival selection"));
+        GtkWidget *spacer = gtk_label_new (NULL);
         GtkWidget *block = cal_settings_dialog_feature_block ("traditional",
                                                               store);
 
+        gtk_widget_set_size_request (spacer, -1,
+                                     dialog->section_row_height);
+        gtk_grid_attach (GTK_GRID (grid), spacer, 0, 20, 4, 1);
+        gtk_grid_attach (GTK_GRID (grid), hdr, 0, 21, 4, 1);
         if (block != NULL)
-            gtk_box_pack_start (GTK_BOX (body), block, FALSE, FALSE, 0);
+            gtk_grid_attach (GTK_GRID (grid), block, 0, 22, 4, 1);
     }
+    gtk_box_pack_start (GTK_BOX (body), grid, FALSE, FALSE, 0);
 
     {
         GtkWidget *scroll = gtk_scrolled_window_new (NULL, NULL);

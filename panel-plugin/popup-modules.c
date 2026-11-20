@@ -160,10 +160,12 @@ date_detail_update (CalSettingsStore *store, GtkWidget *widget,
 {
     DateDetailWidgets *w = g_object_get_data (G_OBJECT (widget),
                                               "cal-date-detail");
-    /* 批次 I 终稿（2026-11-14 用户定稿）：首行 = 区域日期 %x + 星期 %A，
-     * 无任何前缀（"gregorian·"显示名方案废止——纯公历信息全语言相关）。
-     * zh：2026年11月14日 星期六；en：11/14/2026 Saturday */
-    gchar *date_line = g_date_time_format (selected, "%x %A");
+    /* 公历行 = 日期详情板块"日期格式"（2026-11-21，默认 = 批次 I 终稿
+     * "%x %A"：区域日期 + 星期、无前缀——纯公历信息全语言相关。zh：
+     * 2026年11月14日 星期六；en：11/14/2026 Saturday。时间类标签不适用
+     * 未校验）。历法/节日格式键为占位（格式标签待设计，渲染暂不消费） */
+    gchar *date_line = g_date_time_format (
+        selected, cal_settings_store_get_effective_date_format (store));
     gchar *trad_line = cal_traditional_build_detail_text (store, selected);
 
     gtk_label_set_text (GTK_LABEL (w->gregorian), date_line);

@@ -41,6 +41,14 @@ G_DECLARE_FINAL_TYPE (CalSettingsStore, cal_settings_store, CAL, SETTINGS_STORE,
  *                                     右停用；空 = 内置默认布局）
  * /month-label-format  string  ""     月历标签格式自定义值（仅 mode=custom）
  * /month-label-format-mode string default 月历标签格式来源（默认 "%Y %B"）
+ * /date-format         string  ""     日期详情公历行格式自定义值（默认 "%x %A"；
+ *                                     时间类标签不适用，未校验）
+ * /date-format-mode    string  default 日期格式来源
+ * /calendar-format     string  ""     日期详情传统历法格式自定义值（占位——
+ *                                     格式标签待设计，渲染暂不消费）
+ * /calendar-format-mode string default 历法格式来源
+ * /festival-format     string  ""     日期详情节日格式自定义值（占位同上）
+ * /festival-format-mode string default 节日格式来源
  * /worldclock-cities   string  ""     世界时钟城市（统一编码：`名称|时区|1/0`
  *                                     元素 \n 分隔；启用组在前、停用组在后）
  * /worldclock-per-row  int     1      世界时钟每行城市数 1|2
@@ -166,6 +174,14 @@ cal_settings_store_get_effective_month_label_format (CalSettingsStore *store);
 
 const gchar *
 cal_settings_store_get_default_month_label_format (void);
+
+/* ── 日期详情板块（2026-11-21）：日期格式生效；历法/节日格式为占位 ── */
+
+const gchar *
+cal_settings_store_get_effective_date_format (CalSettingsStore *store);
+
+const gchar *
+cal_settings_store_get_default_date_format (void);
 
 /* ── 节日选择（统一编码，design.md §3.15） ─────────────────────── */
 
