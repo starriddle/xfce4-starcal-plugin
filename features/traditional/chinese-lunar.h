@@ -2,9 +2,8 @@
 /*
  * features/traditional/chinese-lunar.h - 内置农历后端（design.md §3.10）
  *
- * 运行时纯自算、零依赖：压缩年表（lunar-table.h，ICU 离线一次性生成）
- * 查表累加换算 + 干支生肖数学推算。ICU 只参与年表的离线生成，
- * 运行时与 ICU 无任何关系。
+ * 运行时纯自算、零依赖：压缩年表（lunar-table.h，tools/gen-lunar-table.py
+ * 寿星数据离线生成）查表累加换算 + 干支生肖数学推算。
  */
 
 #ifndef __CAL_CHINESE_LUNAR_H__
@@ -15,12 +14,12 @@
 G_BEGIN_DECLS
 
 /* 副行定制名（静态表内字符串）：初一 → 月名（正月…腊月/闰月），其余 →
- * 中文日名；内置农历与 ICU 农历后端的 format_day 共用（2026-11-07） */
+ * 中文日名；内置农历后端 format_day 使用（2026-11-07） */
 const gchar *
 cal_lunar_sub_name (gint month, gint day, gboolean leap_month);
 
-/* 详情共享助手（静态格式）："<干支>年（<生肖>）[闰]<月名><日名>"，
- * year 为农历年序号；内置农历与 ICU 农历的 format_detail 共用。
+/* 详情助手（静态格式）："<干支>年（<生肖>）[闰]<月名><日名>"，
+ * year 为农历年序号；内置农历后端 format_detail 使用。
  * 返回值由调用方 g_free */
 gchar *
 cal_lunar_detail_name (gint year, gint month, gint day, gboolean leap_month);
@@ -43,7 +42,8 @@ cal_lunar_month_name (gint month, gboolean leap);
 const gchar *
 cal_lunar_day_name (gint day);
 
-/* 内置农历后端单例（id: "chinese-lunar"）；display_name 为 msgid，使用处经 _() 翻译 */
+/* 内置农历后端单例（id: "chinese-lunar"；显示名由设置下拉/详情前缀的
+ * gettext 串负责，不经后端结构体） */
 const CalTradBackend *
 cal_trad_backend_chinese_lunar (void);
 

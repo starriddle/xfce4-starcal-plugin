@@ -9,7 +9,6 @@
 
 #include "chinese-lunar.h"
 #include "lunar-table.h"
-#include <glib/gi18n.h>
 
 /* ---- 年表解码 ---- */
 
@@ -282,7 +281,6 @@ cal_lunar_sub_name (gint month, gint day, gboolean leap_month)
 static const CalTradBackend chinese_lunar_backend =
 {
     "chinese-lunar",
-    N_ ("Lunar (built-in)"),
     backend_convert,
     backend_format_day,
     backend_format_detail,

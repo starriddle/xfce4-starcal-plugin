@@ -180,12 +180,13 @@ struct _CalFeature
 typedef struct { gint year, month, day; gboolean leap_month; gint month_days; } CalTradDate;
 typedef struct
 {
-    const gchar *id;           /* "chinese-lunar" / "icu:islamic-umalqura" / ... */
-    const gchar *display_name; /* 本地化，含来源标注：农历（内置）/ 伊斯兰历（ICU） */
+    const gchar *id;           /* 历法键（存储值），当前仅 "chinese-lunar" */
     gboolean (*convert)      (const struct _CalTradBackend *, GDateTime *day, CalTradDate *out);
     gchar    *(*format_day)    (const struct _CalTradBackend *, const CalTradDate *);
     gchar    *(*format_detail) (const struct _CalTradBackend *, const CalTradDate *);
 } CalTradBackend;
+```
+历法显示名不经后端结构体：设置下拉与日期详情前缀用各自的 gettext 串（msgid = 英文显示名 "Chinese Lunar"，各语言 po 给母语名）。
 ```
 - **内置农历**（`chinese-lunar.c`）：**运行时纯自算、零依赖**（独立源码模块的本意）——自己的压缩年表（每 guint32：闰月 4b + 各月大小位 + 闰月大小 1b）+ 换算代码（查表累加 + 干支生肖数学推算），基准 1900-01-31=正月初一，覆盖 1900–2100。**年表数据由 `tools/gen-lunar-table.py` 离线一次性从寿星算法（lunar-python）生成**（阶段 7 批次 F 换源，2026-11-14 用户定稿：ICU 新月近似与紫金山官方编算在 12 个农历年份分歧——实测 417/73384 天，置闰与月首漂移，含 2027 春节 ICU=02-07 vs 官方 02-06；寿星与官方对齐，节气对照 240/240、2026/2027 春节与法定假日数据互证；原 ICU 来源与生成器 `gen-lunar-table.c` 待批次 G 移除）：开发期数据来源更换，运行时仍与 ICU 无关；数据可信度由生成来源背书 + meson test 逐日比对寿星 oracle 样本（tests/lunar-oracle-sx.txt，每月初一/十五/月末 7458 行）。
 - **ICU 后端**（`icu-backend.c`）：**已移除（批次 G，2026-11-14 用户定稿：传统历法一律内置算法/数据）**——原设计（运行时可选依赖 + 能力探测）存档如下；
