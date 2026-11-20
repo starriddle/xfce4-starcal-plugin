@@ -135,42 +135,14 @@ cal_settings_dialog_sync_language (CalSettingsDialog *dialog)
 #define CAL_PROJECT_URL_GITEE  "https://gitee.com/starriddle/xfce4-starcal-plugin"
 #define CAL_PROJECT_URL_GITHUB "https://github.com/starriddle/xfce4-starcal-plugin"
 
-/* 信息行整段点击激活：GtkLabel <a href> 的下划线与链接色为 GTK3 硬编码
- * （构建 markup 时直接注入 Pango 属性，CSS 不可还原默认观感），故用
- * plain label + button-press 打开；URL 挂数据键（对话框 idle 重建时按
- * 生效语言刷新） */
-static gboolean
-cal_settings_dialog_info_label_clicked (GtkWidget *widget,
-                                        GdkEventButton *event,
-                                        CalSettingsDialog *dialog)
-{
-    const gchar *url;
-    GtkWindow *parent;
-    GError *error = NULL;
-
-    (void) dialog;
-
-    if (event->button != 1)
-        return FALSE;                   /* 非左键交给默认处理 */
-
-    url = g_object_get_data (G_OBJECT (widget), "cal-info-url");
-    parent = GTK_WINDOW (gtk_widget_get_toplevel (widget));
-    if (url == NULL
-        || !gtk_show_uri_on_window (parent, url, event->time, &error))
-    {
-        g_warning ("打开项目主页失败: %s",
-                   error != NULL ? error->message : "无链接目标");
-        g_clear_error (&error);
-    }
-    return TRUE;
-}
-
 /* 顶部信息行构建：左 = 语言标签 + 下拉（仅开发开关 CAL_LANGUAGE_SWITCHER
  * 开启时创建；默认态标签动态显示实际生效语言，如"默认（简体中文）"；
  * 系统语言不受支持时 gettext 自动回退英文，标签显示 Default (English)）；
- * 右 = "版本 · starriddle"（默认观感、整段可点击，按当前生效语言开
- * Gitee/GitHub 项目页，语言切换经对话框 idle 重建随之更新）——
- * 2026-11-21 用户定夺：语言切换靠左，版本作者信息恒靠右 */
+ * 右 = "版本 · starriddle"（作者名为链接按当前生效语言开 Gitee/GitHub
+ * 项目页，语言切换经对话框 idle 重建随之更新）——2026-11-21 用户定夺：
+ * 语言切换靠左，版本作者信息恒靠右；整段点击方案（plain label +
+ * button-press）实测无效（无窗口部件不进入按钮事件投递链）已撤销，
+ * 回归 <a href> 标记链接、仅作者名带链接效果 */
 static GtkWidget *
 cal_settings_dialog_build_info_row (CalSettingsDialog *dialog)
 {
@@ -196,19 +168,19 @@ cal_settings_dialog_build_info_row (CalSettingsDialog *dialog)
                       : effective != NULL ? effective->code : "en",
                        "en") == 0;
 
-    /* 单段文本："{版本} · starriddle"（2026-11-21 用户定稿，无翻译字样，
-     * 默认观感无下划线）——URL 挂数据键供点击激活，随生效语言 */
-    text = g_strdup_printf ("%s · starriddle", PLUGIN_VERSION);
-    info_label = gtk_label_new (text);
-    g_object_set_data_full (G_OBJECT (info_label), "cal-info-url",
-                            g_strdup (is_en ? CAL_PROJECT_URL_GITHUB
-                                            : CAL_PROJECT_URL_GITEE),
-                            g_free);
+    /* 单段文本："{版本} · starriddle"（2026-11-21 用户定稿，无翻译字样）
+     * ——仅作者名 = 链接（GtkLabel 默认经 gtk_show_uri 开浏览器），随
+     * 生效语言 */
+    text = g_strdup_printf ("%s · <a href=\"%s\">starriddle</a>",
+                            PLUGIN_VERSION,
+                            is_en ? CAL_PROJECT_URL_GITHUB
+                                  : CAL_PROJECT_URL_GITEE);
+    info_label = gtk_label_new (NULL);
+    gtk_label_set_markup (GTK_LABEL (info_label), text);
+    /* 访问后不变访问态颜色（信息行观感稳定） */
+    gtk_label_set_track_visited_links (GTK_LABEL (info_label), FALSE);
     gtk_widget_set_halign (info_label, GTK_ALIGN_START);
     gtk_widget_set_valign (info_label, GTK_ALIGN_CENTER);
-    g_signal_connect (G_OBJECT (info_label), "button-press-event",
-                      G_CALLBACK (cal_settings_dialog_info_label_clicked),
-                      dialog);
     gtk_box_pack_end (GTK_BOX (row), info_label, FALSE, FALSE, 0);
     g_free (text);
 
