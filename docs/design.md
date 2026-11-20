@@ -700,7 +700,7 @@ enable = false
 
 **节日板块更名（2026-11-21 用户定夺）**："节日选择" → "节日"（msgid "Festival selection" → "Festival"，zh 节日；板块内容不变）。
 
-**天气板块（2026-11-21 新增，置于节日之后）**：天气功能未实现，设置先行持久化（暂不参与任何渲染；弹窗布局中 weather 占位行仍置灰）。两行同统一网格列语义（col 1 文案 / col 2-3 控件）：**天气源**（`/weather-source`，下拉预置公开源 Open-Meteo（id `open-meteo`，默认）/ wttr.in（id `wttr-in`），id 持久化，源列表后续实现天气功能时增删）；**城市**（`/weather-city`，可输入下拉框 `gtk_combo_box_text_new_with_entry`，**自由输入无候选**——天气城市无系统现成表，后续接天气源地理编码再加候选与校验，用户定夺）。
+**天气板块（2026-11-21 新增，置于节日之后）**：天气功能未实现，设置先行持久化（`/weather-source`/`/weather-city` 暂无消费方）。**弹窗 weather 模块已实装（同日）**：注册为常规模块（右栏 R:2，title msgid "Weather" 与板块标题同串），内容暂为占位文本（实况拉取与渲染待天气功能实现，届时消费天气源/城市设置）；**默认不出现在弹窗**——`CalPopupModule` 新增 `default_enabled` 字段（未列入布局串时的初始启用态：常规模块 TRUE 按默认栏别出现、天气 FALSE 需在布局列表勾选），布局列表占位行机制（置灰不可选不落盘）整体退役，天气以可勾选正常行出现。两行同统一网格列语义（col 1 文案 / col 2-3 控件）：**天气源**（`/weather-source`，下拉预置公开源 Open-Meteo（id `open-meteo`，默认）/ wttr.in（id `wttr-in`），id 持久化，源列表后续实现天气功能时增删）；**城市**（`/weather-city`，可输入下拉框 `gtk_combo_box_text_new_with_entry`，**自由输入无候选**——天气城市无系统现成表，后续接天气源地理编码再加候选与校验，用户定夺）。
 
 **弹窗字体（`/popup-font` + `/popup-font-enabled`）**：设置行在弹窗布局板块第一行（未勾选 = 系统默认字体和大小）。应用 = 每实例 `GtkCssProvider` 挂弹窗窗口自身 StyleContext（后代级联、多实例互不干扰；未启用载入空规则整体回退主题）：`#calendar-popup` = 基准字体/字号（family/size/style/weight 按需，非默认才写 style/weight）；`.cal-big` = 基准 **+2**（年月标签、今日按钮，calendar-grid 加类，未启用时无匹配规则 = 主题默认）；`.cal-sub` = 基准 **−2**（特异性压过静态表 80% 规则）。字号取 Pango 描述串（点数 → pt、绝对尺寸 → px）。没有特别说明的弹窗文本一律基准字号（含选择器 popover 等后代）。
 

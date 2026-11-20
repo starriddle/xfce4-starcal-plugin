@@ -33,6 +33,10 @@ typedef struct
      * 修复批次 W：世界时钟秒级 tick 随弹窗可见性生灭（B-5"关闭即停"），
      * 由 cal_popup_modules_set_active_all 广播 */
     void       (*set_active) (GtkWidget *widget, gboolean active);
+    /* 未列入布局串时的初始启用态（内置默认布局是否出现）。TRUE = 常规模块
+     * （默认布局按默认栏别出现）；FALSE = 需在设置布局列表勾选后才显示
+     * （2026-11-21 天气实装引入——天气按需勾选，不出现在内置默认布局） */
+    gboolean    default_enabled;
 } CalPopupModule;
 
 /*

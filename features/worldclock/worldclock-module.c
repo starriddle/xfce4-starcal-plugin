@@ -446,6 +446,7 @@ static const CalPopupModule worldclock_modules[] =
         wc_module_create,
         wc_module_update,
         wc_module_set_active,   /* 显隐联动（修复批次 W）：秒级 tick 生灭 */
+        TRUE,                   /* 常规模块：默认布局出现 */
     },
 };
 

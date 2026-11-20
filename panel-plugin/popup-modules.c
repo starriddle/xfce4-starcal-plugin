@@ -197,6 +197,45 @@ static const CalPopupModule date_detail_module =
     date_detail_create,
     date_detail_update,
     NULL,                   /* 无显隐联动需求（修复批次 W 起的可选钩子） */
+    TRUE,                   /* 常规模块：默认布局出现 */
+};
+
+/* ── 天气模块（2026-11-21 实装：布局列表勾选后显示于弹窗）──────────
+ *    内容暂为占位文本（实况拉取与渲染待天气功能实现）；weather-source/
+ *    weather-city 设置已持久化待消费。默认不出现（default_enabled
+ *    FALSE——内置默认布局不含天气，勾选后才构建） */
+
+static GtkWidget *
+weather_create (CalSettingsStore *store)
+{
+    GtkWidget *label = gtk_label_new (_ ("Weather"));
+
+    (void) store;
+    gtk_widget_set_halign (label, GTK_ALIGN_START);
+    gtk_label_set_xalign (GTK_LABEL (label), 0.0);
+    return label;
+}
+
+static void
+weather_update (CalSettingsStore *store, GtkWidget *widget,
+                GDateTime *selected)
+{
+    /* 占位：实况拉取与渲染待天气功能实现（store 中的天气源/城市设置
+     * 届时在此消费） */
+    (void) store;
+    (void) widget;
+    (void) selected;
+}
+
+static const CalPopupModule weather_module =
+{
+    "weather",
+    N_ ("Weather"),             /* 与设置天气板块标题同串 */
+    "right", 2,                 /* 默认布局 R:2（world-clock R:0、date-detail R:1 之后） */
+    weather_create,
+    weather_update,
+    NULL,                       /* 无显隐联动需求（占位无周期刷新） */
+    FALSE,                      /* 默认不出现：布局列表勾选后才显示 */
 };
 
 /* ── 注册表 ─────────────────────────────────────────────────────── */
@@ -232,6 +271,7 @@ cal_popup_modules_get_registered (gsize *n)
                         && count < G_N_ELEMENTS (modules) - 1; j++)
                 modules[count++] = &feature_modules[j];
         }
+        modules[count++] = &weather_module;                   /* 右 2（默认不出现） */
         modules[count] = NULL;
         module_count = count;
         g_once_init_leave (&initialized, 1);
@@ -444,14 +484,17 @@ cal_popup_modules_build_panel (CalSettingsStore *store,
 
     registered = cal_popup_modules_get_registered (&n_registered);
 
-    /* 解析布局：已知模块按布局放置；未出现的按默认位置追加（前向兼容）；
-     * 布局中 enabled=FALSE 的模块不构建（§3.19 v2 复选框语义） */
+    /* 解析布局：已知模块按布局放置；未出现的按模块初始启用态决定是否
+     * 按默认位置追加（default_enabled TRUE = 常规模块前向兼容追加，
+     * FALSE = 天气等按需勾选模块不出现）；启用态为 FALSE 的不构建
+     * （§3.19 v2 复选框语义） */
     for (i = 0; i < n_registered; i++)
     {
         const CalPopupModule *m = registered[i];
         Placement *p;
         gboolean in_layout = FALSE;
-        gboolean enabled = TRUE;
+        gboolean enabled = m->default_enabled;  /* 未列入布局串 = 模块初始
+                                                 * 启用态（天气 FALSE 不出现） */
 
         for (j = 0; j < layout->len; j++)
         {
@@ -464,8 +507,9 @@ cal_popup_modules_build_panel (CalSettingsStore *store,
                 break;
             }
         }
-        if (in_layout && !enabled)
-            continue;               /* 未勾选：本弹窗不构建、不刷新 */
+        if (!enabled)
+            continue;               /* 未启用（布局未勾选，或未列入且初始
+                                     * 态 FALSE）：本弹窗不构建、不刷新 */
 
         p = g_slice_new0 (Placement);
         if (in_layout)

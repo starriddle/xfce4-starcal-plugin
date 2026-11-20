@@ -1125,6 +1125,7 @@ static const CalPopupModule month_grid_module =
     month_grid_module_create,
     month_grid_module_update,
     NULL,                       /* 无显隐联动需求（修复批次 W 起的可选钩子） */
+    TRUE,                       /* 常规模块：默认布局出现 */
 };
 
 const CalPopupModule *
