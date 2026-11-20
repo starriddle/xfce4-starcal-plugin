@@ -532,7 +532,7 @@ cal_settings_dialog_week_start_changed (GtkComboBox *combo,
         cal_settings_store_set_week_start (dialog->store, active);
 }
 
-/* 周起始行：统一网格 col 2 文案 + col 3 下拉（对齐改版 2026-11-21） */
+/* 周起始行：统一网格 col 2 文案（右对齐挨着下拉）+ col 3 下拉 */
 static void
 cal_settings_dialog_build_week_start (CalSettingsDialog *dialog,
                                       GtkGrid *grid, gint row)
@@ -550,7 +550,7 @@ cal_settings_dialog_build_week_start (CalSettingsDialog *dialog,
     g_signal_connect (G_OBJECT (combo), "changed",
                       G_CALLBACK (cal_settings_dialog_week_start_changed), dialog);
 
-    gtk_widget_set_halign (label, GTK_ALIGN_START);
+    gtk_widget_set_halign (label, GTK_ALIGN_END);
     gtk_grid_attach (grid, label, 2, row, 1, 1);
     gtk_grid_attach (grid, combo, 3, row, 1, 1);
 }
@@ -1277,8 +1277,7 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     {
         GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Month calendar"));
         GtkWidget *spacer = gtk_label_new (NULL);
-        GtkWidget *wn_check = gtk_check_button_new ();
-        GtkWidget *wn_label = gtk_label_new (_ ("Week number"));
+        GtkWidget *wn_check = gtk_check_button_new_with_label (_ ("Week number"));
         const CalFeature * const *features;
         gsize n, i;
 
@@ -1287,15 +1286,16 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
         gtk_grid_attach (GTK_GRID (grid), spacer, 0, 7, 4, 1);
         gtk_grid_attach (GTK_GRID (grid), hdr, 0, 8, 4, 1);
 
-        /* 行 1：周次（勾选 col 0 + 文案 col 1）+ 周起始（文案 col 2 + 下拉
-         * col 3；验收调整批次 F4 单行保留） */
+        /* 行 1：周次（勾选框带文案 span col 0-1——文案挨着勾选框，2026-11-21
+         * 用户定夺）+ 周起始（文案 col 2 右对齐挨着下拉 col 3；验收调整
+         * 批次 F4 单行保留） */
         gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (wn_check),
                                       cal_settings_store_get_week_number (dialog->store));
+        gtk_widget_set_halign (wn_check, GTK_ALIGN_START);
         g_signal_connect (G_OBJECT (wn_check), "toggled",
                           G_CALLBACK (cal_settings_dialog_week_number_toggled),
                           dialog);
-        gtk_grid_attach (GTK_GRID (grid), wn_check, 0, 9, 1, 1);
-        gtk_grid_attach (GTK_GRID (grid), wn_label, 1, 9, 1, 1);
+        gtk_grid_attach (GTK_GRID (grid), wn_check, 0, 9, 2, 1);
         cal_settings_dialog_build_week_start (dialog, GTK_GRID (grid), 9);
 
         /* 行 2：年月格式独立成行（双态，默认 "%Y %B"；验收调整批次 F3/F4） */
