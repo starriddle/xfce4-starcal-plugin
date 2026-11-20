@@ -2,6 +2,9 @@
 #define __CAL_CONFIG_H__
 
 #mesondefine GETTEXT_PACKAGE
+/* 语言下拉显示开关（meson_options.txt：发布构建 false——隐藏设置界面
+ * 语言下拉；仅控制显示，/language 内部机制恒启用） */
+#mesondefine CAL_LANGUAGE_SWITCHER
 #mesondefine LOCALEDIR
 #mesondefine FESTIVAL_DATADIR
 #mesondefine PLUGIN_VERSION

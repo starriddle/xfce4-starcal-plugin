@@ -64,7 +64,10 @@ calendar_recreate_dialog_idle (gpointer data);
  * 文案（Today/本地）落后一拍。链 = 应用 locale → 节日数据按新 locale
  * 重解析（"reloaded" 信号带动网格/弹窗右栏刷新）→ 面板标签重渲染 +
  * 弹窗整面板重建 → 设置对话框 idle 销毁重建（owner 槽位机制；notify
- * 派生自对话框控件信号，销毁须推迟到信号链之外）。 */
+ * 派生自对话框控件信号，销毁须推迟到信号链之外）。
+ * 注：语言下拉仅开发开关（CAL_LANGUAGE_SWITCHER）控制**显示**；本
+ * 链路为内部功能恒启用——开关关闭时 UI 无入口，存量 /language 设置
+ * 照常生效。 */
 static void
 calendar_on_language_changed (GObject *object,
                               GParamSpec *pspec,
@@ -157,7 +160,8 @@ calendar_construct (XfcePanelPlugin *panel_plugin)
     plugin->store = cal_settings_store_new (panel_plugin);
 
     /* 语言（阶段 10）：构造期应用，先于任何 UI 构建——重载（面板重启/
-     * 重登录）后维持所选语言；新实例无键 = 默认（系统语言） */
+     * 重登录）后维持所选语言；新实例无键 = 默认（系统语言）。语言下拉
+     * 的显示开关不影响本应用（内部功能恒启用，见 on_language_changed 注） */
     cal_i18n_init ();
     cal_i18n_apply_language (cal_settings_store_get_language (plugin->store));
 

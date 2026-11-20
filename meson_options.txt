@@ -1,0 +1,5 @@
+# 语言下拉显示开关：设置界面的语言下拉仅供开发期核验多语言显示。
+# true（默认，开发构建）= 显示下拉；false（发布构建，-Dlanguage-switcher=
+# false）= 隐藏下拉。仅控制 UI 显示——/language 内部机制（构造期应用、
+# 语言变更链路）恒启用，存量选择照常生效。
+option('language-switcher', type: 'boolean', value: true)

@@ -48,7 +48,8 @@ struct _CalSettingsDialog
     GtkWidget *tooltip_check;
     GtkWidget *week_start_combo;
     gint section_row_height;    /* 板块间空行高（= 实测行高，构建时量取） */
-    GtkWidget *language_combo;  /* 顶部信息行语言下拉（阶段 10） */
+    GtkWidget *language_combo;  /* 顶部信息行语言下拉（阶段 10；显示开关
+                                 * CAL_LANGUAGE_SWITCHER 关闭时不创建恒 NULL） */
     gint last_configured_height;        /* 上次落盘/设定的窗口高（去重用） */
 
     guint updating;             /* 程序性回填 UI 时抑制反向写入 */
@@ -84,6 +85,7 @@ cal_settings_dialog_sync_week_start (CalSettingsDialog *dialog)
 /* 组合框 id："default" = 默认（系统语言）；否则语言表 code */
 #define LANG_ID_DEFAULT "default"
 
+#if CAL_LANGUAGE_SWITCHER
 static void
 cal_settings_dialog_language_changed (GtkComboBox *combo,
                                       CalSettingsDialog *dialog)
@@ -97,8 +99,9 @@ cal_settings_dialog_language_changed (GtkComboBox *combo,
                                      g_strcmp0 (id, LANG_ID_DEFAULT) == 0
                                          ? "" : id);
 }
+#endif
 
-/* store → UI：语言下拉回填（未知码按默认显示） */
+/* store → UI：语言下拉回填（未知码按默认显示）；开关关闭时无下拉 */
 static void
 cal_settings_dialog_sync_language (CalSettingsDialog *dialog)
 {
@@ -106,6 +109,9 @@ cal_settings_dialog_sync_language (CalSettingsDialog *dialog)
     const gchar *id = LANG_ID_DEFAULT;
     const CalI18nLanguage *langs;
     gsize n, i;
+
+    if (dialog->language_combo == NULL)
+        return;                        /* 开关关闭（发布构建）：无下拉 */
 
     if (lang != NULL && *lang != '\0')
     {
@@ -131,23 +137,25 @@ cal_settings_dialog_sync_language (CalSettingsDialog *dialog)
 
 /* 顶部信息行构建：左 = "版本号 by starriddle@Gitee/Github"（作者名为链
  * 接，按当前生效语言开 Gitee/GitHub 项目页，语言切换经对话框 idle 重建
- * 随之更新）；右 = 语言标签 + 下拉（默认态标签动态显示实际生效语言，如
- * "默认（简体中文）"；系统语言不受支持时 gettext 自动回退英文，标签
- * 显示 Default (English)） */
+ * 随之更新）；右 = 语言标签 + 下拉（仅开发开关 CAL_LANGUAGE_SWITCHER
+ * 开启时创建；默认态标签动态显示实际生效语言，如"默认（简体中文）"；
+ * 系统语言不受支持时 gettext 自动回退英文，标签显示 Default (English)） */
 static GtkWidget *
 cal_settings_dialog_build_info_row (CalSettingsDialog *dialog)
 {
     GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 8);
     GtkWidget *info_label;
-    GtkWidget *lang_label;
-    GtkWidget *combo;
     const CalI18nLanguage *effective;
-    const CalI18nLanguage *langs;
     const gchar *lang;
     gboolean is_en;
     gchar *text;
+#if CAL_LANGUAGE_SWITCHER
+    GtkWidget *lang_label;              /* 以下仅开发开关开启时使用 */
+    GtkWidget *combo;
+    const CalI18nLanguage *langs;
     gchar *default_label;
     gsize n, i;
+#endif
 
     /* 当前生效语言码：store 覆盖优先，默认态 = 系统语言链命中（无命中
      * 按英文，与 gettext 回退约定一致）；作者链接随之选 GitHub/Gitee */
@@ -174,9 +182,9 @@ cal_settings_dialog_build_info_row (CalSettingsDialog *dialog)
     gtk_box_pack_start (GTK_BOX (row), info_label, FALSE, FALSE, 0);
     g_free (text);
 
+#if CAL_LANGUAGE_SWITCHER
     combo = gtk_combo_box_text_new ();
     dialog->language_combo = combo;
-    effective = cal_i18n_effective_default ();
     default_label = g_strdup_printf (_ ("Default (%s)"),
                                      effective != NULL
                                          ? effective->native_name : "English");
@@ -193,6 +201,9 @@ cal_settings_dialog_build_info_row (CalSettingsDialog *dialog)
     lang_label = gtk_label_new (_ ("Language:"));
     gtk_box_pack_end (GTK_BOX (row), combo, FALSE, FALSE, 0);
     gtk_box_pack_end (GTK_BOX (row), lang_label, FALSE, FALSE, 0);
+#else
+    dialog->language_combo = NULL;      /* 发布构建：无语言下拉 */
+#endif
     return row;
 }
 

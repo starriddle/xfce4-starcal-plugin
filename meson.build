@@ -30,6 +30,8 @@ plugin_datadir = join_paths(prefix, get_option('datadir'), 'xfce4', 'panel', 'pl
 i18n = import('i18n')
 conf = configuration_data()
 conf.set_quoted('GETTEXT_PACKAGE', meson.project_name())
+# 语言切换 UI 开关（meson_options.txt：发布构建 -Dlanguage-switcher=false）
+conf.set10('CAL_LANGUAGE_SWITCHER', get_option('language-switcher'))
 conf.set_quoted('LOCALEDIR', join_paths(prefix, get_option('localedir')))
 conf.set_quoted('FESTIVAL_DATADIR', join_paths(prefix, get_option('datadir'), 'xfce4-starcal-plugin', 'festivals'))
 conf.set_quoted('PLUGIN_VERSION', meson.project_version())
