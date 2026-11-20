@@ -140,7 +140,7 @@ cal_settings_dialog_build_info_row (CalSettingsDialog *dialog)
     gchar *default_label;
     gsize n, i;
 
-    name_text = g_strdup_printf ("%s %s", _ ("Calendar"), PLUGIN_VERSION);
+    name_text = g_strdup_printf ("%s %s", _ ("StarCal"), PLUGIN_VERSION);
     name_label = gtk_label_new (name_text);
     gtk_widget_set_halign (name_label, GTK_ALIGN_START);
     gtk_widget_set_valign (name_label, GTK_ALIGN_CENTER);
@@ -1148,7 +1148,7 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
 
     dialog->dialog = xfce_titled_dialog_new ();
     gtk_widget_set_name (dialog->dialog, "calendar-settings");
-    gtk_window_set_title (GTK_WINDOW (dialog->dialog), _("Calendar"));
+    gtk_window_set_title (GTK_WINDOW (dialog->dialog), _("StarCal"));
     /* 阶段 6 U-1：内容区顶部"日历设置"标题与分割线删除（不再设副标题） */
     /* 阶段 6 验收批 O：窗口可调高度，内容按需滚动 */
     gtk_window_set_resizable (GTK_WINDOW (dialog->dialog), TRUE);

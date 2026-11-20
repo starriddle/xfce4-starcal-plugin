@@ -1,9 +1,9 @@
 [Xfce Panel]
 Type=X-XFCE-PanelPlugin
-Name=Calendar
-Comment=Calendar panel plugin with traditional calendars and world clock
+Name=StarCal
+Comment=StarCal panel plugin with traditional calendars and world clock
 Icon=view-calendar
-X-XFCE-Module=calendar
+X-XFCE-Module=starcal
 X-XFCE-Internal=false
 X-XFCE-Unique=false
 X-XFCE-API=2.0

@@ -68,20 +68,10 @@ cal_festival_category_free (CalFestivalCategory *cat);
 G_DECLARE_FINAL_TYPE (CalFestivalData, cal_festival_data, CAL, FESTIVAL_DATA, GObject)
 
 /*
- * 用户数据目录一次性迁移（2026-11-08 用户指定，design.md §3.15）：
- * 旧目录存在且新目录不存在 → 整体移动（含模板与用户文件）。
- * 返回 TRUE = 已迁移；new_dir 父目录自动创建；跨设备等失败警告并返回
- * FALSE（不影响运行，用户目录随后照常创建）。
- */
-gboolean
-cal_festival_data_migrate_user_dir (const gchar *old_dir,
-                                    const gchar *new_dir);
-
-/*
  * 常规构造：系统级 = 安装前缀 festivals 目录，用户级 =
- * $XDG_CONFIG_HOME/xfce4-calendar-plugin/festivals（2026-11-08 迁移；
- * 旧 XDG_DATA_HOME 位置经 cal_festival_data_migrate_user_dir 一次性移动）。
- * 首次运行创建用户目录与 .template 模板，启动 GFileMonitor 热重载。
+ * $XDG_CONFIG_HOME/xfce4-starcal-plugin/festivals（2026-11-20 改名；
+ * 零旧目录兼容，改名前目录不自动迁移）。首次运行创建用户目录与
+ * .template 模板，启动 GFileMonitor 热重载。
  */
 CalFestivalData *
 cal_festival_data_new (void);

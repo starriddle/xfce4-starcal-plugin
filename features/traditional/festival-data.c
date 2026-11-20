@@ -1296,8 +1296,9 @@ default_system_dir (void)
 static gchar *
 default_user_dir (void)
 {
-    /* 2026-11-08 迁移（design.md §3.15）：手工编辑的节日数据属配置，
-     * 归 XDG 配置目录；末层 festivals 与内置数据目录同名。
+    /* 手工编辑的节日数据属配置，归 XDG 配置目录；末层 festivals 与
+     * 内置数据目录同名。目录名随 2026-11-20 改名（xfce4-starcal-plugin）；
+     * 零旧目录兼容（用户定夺）：改名前目录不自动迁移，用户手动移动。
      * CAL_FESTIVAL_USER_DIR 为测试接缝（阶段 9）：离屏测试用它指向
      * 预填了扩展数据的临时目录，模拟"用户已安装扩展节日数据" */
     const gchar *override = g_getenv ("CAL_FESTIVAL_USER_DIR");
@@ -1305,47 +1306,7 @@ default_user_dir (void)
     if (override != NULL && *override != '\0')
         return g_strdup (override);
     return g_build_filename (g_get_user_config_dir (),
-                             "xfce4-calendar-plugin", "festivals", NULL);
-}
-
-/* 旧版用户目录（XDG_DATA_HOME 下；一次性迁移的来源） */
-static gchar *
-legacy_user_dir (void)
-{
-    const gchar *data_home = g_getenv ("XDG_DATA_HOME");
-
-    if (data_home != NULL && *data_home != '\0')
-        return g_build_filename (data_home, "xfce4-calendar-plugin", "festivals", NULL);
-    return g_build_filename (g_get_home_dir (), ".local", "share",
-                             "xfce4-calendar-plugin", "festivals", NULL);
-}
-
-gboolean
-cal_festival_data_migrate_user_dir (const gchar *old_dir,
-                                    const gchar *new_dir)
-{
-    gchar *parent;
-
-    if (old_dir == NULL || new_dir == NULL ||
-        g_strcmp0 (old_dir, new_dir) == 0)
-        return FALSE;
-    if (!g_file_test (old_dir, G_FILE_TEST_IS_DIR))
-        return FALSE;                       /* 无旧目录：无需迁移 */
-    if (g_file_test (new_dir, G_FILE_TEST_EXISTS))
-        return FALSE;                       /* 新目录已在用：绝不覆盖 */
-
-    parent = g_path_get_dirname (new_dir);
-    g_mkdir_with_parents (parent, 0755);
-    g_free (parent);
-
-    if (g_rename (old_dir, new_dir) != 0)
-    {
-        g_warning ("节日数据目录迁移失败（沿用新目录）: %s → %s: %s",
-                   old_dir, new_dir, g_strerror (errno));
-        return FALSE;
-    }
-    g_message ("节日数据目录已迁移: %s → %s", old_dir, new_dir);
-    return TRUE;
+                             "xfce4-starcal-plugin", "festivals", NULL);
 }
 
 CalFestivalData *
@@ -1354,18 +1315,10 @@ cal_festival_data_new (void)
     CalFestivalData *data = g_object_new (CAL_TYPE_FESTIVAL_DATA, NULL);
     gchar *sys_dir = default_system_dir ();
     gchar *usr_dir = default_user_dir ();
-    gchar *old_dir = legacy_user_dir ();
 
-    /* 开发前缀下旧用户目录与系统数据目录同路径（prefix=$HOME/.local 时
-     * FESTIVAL_DATADIR 即旧目录）：迁移会把内置数据整体搬进用户目录，
-     * 形成对系统文件的永久同 id 覆盖（批次 F 验收发现）——此布局跳过
-     * 迁移，旧目录继续兼任系统级；生产前缀（两路径不同）正常迁移 */
-    if (g_strcmp0 (old_dir, sys_dir) != 0)
-        cal_festival_data_migrate_user_dir (old_dir, usr_dir);
     init_common (data, sys_dir, usr_dir);
     g_free (sys_dir);
     g_free (usr_dir);
-    g_free (old_dir);
     return data;
 }
 

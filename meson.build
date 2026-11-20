@@ -1,5 +1,5 @@
 project(
-    'xfce4-calendar-plugin', 'c',
+    'xfce4-starcal-plugin', 'c',
     version: '0.1.0',
     license: 'GPL-2.0-or-later',
     meson_version: '>= 0.56.0',
@@ -31,7 +31,7 @@ i18n = import('i18n')
 conf = configuration_data()
 conf.set_quoted('GETTEXT_PACKAGE', meson.project_name())
 conf.set_quoted('LOCALEDIR', join_paths(prefix, get_option('localedir')))
-conf.set_quoted('FESTIVAL_DATADIR', join_paths(prefix, get_option('datadir'), 'xfce4-calendar-plugin', 'festivals'))
+conf.set_quoted('FESTIVAL_DATADIR', join_paths(prefix, get_option('datadir'), 'xfce4-starcal-plugin', 'festivals'))
 conf.set_quoted('PLUGIN_VERSION', meson.project_version())
 configure_file(
     input: 'config.h.in',
@@ -46,8 +46,8 @@ inc = include_directories('.')
 
 # 插件描述文件（msgfmt --desktop 由 po 合并本地化）
 i18n.merge_file(
-    input: 'data/calendar.desktop.in',
-    output: 'calendar.desktop',
+    input: 'data/starcal.desktop.in',
+    output: 'starcal.desktop',
     type: 'desktop',
     po_dir: 'po',
     install: true,
@@ -65,7 +65,7 @@ install_data(
         'data/festivals/custom.conf.template',
         'data/festivals/new-festivals.conf.template',
     ),
-    install_dir: join_paths(prefix, get_option('datadir'), 'xfce4-calendar-plugin', 'festivals'),
+    install_dir: join_paths(prefix, get_option('datadir'), 'xfce4-starcal-plugin', 'festivals'),
 )
 
 plugin_sources = files(
@@ -90,7 +90,7 @@ plugin_sources = files(
 )
 
 shared_module(
-    'calendar',
+    'starcal',
     plugin_sources,
     include_directories: include_directories('.'),
     c_args: [

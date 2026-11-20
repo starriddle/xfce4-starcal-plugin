@@ -8,7 +8,7 @@
 将所需的 `.conf` 文件复制到用户节日数据目录：
 
 ```bash
-cp <文件>.conf ~/.config/xfce4-calendar-plugin/festivals/
+cp <文件>.conf ~/.config/xfce4-starcal-plugin/festivals/
 ```
 
 无需重载面板即可热生效（GFileMonitor）；重启面板后永久保持。

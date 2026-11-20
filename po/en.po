@@ -1,9 +1,9 @@
-# English translations for xfce4-calendar-plugin package.
+# English translations for xfce4-starcal-plugin package.
 # Copyright (C) 2026 THE PACKAGE'S COPYRIGHT HOLDER
 # This file is put together by the build system.
 msgid ""
 msgstr ""
-"Project-Id-Version: xfce4-calendar-plugin 0.1.0\n"
+"Project-Id-Version: xfce4-starcal-plugin 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-11-20 23:23+0800\n"
 "PO-Revision-Date: 2026-11-14 00:00+0800\n"
@@ -16,7 +16,7 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 #: panel-plugin/settings-dialog.c:143 panel-plugin/settings-dialog.c:1151
-msgid "Calendar"
+msgid "StarCal"
 msgstr ""
 
 #: panel-plugin/settings-dialog.c:153

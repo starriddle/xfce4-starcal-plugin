@@ -814,56 +814,6 @@ test_sname_resolution (void)
     g_free (base);
 }
 
-/* ── 批次 A：用户数据目录一次性迁移（design.md §3.15） ────────── */
-
-static void
-test_user_dir_migration (void)
-{
-    gchar *base = g_dir_make_tmp ("cal-fest-mig-XXXXXX", NULL);
-    gchar *old_dir = g_build_filename (base, "old", "festivals", NULL);
-    gchar *new_dir = g_build_filename (base, "new", "festivals", NULL);
-    gchar *src;
-
-    /* 旧目录不存在：不迁移 */
-    g_assert_false (cal_festival_data_migrate_user_dir (old_dir, new_dir));
-
-    /* 旧目录存在 + 新目录缺失：整体移动（含用户文件） */
-    g_mkdir_with_parents (old_dir, 0755);
-    write_file (old_dir, "my.conf",
-        "[general]\n"
-        "id = my\n"
-        "name = My\n"
-        "\n"
-        "[item/x1]\n"
-        "name = X1\n"
-        "name[zh_CN] = 某条\n"
-        "type = gregorian\n"
-        "month = 5\n"
-        "day = 1\n");
-    g_assert_true (cal_festival_data_migrate_user_dir (old_dir, new_dir));
-    g_assert_false (g_file_test (old_dir, G_FILE_TEST_EXISTS));
-    g_assert_true (g_file_test (new_dir, G_FILE_TEST_IS_DIR));
-    src = g_build_filename (new_dir, "my.conf", NULL);
-    g_assert_true (g_file_test (src, G_FILE_TEST_IS_REGULAR));
-    g_free (src);
-
-    /* 新目录已存在：绝不覆盖，旧目录原样保留 */
-    write_file (new_dir, "keep.conf", "# 保留\n");
-    g_mkdir_with_parents (old_dir, 0755);
-    write_file (old_dir, "other.conf", "# other\n");
-    g_assert_false (cal_festival_data_migrate_user_dir (old_dir, new_dir));
-    src = g_build_filename (old_dir, "other.conf", NULL);
-    g_assert_true (g_file_test (src, G_FILE_TEST_IS_REGULAR));
-    g_free (src);
-    src = g_build_filename (new_dir, "keep.conf", NULL);
-    g_assert_true (g_file_test (src, G_FILE_TEST_IS_REGULAR));
-    g_free (src);
-
-    g_free (old_dir);
-    g_free (new_dir);
-    g_free (base);
-}
-
 /* ── 阶段 5 批次 A：时刻键 hour/minute/second（design.md §3.15） ─── */
 
 /* 预期警告吞掉处理器（非法键用例） */
@@ -1027,7 +977,6 @@ main (void)
     g_object_unref (data);
     test_sname_resolution ();
     test_time_keys ();
-    test_user_dir_migration ();
     test_real_builtin_data ();
     test_real_extension_data ();
 

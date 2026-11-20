@@ -1,4 +1,4 @@
-# xfce4-calendar-plugin
+# xfce4-starcal-plugin
 
 嵌入 xfce4-panel 的日历插件：面板显示时间（格式可自定义、悬浮 tooltip 可设另一格式），点击弹出模块化日历弹窗（月历网格 + 日期详情 + 中国农历 + 节日/节气 + 世界时钟）。
 
@@ -12,14 +12,14 @@
 ```bash
 meson setup --prefix=$HOME/.local build
 meson install -C build
-xfce4-panel -r   # 重载面板后在"添加插件"中查找 Calendar
+xfce4-panel -r   # 重载面板后在"添加插件"中查找 StarCal（中文界面显示"星历"）
 ```
 
 ## 卸载（开发期）
 
 ```bash
-rm -f ~/.local/lib/xfce4/panel/plugins/libcalendar.so \
-      ~/.local/share/xfce4/panel/plugins/calendar.desktop
+rm -f ~/.local/lib/xfce4/panel/plugins/libstarcal.so \
+      ~/.local/share/xfce4/panel/plugins/starcal.desktop
 xfce4-panel -r
 ```
 
@@ -29,10 +29,14 @@ xfce4-panel -r
 用户目录即可生效（热加载，无需重启面板）：
 
 ```bash
-cp data-extra/festivals/chinese-*.conf ~/.config/xfce4-calendar-plugin/festivals/
+cp data-extra/festivals/chinese-*.conf ~/.config/xfce4-starcal-plugin/festivals/
 ```
 
 文件清单与说明见 [data-extra/festivals/README.md](data-extra/festivals/README.md)。
+
+> 2026-11-20 插件改名（xfce4-calendar-plugin → xfce4-starcal-plugin）：
+> 用户目录随名更替且**不自动迁移**，旧目录的手工 conf 请自行拷贝：
+> `cp -n ~/.config/xfce4-calendar-plugin/festivals/*.conf ~/.config/xfce4-starcal-plugin/festivals/`
 内置数据仅保留国际纪念日（international-days）与用户目录初始化模板；
 用户目录同名文件覆盖系统级，`custom.conf` 自定义条目不受影响。
 

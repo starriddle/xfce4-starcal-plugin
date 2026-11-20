@@ -1,4 +1,4 @@
-# xfce4-calendar-plugin 实施计划
+# xfce4-starcal-plugin 实施计划
 
 > 版本 v1.0（2026-11-04）｜状态：执行中
 > 本文档是项目总体实施计划。执行中的重大调整在此同步更新；需求细节见 [requirements.md](requirements.md)，技术方案见 [design.md](design.md)。
@@ -9,8 +9,8 @@
 
 | 项目 | 值 |
 |------|------|
-| 项目名 / 包名 | `xfce4-calendar-plugin` |
-| 内部插件名 | `calendar`（库 `libcalendar.so` + 描述文件 `calendar.desktop`） |
+| 项目名 / 包名 | `xfce4-starcal-plugin`（2026-11-20 改名，原 `xfce4-calendar-plugin`） |
+| 内部插件名 | `starcal`（库 `libstarcal.so` + 描述文件 `starcal.desktop`；2026-11-20 随项目改名） |
 | 语言 / 工具链 | C（GTK3）+ meson |
 | 运行环境 | Xfce 4.20+（面板为 GTK3，插件与其同进程加载）；本机已确认：Xubuntu 26.10 / Xfce 4.20 / GTK 3.24.52 |
 | 开发期安装前缀 | `$HOME/.local`（不触碰系统目录，删除即回退） |
@@ -21,7 +21,7 @@
 |--------|------|------|
 | 开发语言 | C + GTK3 | 插件为 C ABI 共享库、面板同进程加载；Xfce 4.20 面板仍为 GTK3，不可混用 GTK4 |
 | 构建系统 | meson | Xfce 官方插件已支持 meson，比 autotools 简洁 |
-| 项目命名 | `xfce4-calendar-plugin` / 内部名 `calendar` | 遵循 Xfce Goodies 命名惯例；已核实无重名冲突 |
+| 项目命名 | `xfce4-calendar-plugin` / 内部名 `calendar`（2026-11-20 改名 → `xfce4-starcal-plugin` / `starcal`，显示名 StarCal/星历；仅外层身份，内部标识符与源文件名不变；节日数据目录随名更替、零旧目录兼容） | 遵循 Xfce Goodies 命名惯例；已核实无重名冲突；改名 = 用户定名 |
 | 多实例 | 支持（`X-XFCE-Unique=false`） | 与面板内置时钟插件行为一致；各实例设置独立 |
 | "悬浮样式"含义 | tooltip 独立格式设置 | 用户澄清：即时钟插件的 Tooltip 功能，不做按钮悬停 CSS 特效 |
 | 传统历法方案 | 统一 provider 接口，双后端并存 | 用户确认：内置源码历法与 ICU 历法在下拉中并列可选；首批接入 ICU + 内置农历 |
@@ -467,7 +467,7 @@ A（mv+测试拆分+env 接缝）/术语统一/批次 C（默认停用语义）/
 > 跟踪规则（打勾/承接链接）见 stage3 文件头，后续阶段沿用。
 
 - `meson setup --prefix=$HOME/.local build && meson install -C build`
-- `xfce4-panel -r` 重载 → "添加插件"列表出现 Calendar
+- `xfce4-panel -r` 重载 → "添加插件"列表出现 StarCal
 - 手测：时间显示 / 主格式切换 / tooltip 另一格式 / 点击弹窗开关与定位 / 设置重启面板后保留 / 多实例互不影响 / `LANG=zh_CN` 界面中文
 - 当前会话非 Xfce 时，改用嵌套 X（Xephyr + xfwm4 + xfce4-panel）验证
 

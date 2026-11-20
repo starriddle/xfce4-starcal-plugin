@@ -1,15 +1,17 @@
-# xfce4-calendar-plugin 设计文档
+# xfce4-starcal-plugin 设计文档
 
 > 版本 v1.0（2026-11-04）｜状态：待用户确认
 > 配套文档：[requirements.md](requirements.md)（需求）、[plan.md](plan.md)（计划）
 
 ## 1. 总体架构
 
-插件以共享库 `libcalendar.so` 形式被 xfce4-panel 加载进面板进程，遵循 libxfce4panel 插件 API。
+插件以共享库 `libstarcal.so` 形式被 xfce4-panel 加载进面板进程，遵循 libxfce4panel 插件 API。
+
+**2026-11-20 改名**：用户定名 StarCal/星历，项目名与插件 id 由 xfce4-calendar-plugin 更名 xfce4-starcal-plugin（显示名 msgid "StarCal"、中文"星历"；仅外层身份——内部 Cal*/cal_ 标识符与 calendar-*.c 源文件名保持不变；节日数据目录随名更替，零旧目录兼容，不自动迁移）。
 
 ```
 xfce4-panel (GTK3 进程)
- └─ libcalendar.so
+ └─ libstarcal.so
      └─ plugin.c  ——— 插件入口：注册 / 生命周期 / 多实例
          │
          ├── PanelButton      面板按钮视图（时间文本、tooltip）
@@ -32,10 +34,10 @@ xfce4-panel (GTK3 进程)
 ## 2. 目录结构与模块职责
 
 ```
-xfce4-calendar-plugin/
+xfce4-starcal-plugin/
 ├── meson.build                  # 构建（deps: gtk+-3.0, libxfce4panel-2.0, libxfce4ui-2, libxfconf-0）
 ├── data/
-│   └── calendar.desktop.in      # 插件描述（X-XFCE-Module=calendar, X-XFCE-Unique=false）
+│   └── starcal.desktop.in      # 插件描述（X-XFCE-Module=starcal, X-XFCE-Unique=false）
 ├── panel-plugin/                # 面板侧：入口 + 视图 + 设置
 │   ├── plugin.c                 #   注册与生命周期（construct / mode / size / free / save / configure）
 │   ├── panel-button.{c,h}       #   面板按钮 widget
@@ -61,7 +63,7 @@ xfce4-calendar-plugin/
 - 入口使用 libxfce4panel 宏：`XFCE_PANEL_PLUGIN_REGISTER_FUNCTION(calendar_construct)`。
 - `calendar_construct(XfcePanelPlugin *)` 创建实例对象 `CalendarPlugin`，持有全部状态（设置模型、视图、弹窗），并连接面板回调：`size-changed`、`mode-changed`（横/竖排）、`orientation-changed`、`configure-plugin`（设置入口）、`save`（退出前落盘）、`free-data`（销毁）。
 - 多实例：desktop 文件 `X-XFCE-Unique=false`；每个实例独立构造，互不共享状态。
-- **移除实例（2026-11-08 用户需求，已核对面板源码）**：用户从面板移除插件 → 面板先发 `removed` 信号（插件自清机会）→ 随后对 `/plugins/plugin-N` **递归 reset**（`panel-application.c` `panel_application_plugin_delete_config`，含字符串数组）并删 rc 文件 → **实例配置自动清除、重新添加即默认设置**；前提 = 插件设置存于面板频道（§3.7 迁移后自动满足，插件零清理代码）。面板正常退出/重启不走此路径，设置照常保留。插件在 property base 之外的数据仅有用户节日数据目录 `~/.config/xfce4-calendar-plugin/festivals/`（§3.15，2026-11-08 用户指定）——跨实例共享、面板清理范围之外、插件亦不清理 → 不随移除丢失。
+- **移除实例（2026-11-08 用户需求，已核对面板源码）**：用户从面板移除插件 → 面板先发 `removed` 信号（插件自清机会）→ 随后对 `/plugins/plugin-N` **递归 reset**（`panel-application.c` `panel_application_plugin_delete_config`，含字符串数组）并删 rc 文件 → **实例配置自动清除、重新添加即默认设置**；前提 = 插件设置存于面板频道（§3.7 迁移后自动满足，插件零清理代码）。面板正常退出/重启不走此路径，设置照常保留。插件在 property base 之外的数据仅有用户节日数据目录 `~/.config/xfce4-starcal-plugin/festivals/`（§3.15，2026-11-08 用户指定；2026-11-20 随改名更名，零旧目录兼容）——跨实例共享、面板清理范围之外、插件亦不清理 → 不随移除丢失。
 - 具体宏与回调签名以系统安装的 `libxfce4panel` 头文件为准（实现时对照）。
 
 ### 3.2 时间源（core/clock）
@@ -241,7 +243,7 @@ typedef struct
 - 注：原 `traditional-enabled` 独立开关取消（合并进下拉），阶段 3 未发布故直接改 schema。
 
 ### 3.13 多语言（i18n）
-- gettext：`GETTEXT_PACKAGE=xfce4-calendar-plugin`；`po/LINGUAS`（首批 `zh_CN`）、`po/POTFILES.in`。
+- gettext：`GETTEXT_PACKAGE=xfce4-starcal-plugin`；`po/LINGUAS`（首批 `zh_CN`）、`po/POTFILES.in`。
 - meson `i18n` 模块：`i18n.gettext()` 合并 pot；desktop 文件用 `i18n.merge_file()` 本地化。
 - 面板"添加插件"列表中的显示名/注释来自 desktop 文件，同样可翻译。
 - 阶段 3 新增翻译串：节日名、历法显示名、设置区块标题（"传统历法"、"周起始"）、星期表头（取自 locale 的 %a 生成，不硬编码）。
@@ -263,7 +265,7 @@ typedef struct
 `new-festivals.conf.template`）；**6 个 `chinese-*.conf`（传统节日/现代
 纪念/法定假日 2026+2027/HKO 节气/寿星节气）为扩展数据**，源码
 `data-extra/festivals/` 供用户下载后放入用户目录
-（`~/.config/xfce4-calendar-plugin/festivals/`），加载器自动发现，
+（`~/.config/xfce4-starcal-plugin/festivals/`），加载器自动发现，
 两级覆盖/热重载/custom 保护语义不变；**一切类别默认停用（除 custom
 恒启用恒最前、不受列表约束）**（阶段 9 批次 C 用户定夺：用户目录来源
 与内置来源一视同仁，须在节日选择列表显式启用）。
@@ -372,8 +374,8 @@ enable = false
 - **custom.conf**：仅用户目录下识别该固定文件名；其条目默认最高优先级、无 enabled 键、**免疫隐藏条目**，date-detail 节日行中标注"自定义"。
 
 **目录与加载（XDG 两级，扩展名统一 `.conf`；注释：仅 `#` 且须独占一行——GLib 2.84+ 已移除 `;` 注释与行尾注释支持，键值行尾文字会被并入值，数据文件编写时严禁）**：
-- 系统级：`$datadir/xfce4-calendar-plugin/festivals/`（随插件安装的首批数据：`chinese-traditional-festival.conf`、`chinese-modern-observance.conf`、`chinese-statutory-holidays-2026.conf` 等）
-- 用户级：`~/.config/xfce4-calendar-plugin/festivals/`（**2026-11-08 用户指定迁移**：手工编辑的节日数据属配置而非程序数据，按 XDG 语义归配置目录；**末层目录名与内置数据目录 `$datadir/xfce4-calendar-plugin/festivals/` 同名**（用户要求一致）；该目录在面板移除插件的清理范围之外——面板只清自身频道 property base 与 rc 文件——插件亦不做清理，**多实例共享、移除不丢**。原 `~/.local/share/xfce4-calendar-plugin/festivals/` 弃用，**首次运行一次性自动迁移**：旧目录存在且新目录不存在 → 整体移动（含模板与用户文件）。**首次运行创建模板文件**：`custom.conf.template`——隐藏写法与自定义条目示例；`new-festivals.conf.template`——新建节日类型的完整范例（**2026-11-08 由 new-special-days.conf.template 更名**）；用户复制为 `.conf` 或去掉 `.template` 后缀即生效；插件升级不覆盖已有用户文件）
+- 系统级：`$datadir/xfce4-starcal-plugin/festivals/`（阶段 9 起仅装国际日 `international-days.conf` 与两个 `.template` 初始化模板；中文节日/节气/法定假日为扩展数据）
+- 用户级：`~/.config/xfce4-starcal-plugin/festivals/`（**2026-11-08 用户指定迁移**：手工编辑的节日数据属配置而非程序数据，按 XDG 语义归配置目录；**末层目录名与内置数据目录 `$datadir/xfce4-starcal-plugin/festivals/` 同名**（用户要求一致）；该目录在面板移除插件的清理范围之外——面板只清自身频道 property base 与 rc 文件——插件亦不做清理，**多实例共享、移除不丢**。原 `~/.local/share/xfce4-calendar-plugin/festivals/` 弃用（一次性迁移机制已于 2026-11-20 改名时删除——零旧目录兼容，改名前目录由用户手动移动）。**首次运行创建模板文件**：`custom.conf.template`——隐藏写法与自定义条目示例；`new-festivals.conf.template`——新建节日类型的完整范例（**2026-11-08 由 new-special-days.conf.template 更名**）；用户复制为 `.conf` 或去掉 `.template` 后缀即生效；插件升级不覆盖已有用户文件）
 - **加载器仅读 `*.conf`**，`.template` 模板文件完全不被解析（用户确认，彻底避免误读）
 - **空类型不入列表**：解析后既无节日条目也无隐藏条目的类型，不进入设置的类型列表（用户自建与应用预设同等适用——类型文件被删空后列表不留空壳）；custom.conf 为特殊源，不适用此规则
 - `GFileMonitor` 监视目录，`*.conf` 文件变更热重载，副行/详情即时刷新
@@ -695,7 +697,7 @@ enable = false
 
 **弹窗字体（`/popup-font` + `/popup-font-enabled`）**：设置行在弹窗布局板块第一行（未勾选 = 系统默认字体和大小）。应用 = 每实例 `GtkCssProvider` 挂弹窗窗口自身 StyleContext（后代级联、多实例互不干扰；未启用载入空规则整体回退主题）：`#calendar-popup` = 基准字体/字号（family/size/style/weight 按需，非默认才写 style/weight）；`.cal-big` = 基准 **+2**（年月标签、今日按钮，calendar-grid 加类，未启用时无匹配规则 = 主题默认）；`.cal-sub` = 基准 **−2**（特异性压过静态表 80% 规则）。字号取 Pango 描述串（点数 → pt、绝对尺寸 → px）。没有特别说明的弹窗文本一律基准字号（含选择器 popover 等后代）。
 
-**顶部信息行与展示语言（`/language`）**：对话框内容最顶一行——左 = 插件名+版本（`_("Calendar")` + 新 `PLUGIN_VERSION` 宏）；右 = `语言：` + 下拉（选项 = `默认（实际生效语言）` 动态标签 + 语言表逐项〔母语名硬编码不翻译；表与 po/LINGUAS 同步维护，首批 zh_CN/English〕）。应用机制 = `core/i18n`（无 GTK 依赖）：构造期保存系统 `LANG`/`LANGUAGE` env 与语言链快照；显式语言覆盖 env 并 `setlocale(LC_ALL)` 候选（zh_CN 逐候选、en = C.UTF-8 保底必成功）；默认态恢复快照（系统语言不受支持时 gettext 自动回退英文 msgid）。**语言生命周期（用户定夺）**：添加插件 = 无键 → 默认；选择后 xfconf 持久化；插件重载（面板重启/重登录）构造期读键应用维持；移除重加（出厂商路径）回默认。**进程模型**：desktop `X-XFCE-Internal=false` → 插件独占 wrapper 进程（每实例一进程），env/setlocale 改动不外溢面板与其他插件，多实例语言各自独立。运行期生效链 = `notify::language` → 应用 locale → `cal_festival_data_reload()`（既有 API；类别/节日本地化名按新 locale 重解析，"reloaded" 信号带动网格/右栏刷新）→ 弹窗开着按布局重建路径整面板重建 → 面板按钮强制重渲染（`cal_panel_button_refresh`，%A 等随 LC_TIME）→ 设置对话框 idle 销毁重建（owner 槽位机制；notify 派生自对话框控件信号，销毁推迟到信号链之外）。
+**顶部信息行与展示语言（`/language`）**：对话框内容最顶一行——左 = 插件名+版本（`_("StarCal")` + 新 `PLUGIN_VERSION` 宏）；右 = `语言：` + 下拉（选项 = `默认（实际生效语言）` 动态标签 + 语言表逐项〔母语名硬编码不翻译；表与 po/LINGUAS 同步维护，首批 zh_CN/English〕）。应用机制 = `core/i18n`（无 GTK 依赖）：构造期保存系统 `LANG`/`LANGUAGE` env 与语言链快照；显式语言覆盖 env 并 `setlocale(LC_ALL)` 候选（zh_CN 逐候选、en = C.UTF-8 保底必成功）；默认态恢复快照（系统语言不受支持时 gettext 自动回退英文 msgid）。**语言生命周期（用户定夺）**：添加插件 = 无键 → 默认；选择后 xfconf 持久化；插件重载（面板重启/重登录）构造期读键应用维持；移除重加（出厂商路径）回默认。**进程模型**：desktop `X-XFCE-Internal=false` → 插件独占 wrapper 进程（每实例一进程），env/setlocale 改动不外溢面板与其他插件，多实例语言各自独立。运行期生效链 = `notify::language` → 应用 locale → `cal_festival_data_reload()`（既有 API；类别/节日本地化名按新 locale 重解析，"reloaded" 信号带动网格/右栏刷新）→ 弹窗开着按布局重建路径整面板重建 → 面板按钮强制重渲染（`cal_panel_button_refresh`，%A 等随 LC_TIME）→ 设置对话框 idle 销毁重建（owner 槽位机制；notify 派生自对话框控件信号，销毁推迟到信号链之外）。
 
 **批次**（通用流程同前）：
 
@@ -773,10 +775,10 @@ enable = false
 
 - meson 顶层声明依赖（pkg-config）：`gtk+-3.0`、`libxfce4panel-2.0`、`libxfce4ui-2`、`libxfconf-0`；阶段 3 追加 `icu-i18n`（libicu-dev 已在阶段 0 随传递依赖装好，无需新装）。
 - **版本策略（已确认）：Xfce 各库依赖严格 pin `>= 4.20.0`**，与运行环境要求 Xfce 4.20+ 完全对齐；4.18 及更早系统从构建阶段即不允许。注：本项目只使用 4.14+ 稳定插件 API，二进制在 4.18 上"预期可运行"，但不承诺、不测试、不支持。
-- 目标：`shared_module('calendar', ...)` → `libcalendar.so`；desktop 经 merge_file 安装。
+- 目标：`shared_module('starcal', ...)` → `libstarcal.so`；desktop 经 merge_file 安装。
 - **开发期安装**：`meson setup --prefix=$HOME/.local build`。产物落位：
-  - `$HOME/.local/lib/xfce4/panel/plugins/libcalendar.so`
-  - `$HOME/.local/share/xfce4/panel/plugins/calendar.desktop`
+  - `$HOME/.local/lib/xfce4/panel/plugins/libstarcal.so`
+  - `$HOME/.local/share/xfce4/panel/plugins/starcal.desktop`
 - 面板会同时搜索用户级与系统级插件目录，用户级安装可免 sudo 且删除即回退；`X-XFCE-Module-Path` 由 meson 按前缀生成。
 
 ## 5. 依赖政策

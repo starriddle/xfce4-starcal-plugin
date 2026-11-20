@@ -1,9 +1,9 @@
-# zh_CN translations for xfce4-calendar-plugin.
+# zh_CN translations for xfce4-starcal-plugin.
 # Copyright (C) 2026 THE PACKAGE'S COPYRIGHT HOLDER
-# This file is distributed under the same license as the xfce4-calendar-plugin package.
+# This file is distributed under the same license as the xfce4-starcal-plugin package.
 msgid ""
 msgstr ""
-"Project-Id-Version: xfce4-calendar-plugin 0.1.0\n"
+"Project-Id-Version: xfce4-starcal-plugin 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-11-20 23:23+0800\n"
 "PO-Revision-Date: 2026-11-04 03:00+0800\n"
@@ -16,8 +16,8 @@ msgstr ""
 "Plural-Forms: nplurals=1; plural=0;\n"
 
 #: panel-plugin/settings-dialog.c:143 panel-plugin/settings-dialog.c:1151
-msgid "Calendar"
-msgstr "日历"
+msgid "StarCal"
+msgstr "星历"
 
 #: panel-plugin/settings-dialog.c:153
 #, c-format
