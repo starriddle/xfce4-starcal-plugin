@@ -118,65 +118,6 @@ calendar_on_save (XfcePanelPlugin *panel_plugin,
     (void) plugin;
 }
 
-/* ── 右键菜单语言：恒随面板语言（2026-11-21）──────────────────── */
-
-/* wrapper 进程的翻译域 = 面板项目名（上游 meson project('xfce4-panel')，
- * wrapper main 启动时 xfce_textdomain 设为默认域，后被本插件 construct
- * 覆盖） */
-#define CAL_PANEL_TEXTDOMAIN "xfce4-panel"
-
-/* 右键菜单条目（名字/属性/关于/移除等）在 wrapper 进程内于首次弹出时
- * 构建并缓存，文案 = 构建瞬间的默认翻译域 + locale。而那一刻两者都已
- * 被本插件改写：默认域被 construct 的 xfce_textdomain 改设为本插件包
- * （我们的 _() 串依赖此态），locale 被实例语言切换——面板条目串不在
- * 本插件 mo 内 → 恒回退英文 msgid（实测中文模式下菜单条目同样是英文，
- * 既有缺陷）。菜单是"面板眼中的插件身份"，语义上应恒随面板语言
- * （面板重启 = wrapper 重启 = 菜单重建，快照即当时面板语言，自洽）。
- * 修复 = 与面板类处理器同条件的按下事件上，先恢复面板域 + 系统 locale
- * 快照（菜单以面板语言构建），类闭包跑完再恢复实例语言的域与 locale。
- * button-press-event 为 G_SIGNAL_RUN_LAST：普通连接先于类闭包，
- * connect_after 后于类闭包。注意：未来若经 xfce_panel_plugin_menu_
- * insert_item 加本插件自定义条目，须在该窗口内构建或 dgettext 指定
- * 本插件域，否则同样回退英文。 */
-static gboolean
-calendar_menu_press_matches (GdkEventButton *event)
-{
-    guint modifiers = event->state & gtk_accelerator_get_default_mod_mask ();
-
-    /* 与 xfce_panel_plugin_button_press_event 的建菜单条件一致 */
-    return event->button == 3
-        || (event->button == 1 && modifiers == GDK_CONTROL_MASK);
-}
-
-static gboolean
-calendar_on_menu_press_begin (GtkWidget *widget,
-                              GdkEventButton *event,
-                              CalendarPlugin *plugin)
-{
-    (void) widget;
-    (void) plugin;
-
-    if (!calendar_menu_press_matches (event))
-        return FALSE;
-    textdomain (CAL_PANEL_TEXTDOMAIN);
-    cal_i18n_apply_language (NULL);     /* 恢复系统快照 = 面板语言 */
-    return FALSE;
-}
-
-static gboolean
-calendar_on_menu_press_end (GtkWidget *widget,
-                            GdkEventButton *event,
-                            CalendarPlugin *plugin)
-{
-    (void) widget;
-
-    if (!calendar_menu_press_matches (event))
-        return FALSE;
-    textdomain (GETTEXT_PACKAGE);
-    cal_i18n_apply_language (cal_settings_store_get_language (plugin->store));
-    return FALSE;
-}
-
 static void
 calendar_on_free_data (XfcePanelPlugin *panel_plugin,
                        CalendarPlugin *plugin)
@@ -239,12 +180,6 @@ calendar_construct (XfcePanelPlugin *panel_plugin)
                       G_CALLBACK (calendar_on_save), plugin);
     g_signal_connect (G_OBJECT (panel_plugin), "configure-plugin",
                       G_CALLBACK (calendar_on_configure), plugin);
-
-    /* 右键菜单恒随面板语言（见 calendar_on_menu_press_begin 注释） */
-    g_signal_connect (G_OBJECT (panel_plugin), "button-press-event",
-                      G_CALLBACK (calendar_on_menu_press_begin), plugin);
-    g_signal_connect_after (G_OBJECT (panel_plugin), "button-press-event",
-                            G_CALLBACK (calendar_on_menu_press_end), plugin);
 
     /* 面板菜单加入"属性"入口 */
     xfce_panel_plugin_menu_show_configure (panel_plugin);
