@@ -550,7 +550,7 @@ cal_settings_store_class_init (CalSettingsStoreClass *klass)
         g_param_spec_string ("festival-format-mode", NULL, NULL, MODE_DEFAULT,
                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
     cal_settings_store_props[PROP_WEATHER_SOURCE] =
-        g_param_spec_string ("weather-source", NULL, NULL, "open-meteo",
+        g_param_spec_string ("weather-source", NULL, NULL, "cma",
                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
     cal_settings_store_props[PROP_WEATHER_CITY] =
         g_param_spec_string ("weather-city", NULL, NULL, "",
@@ -601,7 +601,7 @@ cal_settings_store_init (CalSettingsStore *store)
     store->calendar_format_mode = g_strdup (MODE_DEFAULT);
     store->festival_format = g_strdup ("");
     store->festival_format_mode = g_strdup (MODE_DEFAULT);
-    store->weather_source = g_strdup ("open-meteo");
+    store->weather_source = g_strdup ("cma");
     store->weather_city = g_strdup ("");
     store->worldclock_cities = g_strdup ("");
     store->worldclock_per_row = 1;
@@ -1005,7 +1005,7 @@ cal_settings_store_get_default_date_format (void)
 const gchar *
 cal_settings_store_get_weather_source (CalSettingsStore *store)
 {
-    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), "open-meteo");
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), "cma");
     return store->weather_source;
 }
 

@@ -536,6 +536,58 @@ cal_settings_dialog_week_start_changed (GtkComboBox *combo,
         cal_settings_store_set_week_start (dialog->store, active);
 }
 
+/* 滚轮悬停下拉框：不切换选项，改为滚动设置页（2026-11-21 用户定夺）。
+ * GtkComboBox 默认在 scroll-event 类闭包里切选项——实例处理器先于类
+ * 闭包运行，返回 TRUE 拦截后手动驱动祖先 GtkScrolledWindow 纵向步进，
+ * 使滚轮"只作用于设置页面滑动"。下拉列表打开时事件走弹出窗口，
+ * 列表滚动不受影响 */
+static gboolean
+cal_settings_dialog_combo_scroll_to_page (GtkWidget *widget,
+                                          GdkEventScroll *event,
+                                          gpointer user_data)
+{
+    GtkWidget *sw = gtk_widget_get_ancestor (widget, GTK_TYPE_SCROLLED_WINDOW);
+    GtkAdjustment *vadj;
+    gdouble step, value, delta;
+
+    (void) user_data;
+
+    if (!GTK_IS_SCROLLED_WINDOW (sw))
+        return TRUE;                    /* 无滚动容器：仅拦截切换 */
+
+    vadj = gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (sw));
+    step = gtk_adjustment_get_step_increment (vadj);
+    value = gtk_adjustment_get_value (vadj);
+    if (event->direction == GDK_SCROLL_UP)
+        delta = -1.0;
+    else if (event->direction == GDK_SCROLL_DOWN)
+        delta = 1.0;
+    else
+        delta = event->delta_y;         /* 触摸板平滑滚动 */
+
+    gtk_adjustment_set_value (vadj,
+                              CLAMP (value + delta * step,
+                                     gtk_adjustment_get_lower (vadj),
+                                     gtk_adjustment_get_upper (vadj) -
+                                     gtk_adjustment_get_page_size (vadj)));
+    return TRUE;
+}
+
+/* 深度遍历：为对话框内全部下拉框接上"滚轮滚动页面" */
+static void
+cal_settings_dialog_combo_scroll_walk (GtkWidget *widget, gpointer user_data)
+{
+    (void) user_data;
+
+    if (GTK_IS_COMBO_BOX (widget))
+        g_signal_connect (G_OBJECT (widget), "scroll-event",
+                          G_CALLBACK (cal_settings_dialog_combo_scroll_to_page),
+                          NULL);
+    if (GTK_IS_CONTAINER (widget))
+        gtk_container_forall (GTK_CONTAINER (widget),
+                              cal_settings_dialog_combo_scroll_walk, NULL);
+}
+
 /* 周起始行：统一网格 col 2 文案（右对齐挨着下拉）+ col 3 下拉 */
 static void
 cal_settings_dialog_build_week_start (CalSettingsDialog *dialog,
@@ -1415,7 +1467,10 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
         gtk_grid_attach (GTK_GRID (grid), spacer, 0, 23, 4, 1);
         gtk_grid_attach (GTK_GRID (grid), hdr, 0, 24, 4, 1);
 
-        /* 天气源：col 1 文案 + col 2-3 下拉（预置公开源，id 持久化） */
+        /* 天气源：col 1 文案 + col 2-3 下拉（预置公开源，id 持久化；
+         * CMA = 中国气象局，用户定夺列首位并作默认） */
+        gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (source_combo),
+                                   "cma", "CMA");
         gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (source_combo),
                                    "open-meteo", "Open-Meteo");
         gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (source_combo),
@@ -1464,6 +1519,11 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
         gtk_widget_set_vexpand (scroll, TRUE);
         gtk_box_pack_start (GTK_BOX (content), scroll, TRUE, TRUE, 0);
     }
+
+    /* 全部装配完成后遍历：下拉框滚轮 = 滚动设置页（含 feature 块内
+     * 下拉框与占位开关关闭时未创建的语言下拉——后者自然缺席） */
+    gtk_container_forall (GTK_CONTAINER (content),
+                          cal_settings_dialog_combo_scroll_walk, NULL);
 
     {
         /* 分割线颜色 = 弹窗边框色 @borders（不硬编码，适配亮暗主题；
