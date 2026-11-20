@@ -79,7 +79,7 @@ cal_settings_dialog_sync_week_start (CalSettingsDialog *dialog)
                               cal_settings_store_get_week_start (dialog->store));
 }
 
-/* ── 顶部信息行（阶段 10）：插件名+版本（左）| 语言选择（右） ────── */
+/* ── 顶部信息行（阶段 10）：版本+作者链接（左）| 语言选择（右） ─── */
 
 /* 组合框 id："default" = 默认（系统语言）；否则语言表 code */
 #define LANG_ID_DEFAULT "default"
@@ -124,28 +124,61 @@ cal_settings_dialog_sync_language (CalSettingsDialog *dialog)
     dialog->updating--;
 }
 
-/* 顶部信息行构建：左 = 插件名+版本；右 = 语言标签 + 下拉（默认态标签
- * 动态显示实际生效语言，如"默认（简体中文）"；系统语言不受支持时
- * gettext 自动回退英文，标签显示 Default (English)） */
+/* 项目主页（信息行作者名链接目标）：中文语境开 Gitee 主仓，英文语境
+ * 开 GitHub 同名仓库（2026-11-21 用户定夺） */
+#define CAL_PROJECT_URL_GITEE  "https://gitee.com/starriddle/xfce4-starcal-plugin"
+#define CAL_PROJECT_URL_GITHUB "https://github.com/starriddle/xfce4-starcal-plugin"
+
+/* 顶部信息行构建：左 = 版本段 + 作者段（作者名可点击，按当前生效语言
+ * 开 Gitee/GitHub 项目页；语言切换经对话框 idle 重建随之更新）；右 =
+ * 语言标签 + 下拉（默认态标签动态显示实际生效语言，如"默认（简体中文）"；
+ * 系统语言不受支持时 gettext 自动回退英文，标签显示 Default (English)） */
 static GtkWidget *
 cal_settings_dialog_build_info_row (CalSettingsDialog *dialog)
 {
     GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 8);
-    GtkWidget *name_label;
+    GtkWidget *ver_label;
+    GtkWidget *author_label;
     GtkWidget *lang_label;
     GtkWidget *combo;
     const CalI18nLanguage *effective;
     const CalI18nLanguage *langs;
-    gchar *name_text;
+    const gchar *lang;
+    gboolean is_en;
+    gchar *text;
     gchar *default_label;
     gsize n, i;
 
-    name_text = g_strdup_printf ("%s %s", _ ("StarCal"), PLUGIN_VERSION);
-    name_label = gtk_label_new (name_text);
-    gtk_widget_set_halign (name_label, GTK_ALIGN_START);
-    gtk_widget_set_valign (name_label, GTK_ALIGN_CENTER);
-    gtk_box_pack_start (GTK_BOX (row), name_label, FALSE, FALSE, 0);
-    g_free (name_text);
+    /* 当前生效语言码：store 覆盖优先，默认态 = 系统语言链命中（无命中
+     * 按英文，与 gettext 回退约定一致）；作者链接随之选 GitHub/Gitee */
+    effective = cal_i18n_effective_default ();
+    lang = cal_settings_store_get_language (dialog->store);
+    is_en = g_strcmp0 (lang != NULL && *lang != '\0' ? lang
+                      : effective != NULL ? effective->code : "en",
+                       "en") == 0;
+
+    /* 版本段：zh=版本 0.1.0 / en=Ver 0.1.0 */
+    text = g_strdup_printf (_ ("Ver %s"), PLUGIN_VERSION);
+    ver_label = gtk_label_new (text);
+    gtk_widget_set_halign (ver_label, GTK_ALIGN_START);
+    gtk_widget_set_valign (ver_label, GTK_ALIGN_CENTER);
+    gtk_box_pack_start (GTK_BOX (row), ver_label, FALSE, FALSE, 0);
+    g_free (text);
+
+    /* 作者段：前缀 zh=作者 / en=Author；作者名 = 链接（GtkLabel 默认经
+     * gtk_show_uri 开浏览器） */
+    text = g_strdup_printf ("%s <a href=\"%s\">%s</a>", _ ("Author"),
+                            is_en ? CAL_PROJECT_URL_GITHUB
+                                  : CAL_PROJECT_URL_GITEE,
+                            is_en ? "starriddle@Github" : "starriddle@Gitee");
+    author_label = gtk_label_new (NULL);
+    gtk_label_set_markup (GTK_LABEL (author_label), text);
+    /* 访问后不变访问态颜色（信息行观感稳定） */
+    gtk_label_set_track_visited_links (GTK_LABEL (author_label), FALSE);
+    gtk_widget_set_halign (author_label, GTK_ALIGN_START);
+    gtk_widget_set_valign (author_label, GTK_ALIGN_CENTER);
+    gtk_box_pack_start (GTK_BOX (row), author_label, FALSE, FALSE, 0);
+    g_free (text);
 
     combo = gtk_combo_box_text_new ();
     dialog->language_combo = combo;
