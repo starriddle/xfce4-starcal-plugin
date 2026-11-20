@@ -466,26 +466,18 @@ cal_settings_dialog_section_header (const gchar *title)
 
 /* ── 阶段 3 区块：周起始 + 日历布局（design.md §3.8/§3.12/§3.19） ── */
 
+/* 每次调用按当前 locale 重新生成（不缓存）：语言切换走对话框销毁重建，
+ * 若一次性缓存则重建仍读首次构建时的旧语言（实际踩过） */
 static const gchar *
 cal_settings_dialog_weekday_name (gint index)   /* index 0..6 = 周日..周六 */
 {
-    static gchar names[7][64];
-    static gboolean filled = FALSE;
-    gint i;
+    static gchar name[64];
+    GDate *date = g_date_new_dmy (18, G_DATE_JANUARY, 2026);   /* 周日 */
 
-    if (!filled)
-    {
-        for (i = 0; i <= 6; i++)
-        {
-            GDate *date = g_date_new_dmy (18, G_DATE_JANUARY, 2026);   /* 周日 */
-
-            g_date_add_days (date, i);
-            g_date_strftime (names[i], sizeof (names[i]), "%A", date);
-            g_date_free (date);
-        }
-        filled = TRUE;
-    }
-    return names[index];
+    g_date_add_days (date, index);
+    g_date_strftime (name, sizeof (name), "%A", date);
+    g_date_free (date);
+    return name;
 }
 
 static void
