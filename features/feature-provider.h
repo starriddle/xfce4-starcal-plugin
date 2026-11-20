@@ -48,8 +48,12 @@ struct _CalFeature
     const CalPopupModule *(*get_popup_modules) (gsize *n);        /* 该功能贡献的模块集 */
     gchar     *(*get_day_text)    (CalSettingsStore *store, GDateTime *day); /* 网格每日格副行文本 */
     GtkWidget *(*create_settings_block) (CalSettingsStore *store);   /* 设置对话框内容块 */
-    GtkWidget *(*create_settings_row)   (CalSettingsStore *store);   /* 可选（阶段 6 U-1）：
-                                          * "月历面板"块内的单行控件；NULL = 无 */
+    void (*create_settings_row) (CalSettingsStore *store, GtkGrid *grid, gint row);
+                                  /* 可选（阶段 6 U-1）："月历面板"统一网格
+                                   * 内挂一行；NULL = 无。列语义（2026-11-21
+                                   * 对齐改版，跨板块列宽只在单一 Grid 内
+                                   * 生效）：col 0 = 勾选指示器、col 1 = 文案
+                                   * （halign START）、col 2-3 = 控件 */
 };
 
 /*

@@ -454,7 +454,9 @@ cal_settings_dialog_build_font_row (CalSettingsDialog *dialog,
     gtk_grid_attach (grid, state->check, 0, row, 1, 1);
 
     title_label = gtk_label_new (title);
-    gtk_widget_set_halign (title_label, GTK_ALIGN_END);
+    /* 统一列语义（2026-11-21 对齐改版）：col 1 文案一律左对齐，与勾选框
+     * 文案（col 1）及跨板块文案对齐 */
+    gtk_widget_set_halign (title_label, GTK_ALIGN_START);
     gtk_grid_attach (grid, title_label, 1, row, 1, 1);
 
     /* 默认字体：取面板部件样式（面板偏好里的字体即按钮实际默认） */
@@ -530,10 +532,11 @@ cal_settings_dialog_week_start_changed (GtkComboBox *combo,
         cal_settings_store_set_week_start (dialog->store, active);
 }
 
-static GtkWidget *
-cal_settings_dialog_build_week_start (CalSettingsDialog *dialog)
+/* 周起始行：统一网格 col 2 文案 + col 3 下拉（对齐改版 2026-11-21） */
+static void
+cal_settings_dialog_build_week_start (CalSettingsDialog *dialog,
+                                      GtkGrid *grid, gint row)
 {
-    GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
     GtkWidget *label = gtk_label_new (_ ("Week starts on:"));
     GtkWidget *combo = gtk_combo_box_text_new ();
     gint i;
@@ -547,9 +550,9 @@ cal_settings_dialog_build_week_start (CalSettingsDialog *dialog)
     g_signal_connect (G_OBJECT (combo), "changed",
                       G_CALLBACK (cal_settings_dialog_week_start_changed), dialog);
 
-    gtk_box_pack_start (GTK_BOX (row), label, FALSE, FALSE, 0);
-    gtk_box_pack_start (GTK_BOX (row), combo, FALSE, FALSE, 0);
-    return row;
+    gtk_widget_set_halign (label, GTK_ALIGN_START);
+    gtk_grid_attach (grid, label, 2, row, 1, 1);
+    gtk_grid_attach (grid, combo, 3, row, 1, 1);
 }
 
 /* 年月标签格式改版为 format-row 双态（验收调整批次 F3/F4：默认 "%Y %B"，
@@ -1215,9 +1218,16 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     gtk_box_pack_start (GTK_BOX (body),
                         cal_settings_dialog_section_header (_ ("Panel label")),
                         FALSE, FALSE, 0);
+    /* 统一网格（2026-11-21 对齐改版）：①面板标签 / ②弹窗布局 / ③月历面板
+     * 三块并入单一 Grid——跨板块列宽均分只在单一 Grid 内生效（世界时钟
+     * 对齐三轮教训），列语义 = col 0 勾选指示器 / col 1 文案（一律
+     * halign START）/ col 2-3 控件；每行勾选框指示器、文案与跨板块控件
+     * x 恒对齐。grid hexpand = 伸展至正文宽（与弹窗布局树块对齐），多余
+     * 宽由 col 3 的 hexpand 输入框与 span 2-3 的 hexpand 下拉吸收 */
     grid = gtk_grid_new ();
     gtk_grid_set_row_spacing (GTK_GRID (grid), 6);
     gtk_grid_set_column_spacing (GTK_GRID (grid), 8);
+    gtk_widget_set_hexpand (grid, TRUE);
     cal_settings_dialog_build_font_row (dialog, GTK_GRID (grid), 0,
                                         _ ("Panel font:"),
                                         "panel-font", "panel-font-enabled");
@@ -1227,14 +1237,17 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
                                 "label-format", "label-format-mode",
                                 cal_settings_store_get_default_format (),
                                 GTK_GRID (grid), 1, NULL);
-    /* 显示提示（阶段 10：勾选框补文案，自提示格式行拆出单列一行） */
+    /* 显示提示（阶段 10 自提示格式行拆出单列一行）：裸勾选框 col 0 + 文案
+     * col 1（对齐改版——勾选指示器与各行文案统一列位，形态同字体行） */
     {
-        GtkWidget *check = gtk_check_button_new_with_label (_ ("Show tooltip"));
+        GtkWidget *check = gtk_check_button_new ();
+        GtkWidget *label = gtk_label_new (_ ("Show tooltip"));
 
         gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (check),
                                       cal_settings_store_get_tooltip_enabled (dialog->store));
-        gtk_widget_set_halign (check, GTK_ALIGN_START);
-        gtk_grid_attach (GTK_GRID (grid), check, 1, 2, 1, 1);
+        gtk_widget_set_halign (label, GTK_ALIGN_START);
+        gtk_grid_attach (GTK_GRID (grid), check, 0, 2, 1, 1);
+        gtk_grid_attach (GTK_GRID (grid), label, 1, 2, 1, 1);
         g_signal_connect (G_OBJECT (check), "toggled",
                           G_CALLBACK (cal_settings_dialog_tooltip_toggled),
                           dialog);
@@ -1244,6 +1257,64 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
                                 "tooltip-format", "tooltip-format-mode",
                                 cal_settings_store_get_default_tooltip_format (),
                                 GTK_GRID (grid), 3, NULL);
+
+    /* ② 弹窗布局（标题与内容块挂入统一网格，span 4 保持整行宽） */
+    {
+        GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Popup layout"));
+        GtkWidget *spacer = gtk_label_new (NULL);
+
+        /* 空行（批 R3 公式：行高 + 前后各 6px 行间距） */
+        gtk_widget_set_size_request (spacer, -1,
+                                     dialog->section_row_height);
+        gtk_grid_attach (GTK_GRID (grid), spacer, 0, 4, 4, 1);
+        gtk_grid_attach (GTK_GRID (grid), hdr, 0, 5, 4, 1);
+        gtk_grid_attach (GTK_GRID (grid),
+                         cal_settings_dialog_build_layout (dialog),
+                         0, 6, 4, 1);
+    }
+
+    /* ③ 月历面板（标题挂入统一网格） */
+    {
+        GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Month calendar"));
+        GtkWidget *spacer = gtk_label_new (NULL);
+        GtkWidget *wn_check = gtk_check_button_new ();
+        GtkWidget *wn_label = gtk_label_new (_ ("Week number"));
+        const CalFeature * const *features;
+        gsize n, i;
+
+        gtk_widget_set_size_request (spacer, -1,
+                                     dialog->section_row_height);
+        gtk_grid_attach (GTK_GRID (grid), spacer, 0, 7, 4, 1);
+        gtk_grid_attach (GTK_GRID (grid), hdr, 0, 8, 4, 1);
+
+        /* 行 1：周次（勾选 col 0 + 文案 col 1）+ 周起始（文案 col 2 + 下拉
+         * col 3；验收调整批次 F4 单行保留） */
+        gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (wn_check),
+                                      cal_settings_store_get_week_number (dialog->store));
+        g_signal_connect (G_OBJECT (wn_check), "toggled",
+                          G_CALLBACK (cal_settings_dialog_week_number_toggled),
+                          dialog);
+        gtk_grid_attach (GTK_GRID (grid), wn_check, 0, 9, 1, 1);
+        gtk_grid_attach (GTK_GRID (grid), wn_label, 1, 9, 1, 1);
+        cal_settings_dialog_build_week_start (dialog, GTK_GRID (grid), 9);
+
+        /* 行 2：年月格式独立成行（双态，默认 "%Y %B"；验收调整批次 F3/F4） */
+        cal_format_mode_row_attach (dialog->store, _ ("Month label format:"),
+                                    "month-label-format",
+                                    "month-label-format-mode",
+                                    cal_settings_store_get_default_month_label_format (),
+                                    GTK_GRID (grid), 10, NULL);
+
+        /* provider 单行控件（traditional：启用勾选框+历法下拉）——统一列
+         * 语义挂入网格 */
+        features = cal_features_get_all (&n);
+        for (i = 0; i < n; i++)
+        {
+            if (features[i]->create_settings_row == NULL)
+                continue;
+            features[i]->create_settings_row (store, GTK_GRID (grid), 11);
+        }
+    }
     gtk_box_pack_start (GTK_BOX (body), grid, FALSE, FALSE, 0);
 
     /* 空行高度 = 实际行高（批 R3 用户公式：行高 + 2×行间距——前后各
@@ -1253,75 +1324,6 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
 
         gtk_widget_get_preferred_height (entry, NULL,
                                          &dialog->section_row_height);
-    }
-
-    /* ② 弹窗布局 */
-    {
-        GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Popup layout"));
-        GtkWidget *spacer = gtk_label_new (NULL);
-
-        /* 空行（批 R3 公式：行高 + 前后各 6px 行间距） */
-        gtk_widget_set_size_request (spacer, -1,
-                                     dialog->section_row_height);
-        gtk_box_pack_start (GTK_BOX (body), spacer, FALSE, FALSE, 0);
-        gtk_box_pack_start (GTK_BOX (body), hdr, FALSE, FALSE, 0);
-    }
-    {
-        GtkWidget *layout_block = cal_settings_dialog_build_layout (dialog);
-
-        gtk_box_pack_start (GTK_BOX (body), layout_block, FALSE, FALSE, 0);
-    }
-
-    /* ③ 月历面板 */
-    {
-        GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Month calendar"));
-        GtkWidget *spacer = gtk_label_new (NULL);
-
-        /* 空行（批 R3 公式：行高 + 前后各 6px 行间距） */
-        gtk_widget_set_size_request (spacer, -1,
-                                     dialog->section_row_height);
-        gtk_box_pack_start (GTK_BOX (body), spacer, FALSE, FALSE, 0);
-        gtk_box_pack_start (GTK_BOX (body), hdr, FALSE, FALSE, 0);
-    }
-    {
-        GtkWidget *row1 = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
-        GtkWidget *wn_check = gtk_check_button_new_with_label (_ ("Week number"));
-        GtkWidget *ws_row = cal_settings_dialog_build_week_start (dialog);
-        const CalFeature * const *features;
-        gsize n, i;
-
-        /* 行 1：周次勾选框 + 留空 + 周起始（验收调整批次 F4） */
-        gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (wn_check),
-                                      cal_settings_store_get_week_number (dialog->store));
-        g_signal_connect (G_OBJECT (wn_check), "toggled",
-                          G_CALLBACK (cal_settings_dialog_week_number_toggled),
-                          dialog);
-        gtk_box_pack_start (GTK_BOX (row1), wn_check, FALSE, FALSE, 0);
-        gtk_widget_set_margin_start (ws_row, 24);   /* 勾选框与周起始之间留空 */
-        gtk_box_pack_start (GTK_BOX (row1), ws_row, FALSE, FALSE, 0);
-        gtk_box_pack_start (GTK_BOX (body), row1, FALSE, FALSE, 0);
-
-        /* 行 2：年月格式独立成行（双态，默认 "%Y %B"；验收调整批次 F3/F4） */
-        gtk_box_pack_start (GTK_BOX (body),
-                            cal_format_mode_row_new (dialog->store,
-                                                     _ ("Month label format:"),
-                                                     "month-label-format",
-                                                     "month-label-format-mode",
-                                                     cal_settings_store_get_default_month_label_format ()),
-                            FALSE, FALSE, 0);
-
-        /* provider 单行控件（traditional：启用勾选框+历法下拉） */
-        features = cal_features_get_all (&n);
-        for (i = 0; i < n; i++)
-        {
-            GtkWidget *row;
-
-            if (features[i]->create_settings_row == NULL)
-                continue;
-            row = features[i]->create_settings_row (store);
-            gtk_box_pack_start (GTK_BOX (body), row, FALSE, FALSE, 0);
-            gtk_widget_show_all (row);
-        }
     }
 
     /* ④ 世界时钟 */

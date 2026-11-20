@@ -39,11 +39,11 @@ const CalTradBackend *
 cal_traditional_backend_from_setting (CalSettingsStore *store);
 
 
-/* 设置界面"月历面板"块第二行：启用勾选框 + "传统历法：" + 历法下拉
- * （无"无"选项；所选历法缺失时该项附缺失备注并保留下拉，§3.22）。
- * 返回值由调用方装箱释放。 */
-GtkWidget *
-cal_traditional_create_calendar_row (CalSettingsStore *store);
+/* 设置界面"月历面板"块行（统一网格 col 0 启用勾选框 + col 1 "传统历法："
+ * + col 2-3 历法下拉（无"无"选项），列语义见 feature-provider.h）。
+ * 状态挂勾选框数据键，随对话框销毁释放。 */
+void
+cal_traditional_create_calendar_row (CalSettingsStore *store, GtkGrid *grid, gint row);
 
 /* 测试钩子：取设置区块内的单列表 TreeView widget（阶段 10 勾选化；
  * 非传统历法块返回 FALSE） */

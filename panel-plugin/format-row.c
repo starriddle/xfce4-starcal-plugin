@@ -119,7 +119,9 @@ format_row_build (CalSettingsStore *store,
     state->default_format = g_strdup (default_format);
 
     label = gtk_label_new (label_text);
-    gtk_widget_set_halign (label, GTK_ALIGN_END);
+    /* 统一列语义（2026-11-21 对齐改版）：col 1 文案一律左对齐——网格形态
+     * 与勾选框文案对齐；hbox 形态自然宽分配下两种对齐无视觉差 */
+    gtk_widget_set_halign (label, GTK_ALIGN_START);
 
     combo = gtk_combo_box_text_new ();
     gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (combo), MODE_ID_DEFAULT,

@@ -704,11 +704,11 @@ on_traditional_check_toggled (GtkToggleButton *check, TradRowState *state)
         state->store, gtk_toggle_button_get_active (check));
 }
 
-GtkWidget *
-cal_traditional_create_calendar_row (CalSettingsStore *store)
+void
+cal_traditional_create_calendar_row (CalSettingsStore *store, GtkGrid *grid,
+                                     gint row)
 {
     TradRowState *state = g_slice_new0 (TradRowState);
-    GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
     GtkWidget *label;
 
     state->store = (store != NULL) ? g_object_ref (store) : NULL;
@@ -718,21 +718,22 @@ cal_traditional_create_calendar_row (CalSettingsStore *store)
         store != NULL && cal_settings_store_get_traditional_enabled (store));
     g_signal_connect (G_OBJECT (state->check), "toggled",
                       G_CALLBACK (on_traditional_check_toggled), state);
-    gtk_box_pack_start (GTK_BOX (row), state->check, FALSE, FALSE, 0);
+    gtk_grid_attach (grid, state->check, 0, row, 1, 1);
 
     label = gtk_label_new (_ ("Traditional calendar:"));
-    gtk_box_pack_start (GTK_BOX (row), label, FALSE, FALSE, 0);
+    gtk_widget_set_halign (label, GTK_ALIGN_START);
+    gtk_grid_attach (grid, label, 1, row, 1, 1);
 
     state->combo = gtk_combo_box_text_new ();
     gtk_widget_set_hexpand (state->combo, TRUE);
-    gtk_box_pack_start (GTK_BOX (row), state->combo, TRUE, TRUE, 0);
+    gtk_grid_attach (grid, state->combo, 2, row, 2, 1);
     calendar_combo_refresh (state);
     g_signal_connect (G_OBJECT (state->combo), "changed",
                       G_CALLBACK (on_calendar_combo_changed), state);
 
-    g_object_set_data_full (G_OBJECT (row), "cal-trad-row", state,
+    /* 状态挂勾选框数据键（勾选框随对话框销毁即释放） */
+    g_object_set_data_full (G_OBJECT (state->check), "cal-trad-row", state,
                             trad_row_state_free);
-    return row;
 }
 
 /* 节日选择块（阶段 10 单树勾选化）：启用|类别 双列 TreeView + ↑/↓

@@ -464,43 +464,35 @@ test_traditional_settings_block (void)
 static void
 test_traditional_calendar_row (void)
 {
-    GtkWidget *row, *check = NULL, *combo = NULL;
-    GList *children, *iter;
+    GtkWidget *grid, *check = NULL, *combo = NULL;
     CalSettingsStore *store;
 
-    /* NULL store：缺省未启用 + 缺省历法（批次 G 简化后仅"内置农历"一项） */
-    row = cal_traditional_create_calendar_row (NULL);
-    children = gtk_container_get_children (GTK_CONTAINER (row));
-    iter = children;
-    check = GTK_WIDGET (iter->data);
-    iter = iter->next;
-    iter = iter->next;              /* [check][label][combo] */
-    combo = GTK_WIDGET (iter->data);
-    g_list_free (children);
+    /* NULL store：缺省未启用 + 缺省历法（批次 G 简化后仅"内置农历"一项）；
+     * 网格形态（对齐改版）：col 0 勾选 / col 1 文案 / col 2 下拉 */
+    grid = gtk_grid_new ();
+    cal_traditional_create_calendar_row (NULL, GTK_GRID (grid), 0);
+    check = gtk_grid_get_child_at (GTK_GRID (grid), 0, 0);
+    combo = gtk_grid_get_child_at (GTK_GRID (grid), 2, 0);
 
     g_assert_true (GTK_IS_CHECK_BUTTON (check));
     g_assert_false (gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (check)));
     g_assert_cmpuint (
         gtk_tree_model_iter_n_children (
             gtk_combo_box_get_model (GTK_COMBO_BOX (combo)), NULL), ==, 1);
-    gtk_widget_destroy (row);
+    gtk_widget_destroy (grid);
 
     /* 有 store：启用 + 已选内置农历 → 勾选态与下拉选中一致 */
     store = g_object_new (CAL_TYPE_SETTINGS_STORE, NULL);
     g_object_set (store, "traditional-enabled", TRUE,
                   "traditional-calendar", "chinese-lunar", NULL);
-    row = cal_traditional_create_calendar_row (store);
-    children = gtk_container_get_children (GTK_CONTAINER (row));
-    iter = children;
-    check = GTK_WIDGET (iter->data);
-    iter = iter->next;
-    iter = iter->next;
-    combo = GTK_WIDGET (iter->data);
-    g_list_free (children);
+    grid = gtk_grid_new ();
+    cal_traditional_create_calendar_row (store, GTK_GRID (grid), 0);
+    check = gtk_grid_get_child_at (GTK_GRID (grid), 0, 0);
+    combo = gtk_grid_get_child_at (GTK_GRID (grid), 2, 0);
 
     g_assert_true (gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (check)));
     g_assert_cmpint (gtk_combo_box_get_active (GTK_COMBO_BOX (combo)), ==, 0);
-    gtk_widget_destroy (row);
+    gtk_widget_destroy (grid);
     g_object_unref (store);
 }
 
