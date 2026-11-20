@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: xfce4-calendar-plugin 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-16 05:14+0800\n"
+"POT-Creation-Date: 2026-11-20 23:23+0800\n"
 "PO-Revision-Date: 2026-11-04 03:00+0800\n"
 "Last-Translator: chen\n"
 "Language-Team: Chinese (Simplified)\n"
@@ -15,97 +15,99 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: panel-plugin/settings-dialog.c:142 panel-plugin/settings-dialog.c:1070
+#: panel-plugin/settings-dialog.c:143 panel-plugin/settings-dialog.c:1151
 msgid "Calendar"
 msgstr "日历"
 
-#: panel-plugin/settings-dialog.c:152
+#: panel-plugin/settings-dialog.c:153
 #, c-format
 msgid "Default (%s)"
 msgstr "默认（%s）"
 
-#: panel-plugin/settings-dialog.c:165
+#: panel-plugin/settings-dialog.c:166
 msgid "Language:"
 msgstr "语言："
 
-#: panel-plugin/settings-dialog.c:433
+#: panel-plugin/settings-dialog.c:497
 msgid "Week starts on:"
 msgstr "周起始："
 
-#: panel-plugin/settings-dialog.c:627
+#: panel-plugin/settings-dialog.c:691
 msgid "Right"
 msgstr "右"
 
-#: panel-plugin/settings-dialog.c:627
+#: panel-plugin/settings-dialog.c:691
 msgid "Left"
 msgstr "左"
 
-#: panel-plugin/settings-dialog.c:886
+#: panel-plugin/settings-dialog.c:950
 msgid "Weather"
 msgstr "天气"
 
-#: panel-plugin/settings-dialog.c:955 features/traditional/traditional.c:762
-#: features/worldclock/worldclock-settings.c:726
+#: panel-plugin/settings-dialog.c:1018 features/traditional/traditional.c:761
+#: features/worldclock/worldclock-settings.c:725
 msgid "Enabled"
 msgstr "启用"
 
-#: panel-plugin/settings-dialog.c:962
+#: panel-plugin/settings-dialog.c:1025
 msgid "Module"
 msgstr "模块"
 
-#: panel-plugin/settings-dialog.c:970
+#: panel-plugin/settings-dialog.c:1033
 msgid "Column"
 msgstr "栏别"
 
-#: panel-plugin/settings-dialog.c:998
+#: panel-plugin/settings-dialog.c:1057
 msgid "Popup font:"
 msgstr "弹窗字体："
 
-#: panel-plugin/settings-dialog.c:1076
+#: panel-plugin/settings-dialog.c:1157
 msgid "_Close"
 msgstr "关闭(_C)"
 
-#: panel-plugin/settings-dialog.c:1095
+#: panel-plugin/settings-dialog.c:1176
 msgid "Panel label"
 msgstr "面板标签"
 
-#: panel-plugin/settings-dialog.c:1101
+#: panel-plugin/settings-dialog.c:1182
 msgid "Panel font:"
 msgstr "面板字体："
 
-#: panel-plugin/settings-dialog.c:1105
+#: panel-plugin/settings-dialog.c:1186
 msgid "Label format:"
 msgstr "标签格式："
 
-#: panel-plugin/settings-dialog.c:1111
+#: panel-plugin/settings-dialog.c:1192
 msgid "Show tooltip"
 msgstr "显示提示"
 
-#: panel-plugin/settings-dialog.c:1122
+#: panel-plugin/settings-dialog.c:1203
 msgid "Tooltip format:"
 msgstr "提示格式："
 
-#: panel-plugin/settings-dialog.c:1139
+#: panel-plugin/settings-dialog.c:1220
 msgid "Popup layout"
 msgstr "弹窗布局"
 
-#: panel-plugin/settings-dialog.c:1156
+#: panel-plugin/settings-dialog.c:1237 panel-plugin/calendar-grid.c:1123
 msgid "Month calendar"
 msgstr "月历面板"
 
-#: panel-plugin/settings-dialog.c:1167
+#: panel-plugin/settings-dialog.c:1248
 msgid "Week number"
 msgstr "周次"
 
-#: panel-plugin/settings-dialog.c:1186
+#: panel-plugin/settings-dialog.c:1267
 msgid "Month label format:"
 msgstr "年月格式："
 
-#: panel-plugin/settings-dialog.c:1208
+#: panel-plugin/settings-dialog.c:1289
+#: features/worldclock/worldclock-module.c:444
+#: features/worldclock/worldclock-module.c:463
 msgid "World clock"
 msgstr "世界时钟"
 
-#: panel-plugin/settings-dialog.c:1227
+#: panel-plugin/settings-dialog.c:1308
 msgid "Festival selection"
 msgstr "节日选择"
 
@@ -134,10 +136,6 @@ msgstr "确定"
 msgid "Cancel"
 msgstr "取消"
 
-#: panel-plugin/calendar-grid.c:1123
-msgid "Month grid"
-msgstr "月历面板"
-
 #: panel-plugin/popup-modules.c:193
 msgid "Date details"
 msgstr "日期详情"
@@ -155,22 +153,17 @@ msgstr "中国农历"
 msgid "Traditional calendar:"
 msgstr "传统历法："
 
-#: features/traditional/traditional.c:767
+#: features/traditional/traditional.c:766
 msgid "Category"
 msgstr "类别"
 
-#: features/traditional/traditional.c:836
+#: features/traditional/traditional.c:854
 msgid "Traditional Calendar"
 msgstr "传统历法"
 
-#: features/worldclock/worldclock-module.c:332
+#: features/worldclock/worldclock-module.c:357
 msgid "Local"
 msgstr "本地"
-
-#: features/worldclock/worldclock-module.c:418
-#: features/worldclock/worldclock-module.c:437
-msgid "World Time"
-msgstr "世界时钟"
 
 #: features/worldclock/worldclock-settings.c:387
 #: features/worldclock/worldclock-settings.c:601
@@ -178,7 +171,7 @@ msgid "Select a city from the dropdown candidates"
 msgstr "请从下拉候选中选择城市"
 
 #: features/worldclock/worldclock-settings.c:513
-msgid "Add World Time"
+msgid "Add World Clock"
 msgstr "添加世界时钟"
 
 #: features/worldclock/worldclock-settings.c:517
@@ -205,22 +198,22 @@ msgstr "UTC:"
 msgid "Name cannot be empty"
 msgstr "名称不能为空"
 
-#: features/worldclock/worldclock-settings.c:731
+#: features/worldclock/worldclock-settings.c:730
 msgid "Name"
 msgstr "名称"
 
-#: features/worldclock/worldclock-settings.c:735
+#: features/worldclock/worldclock-settings.c:734
 msgid "IANA time zone"
 msgstr "IANA 时区"
 
-#: features/worldclock/worldclock-settings.c:738
+#: features/worldclock/worldclock-settings.c:737
 msgid "UTC offset"
 msgstr "UTC 偏移量"
 
-#: features/worldclock/worldclock-settings.c:768
+#: features/worldclock/worldclock-settings.c:788
 msgid "Cities per row:"
 msgstr "每行城市数："
 
-#: features/worldclock/worldclock-settings.c:783
+#: features/worldclock/worldclock-settings.c:803
 msgid "Clock format:"
 msgstr "时钟格式："

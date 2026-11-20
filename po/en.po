@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: xfce4-calendar-plugin 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-16 02:00+0800\n"
+"POT-Creation-Date: 2026-11-20 23:23+0800\n"
 "PO-Revision-Date: 2026-11-14 00:00+0800\n"
 "Last-Translator: chen\n"
 "Language-Team: English\n"
@@ -15,123 +15,125 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: panel-plugin/settings-dialog.c:231 panel-plugin/settings-dialog.c:1258
+#: panel-plugin/settings-dialog.c:143 panel-plugin/settings-dialog.c:1151
 msgid "Calendar"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:241
+#: panel-plugin/settings-dialog.c:153
 #, c-format
 msgid "Default (%s)"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:254
+#: panel-plugin/settings-dialog.c:166
 msgid "Language:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:376
-msgid "Default"
-msgstr ""
-
-#: panel-plugin/settings-dialog.c:378 panel-plugin/popup-modules.c:84
-msgid "Custom"
-msgstr ""
-
-#: panel-plugin/settings-dialog.c:594
+#: panel-plugin/settings-dialog.c:497
 msgid "Week starts on:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:625
-msgid "Month label format:"
+#: panel-plugin/settings-dialog.c:691
+msgid "Right"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:814
-msgid "Right column"
+#: panel-plugin/settings-dialog.c:691
+msgid "Left"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:815
-msgid "Left column"
-msgstr ""
-
-#: panel-plugin/settings-dialog.c:1074
+#: panel-plugin/settings-dialog.c:950
 msgid "Weather"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1143 features/traditional/traditional.c:762
+#: panel-plugin/settings-dialog.c:1018 features/traditional/traditional.c:761
 #: features/worldclock/worldclock-settings.c:725
 msgid "Enabled"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1150
+#: panel-plugin/settings-dialog.c:1025
 msgid "Module"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1158
+#: panel-plugin/settings-dialog.c:1033
 msgid "Column"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1186
+#: panel-plugin/settings-dialog.c:1057
 msgid "Popup font:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1264
+#: panel-plugin/settings-dialog.c:1157
 msgid "_Close"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1283
+#: panel-plugin/settings-dialog.c:1176
 msgid "Panel label"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1289
+#: panel-plugin/settings-dialog.c:1182
 msgid "Panel font:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1292
+#: panel-plugin/settings-dialog.c:1186
 msgid "Label format:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1295
+#: panel-plugin/settings-dialog.c:1192
 msgid "Show tooltip"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1307
+#: panel-plugin/settings-dialog.c:1203
 msgid "Tooltip format:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1317
+#: panel-plugin/settings-dialog.c:1220
 msgid "Popup layout"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1334
+#: panel-plugin/settings-dialog.c:1237 panel-plugin/calendar-grid.c:1123
 msgid "Month calendar"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1370
+#: panel-plugin/settings-dialog.c:1248
+msgid "Week number"
+msgstr ""
+
+#: panel-plugin/settings-dialog.c:1267
+msgid "Month label format:"
+msgstr ""
+
+#: panel-plugin/settings-dialog.c:1289
+#: features/worldclock/worldclock-module.c:444
+#: features/worldclock/worldclock-module.c:463
 msgid "World clock"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1389
+#: panel-plugin/settings-dialog.c:1308
 msgid "Festival selection"
 msgstr ""
 
-#: panel-plugin/calendar-grid.c:523
+#: panel-plugin/format-row.c:126
+msgid "Default"
+msgstr ""
+
+#: panel-plugin/format-row.c:128 panel-plugin/popup-modules.c:84
+msgid "Custom"
+msgstr ""
+
+#: panel-plugin/calendar-grid.c:643
 #, c-format
 msgid "Valid range: %d-%d"
 msgstr ""
 
-#: panel-plugin/calendar-grid.c:722
+#: panel-plugin/calendar-grid.c:851
 msgid "Today"
 msgstr ""
 
-#: panel-plugin/calendar-grid.c:748
+#: panel-plugin/calendar-grid.c:877
 msgid "OK"
 msgstr ""
 
-#: panel-plugin/calendar-grid.c:749
+#: panel-plugin/calendar-grid.c:878
 msgid "Cancel"
-msgstr ""
-
-#: panel-plugin/calendar-grid.c:971
-msgid "Month grid"
 msgstr ""
 
 #: panel-plugin/popup-modules.c:193
@@ -151,53 +153,48 @@ msgstr "Chinese Lunar"
 msgid "Traditional calendar:"
 msgstr ""
 
-#: features/traditional/traditional.c:767
+#: features/traditional/traditional.c:766
 msgid "Category"
 msgstr ""
 
-#: features/traditional/traditional.c:836
+#: features/traditional/traditional.c:854
 msgid "Traditional Calendar"
 msgstr ""
 
-#: features/worldclock/worldclock-module.c:283
+#: features/worldclock/worldclock-module.c:357
 msgid "Local"
 msgstr ""
 
-#: features/worldclock/worldclock-module.c:360
-#: features/worldclock/worldclock-module.c:379
-msgid "World Time"
-msgstr ""
-
-#: features/worldclock/worldclock-settings.c:386
-#: features/worldclock/worldclock-settings.c:600
+#: features/worldclock/worldclock-settings.c:387
+#: features/worldclock/worldclock-settings.c:601
 msgid "Select a city from the dropdown candidates"
 msgstr ""
 
-#: features/worldclock/worldclock-settings.c:512
-msgid "Add World Time"
-msgstr ""
-
-#: features/worldclock/worldclock-settings.c:516
-msgid "_Cancel"
+#: features/worldclock/worldclock-settings.c:513
+msgid "Add World Clock"
 msgstr ""
 
 #: features/worldclock/worldclock-settings.c:517
+msgid "_Cancel"
+msgstr ""
+
+#: features/worldclock/worldclock-settings.c:518
 msgid "_OK"
 msgstr ""
 
-#: features/worldclock/worldclock-settings.c:531
+#: features/worldclock/worldclock-settings.c:532
 msgid "Name:"
 msgstr ""
 
-#: features/worldclock/worldclock-settings.c:541
+#: features/worldclock/worldclock-settings.c:542
 msgid "IANA:"
 msgstr ""
 
-#: features/worldclock/worldclock-settings.c:572
+#: features/worldclock/worldclock-settings.c:573
 msgid "UTC:"
 msgstr ""
 
-#: features/worldclock/worldclock-settings.c:606
+#: features/worldclock/worldclock-settings.c:607
 msgid "Name cannot be empty"
 msgstr ""
 
@@ -213,6 +210,10 @@ msgstr ""
 msgid "UTC offset"
 msgstr ""
 
-#: features/worldclock/worldclock-settings.c:765
+#: features/worldclock/worldclock-settings.c:788
 msgid "Cities per row:"
+msgstr ""
+
+#: features/worldclock/worldclock-settings.c:803
+msgid "Clock format:"
 msgstr ""

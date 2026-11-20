@@ -510,7 +510,7 @@ wc_settings_add (GtkButton *button, gpointer user_data)
     gchar *region = NULL;
 
     (void) button;
-    dialog = gtk_dialog_new_with_buttons (_ ("Add World Time"),
+    dialog = gtk_dialog_new_with_buttons (_ ("Add World Clock"),
                                           GTK_WINDOW (gtk_widget_get_toplevel (GTK_WIDGET (button))),
                                           GTK_DIALOG_MODAL |
                                           GTK_DIALOG_DESTROY_WITH_PARENT,

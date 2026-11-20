@@ -441,7 +441,7 @@ static const CalPopupModule worldclock_modules[] =
 {
     {
         "world-clock",
-        N_ ("World Time"),
+        N_ ("World clock"),     /* 与设置板块标题同串（2026-11-20 用户定名统一） */
         "right", 0,             /* 默认布局 R:0（用户定稿 2026-11-08） */
         wc_module_create,
         wc_module_update,
@@ -460,7 +460,7 @@ worldclock_get_popup_modules (gsize *n)
 static const CalFeature worldclock_feature =
 {
     "worldclock",
-    N_ ("World Time"),
+    N_ ("World clock"),         /* 与设置板块标题同串（2026-11-20 用户定名统一） */
     worldclock_get_popup_modules,
     NULL,                       /* 网格副行与世界时间无关 */
     cal_worldclock_create_settings_block,

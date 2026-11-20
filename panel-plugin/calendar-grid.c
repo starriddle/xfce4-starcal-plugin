@@ -1120,7 +1120,7 @@ month_grid_module_update (CalSettingsStore *store, GtkWidget *widget,
 static const CalPopupModule month_grid_module =
 {
     "month-grid",
-    N_ ("Month grid"),          /* 设置"日历布局"列表显示名（弹窗不渲染标题） */
+    N_ ("Month calendar"),      /* 设置"日历布局"列表显示名（弹窗不渲染标题）；与月历板块标题同串（2026-11-20 用户定名统一） */
     "left", 0,
     month_grid_module_create,
     month_grid_module_update,
