@@ -1690,7 +1690,7 @@ cal_festival_data_resolve_day_text (CalFestivalData      *data,
  * 缺省回退 name，恒非空）、%T = 时间附注——有时刻 = " (HH:MM[:SS])"
  * （时间本身固定 %H:%M[:SS]，"如没有秒则不显示"；括号属附注形态，无
  * 时刻条目为空以保证无时刻行不残留空括号）。未知标签原样保留，
- * "%%" = 字面百分号。fmt = 设置"节日格式"有效值（默认 "%F · %L%T" =
+ * "%%" = 字面百分号。fmt = 设置"节日格式"有效值（默认 "%F ・ %L%T" =
  * 原固定形态）。%F/%L/%S 按 locale 显示由数据层解析完成。 */
 gchar *
 cal_festival_data_format_line (const gchar           *category,

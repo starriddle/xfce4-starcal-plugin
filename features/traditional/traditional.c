@@ -3,7 +3,7 @@
  * features/traditional/traditional.c - 传统历法 feature 实现（design.md §3.6/§3.10）
  *
  * - （2026-11-07 调整）传统历法详情并入核心 date-detail 模块；原
- *   选择后端格式化）+ 命中节日时追加"· 节日名"；未启用传统历法显示"—"。
+ *   选择后端格式化）+ 命中节日时追加"・ 节日名"；未启用传统历法显示"—"。
  * - festival-info（"节日信息"）：已撤销（批次 E 并入核心 date-detail
  *   模块的节日命中行，popup-modules.c fill_festival_lines）
  *   显示"—"；custom 条目标注"自定义"。
@@ -79,7 +79,7 @@ enabled_order_from_store (CalSettingsStore *store)
 
 /* 农历类（chinese-lunar）详情组合（阶段 6 U-4 + 阶段 7 批次 E
  * 格式改版，design.md §3.22）：
- * `{历法显示名}·{干支年}（{生肖}）年，{月名}（大/小）建{月建}，{日名}（{日干支}）`
+ * `{历法显示名}・{干支年}（{生肖}）年，{月名}（大/小）建{月建}，{日名}（{日干支}）`
  * （前缀 = 历法显示名，语言相关：gettext msgid "Chinese Lunar"——msgid
  * 即英文显示名，C locale 兜底（en 走 C.UTF-8，gettext 不生效）直接显示
  * 英文，zh=中国农历；历法内容按中文显示，语言无关。2026-11-21 显示
@@ -119,13 +119,13 @@ compose_lunar_detail (const CalTradDate *ld, GDateTime *day)
     didx = ((gint) (g_date_time_to_unix (day) / 86400) + 2440588 + 49) % 60;
 
     /* 新格式（批次 H/I 调整，2026-11-14 用户定稿）：
-     * {历法显示名}·{干支年}（{生肖}）年，{月名}（大/小）建{月建}，{日名}（{日干支}）
-     * 例（zh）：中国农历·丙午（马）年，十月（大）建亥，初六（壬辰）。
+     * {历法显示名}・{干支年}（{生肖}）年，{月名}（大/小）建{月建}，{日名}（{日干支}）
+     * 例（zh）：中国农历・丙午（马）年，十月（大）建亥，初六（壬辰）。
      * 前缀 = 历法显示名（语言相关，msgid = 英文显示名 "Chinese Lunar"，
      * 与设置下拉同串）；历法内容按中文显示（语言无关）。月大小与建月
      * 之间无逗号。月大小来自 CalTradDate.month_days；农历月数序以冬至
      * 所在月为冬月（十一月）确定 */
-    return g_strdup_printf ("%s·%s（%s）年，%s（%s）建%s，%s（%s%s）", _ ("Chinese Lunar"),
+    return g_strdup_printf ("%s・%s（%s）年，%s（%s）建%s，%s（%s%s）", _ ("Chinese Lunar"),
                             gy, zodiac,
                             cal_lunar_month_name (ld->month,
                                                   ld->leap_month),

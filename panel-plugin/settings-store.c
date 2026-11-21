@@ -55,7 +55,7 @@ static const gchar *DEFAULT_MONTH_LABEL_FORMAT = "%Y %B";
 static const gchar *DEFAULT_DATE_FORMAT = "%x %A";
 /* 节日行默认 = 原固定形态（2026-11-21 节日格式实装：标签 %F/%L/%S/%T，
  * %T 含括号附注形态，无时刻为空） */
-static const gchar *DEFAULT_FESTIVAL_FORMAT = "%F · %L%T";
+static const gchar *DEFAULT_FESTIVAL_FORMAT = "%F ・ %L%T";
 static const gchar *DEFAULT_WORLDCLOCK_TIME_FORMAT = "%R";
 
 struct _CalSettingsStore

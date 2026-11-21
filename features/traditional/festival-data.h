@@ -119,10 +119,10 @@ gboolean
 cal_festival_data_has_custom (CalFestivalData *data);
 
 /*
- * festival-info 模块单行格式化（design.md §3.15/§3.21，2026-11-09 用户
- * 定稿）：普通条目 = "类别·名称"；带时刻条目 = "类别·名称 (HH:MM[:SS])"
- * ——名称在前与普通条目同位对齐，时刻半角圆括号附注行尾；有 second 键
- * 显示 HH:MM:SS，否则 HH:MM。返回值调用方 g_free。
+ * 节日信息单行格式化（2026-11-21 节日格式实装，design.md §3.21）：
+ * 标签 %F 类别显示名 / %L 名称 / %S 简称（缺省回退 name）/ %T 时间附注
+ * （有时刻 = " (HH:MM[:SS])"、无时刻 = 空）；未知标签原样保留，%% =
+ * 字面百分号。默认格式 = "%F・%L%T"（原固定形态）。返回值调用方 g_free。
  */
 gchar *
 cal_festival_data_format_line (const gchar         *category,

@@ -100,7 +100,7 @@ fill_festival_lines (CalSettingsStore *store, GtkWidget *lines,
         }
 
         /* 节日行 = 设置"节日格式"有效值（2026-11-21 实装，默认
-         * "%F · %L%T" = 原固定形态，design.md §3.21） */
+         * "%F ・ %L%T" = 原固定形态，design.md §3.21） */
         text = cal_festival_data_format_line (
             category, item,
             cal_settings_store_get_effective_festival_format (store));

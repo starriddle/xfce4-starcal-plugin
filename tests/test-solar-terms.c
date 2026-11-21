@@ -251,9 +251,9 @@ main (void)
         }
         g_assert_true (solar != NULL && solar->has_time
                        && !solar->has_second);
-        line = cal_festival_data_format_line ("节气", solar, "%F · %L%T");
+        line = cal_festival_data_format_line ("节气", solar, "%F ・ %L%T");
         g_assert_cmpstr (line, ==,
-                         locale_is_zh ? "节气 · 清明 (02:40)"
+                         locale_is_zh ? "节气 ・ 清明 (02:40)"
                                       : line);
         g_free (line);
 
@@ -266,9 +266,9 @@ main (void)
             fake.hour = 4;
             fake.minute = 2;
             fake.second = 8;
-            line = cal_festival_data_format_line ("Solar Terms", &fake, "%F · %L%T");
+            line = cal_festival_data_format_line ("Solar Terms", &fake, "%F ・ %L%T");
             g_assert_cmpstr (line, ==,
-                             "Solar Terms · Start of Spring (04:02:08)");
+                             "Solar Terms ・ Start of Spring (04:02:08)");
             g_free (line);
         }
         g_ptr_array_unref (hits);
