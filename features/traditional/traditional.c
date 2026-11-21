@@ -3,7 +3,7 @@
  * features/traditional/traditional.c - 传统历法 feature 实现（design.md §3.6/§3.10）
  *
  * - （2026-11-07 调整）传统历法详情并入核心 date-detail 模块；原
- *   选择后端格式化）+ 命中节日时追加"・ 节日名"；未启用传统历法显示"—"。
+ *   选择后端格式化）+ 命中节日时追加"・节日名"；未启用传统历法显示"—"。
  * - festival-info（"节日信息"）：已撤销（批次 E 并入核心 date-detail
  *   模块的节日命中行，popup-modules.c fill_festival_lines）
  *   显示"—"；custom 条目标注"自定义"。

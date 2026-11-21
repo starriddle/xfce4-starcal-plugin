@@ -53,9 +53,10 @@ static const gchar *DEFAULT_TOOLTIP_FORMAT = "%c";
 static const gchar *DEFAULT_MONTH_LABEL_FORMAT = "%Y %B";
 /* 日期详情公历行默认 = 批次 I 终稿 "%x %A"（2026-11-21 日期详情板块） */
 static const gchar *DEFAULT_DATE_FORMAT = "%x %A";
-/* 节日行默认 = 原固定形态（2026-11-21 节日格式实装：标签 %F/%L/%S/%T，
- * %T 含括号附注形态，无时刻为空） */
-static const gchar *DEFAULT_FESTIVAL_FORMAT = "%F ・ %L%T";
+/* 节日行默认 = 原固定形态（2026-11-21 节日格式实装 + 条件组改版：标签
+ * %F/%N/%S/%T + %l/%r 条件组——%N = 名称、%S = 简称回退名称、%T 本体
+ * 无括号、条件组控制时间附注显隐） */
+static const gchar *DEFAULT_FESTIVAL_FORMAT = "%F・%N%l( )%T%r()";
 static const gchar *DEFAULT_WORLDCLOCK_TIME_FORMAT = "%R";
 
 struct _CalSettingsStore
