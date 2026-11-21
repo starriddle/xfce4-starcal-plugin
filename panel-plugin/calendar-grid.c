@@ -588,11 +588,14 @@ rebuild_grid (CalCalendarGrid *grid)
                 gtk_grid_attach (GTK_GRID (grid->grid), label, 0, 1 + col, 1, 1);
                 continue;
             }
-            /* 平移至本行周四（ISO 周四=4；行首有效日期的星期与之相差
-             * ±3 天内，恰在本行中），周序按周四所属 ISO 周计 */
+            /* 前移至本行周四（ISO 周四=4；(4-dow+7)%7 保证只向前不回
+             * 退——周日起始的行，首格周日按带符号平移会回退到上一周的
+             * 周四，致本行与上一行同号；7 天跨度恰含一个周四，前移必落
+             * 在本行中），周序按周四所属 ISO 周计 */
             {
                 gint dow = g_date_time_get_day_of_week (day);
-                GDateTime *thu = g_date_time_add_days (day, 4 - dow);
+                GDateTime *thu = g_date_time_add_days (
+                    day, (4 - dow + 7) % 7);
 
                 g_snprintf (buf, sizeof (buf), "%d",
                             g_date_time_get_week_of_year (thu));
