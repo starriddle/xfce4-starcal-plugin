@@ -23,6 +23,7 @@ cp <文件>.conf ~/.config/xfce4-starcal-plugin/festivals/
 | `chinese-statutory-holidays-2027.conf` | 2027 年法定假日与调休（年度文件） |
 | `chinese-solar-term-hko.conf` | 二十四节气（HKO 官方源，2019–2028，分钟级） |
 | `chinese-solar-term-sx.conf` | 二十四节气（寿星算法源，1900–2100，秒级） |
+| `chinese-solar-term-cas.conf` | 二十四节气（紫金山天文台官方日历源，1900–2025，分钟级） |
 
 同 `id` 的用户目录文件覆盖系统级文件；`custom.conf` 中的自定义条目
 不受影响；不需要的类型在设置"节日选择列表"中停用即可。
