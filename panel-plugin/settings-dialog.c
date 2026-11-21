@@ -1426,13 +1426,17 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
         /* 构建态主动校验一次（store notify 仅变化时触发，既有教训） */
         cal_settings_dialog_date_format_validate (GTK_EDITABLE (entry), NULL);
     }
-    /* 占位行：默认格式串空（格式标签待设计），默认/自定义均不参与渲染 */
+    /* 历法格式：占位行（格式标签待设计），默认/自定义均不参与渲染，
+     * 默认格式串空 */
     cal_format_mode_row_attach (dialog->store, _ ("Calendar format:"),
                                 "calendar-format", "calendar-format-mode",
                                 "", GTK_GRID (grid), 18, NULL);
+    /* 节日格式：占位期结束已实装——默认态显示默认格式串（参照日期
+     * 格式行，2026-11-21 用户需求） */
     cal_format_mode_row_attach (dialog->store, _ ("Festival format:"),
                                 "festival-format", "festival-format-mode",
-                                "", GTK_GRID (grid), 19, NULL);
+                                cal_settings_store_get_default_festival_format (),
+                                GTK_GRID (grid), 19, NULL);
 
     /* ⑥ 节日（2026-11-21 板块名"节日选择"→"节日"） */
     {
