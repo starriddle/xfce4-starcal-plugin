@@ -264,7 +264,7 @@ typedef struct
 **分发模型（2026-11-14 阶段 9 用户定夺）**：内置安装（系统级目录）仅
 `international-days.conf` + 用户目录初始化模板（`custom.conf.template`/
 `new-festivals.conf.template`）；**6 个 `chinese-*.conf`（传统节日/现代
-纪念/法定假日 2026+2027/HKO 节气/寿星节气）为扩展数据**，源码
+纪念/法定假日 2026+2027/HKO节气/SX节气/CAS节气）为扩展数据**，源码
 `data-extra/festivals/` 供用户下载后放入用户目录
 （`~/.config/xfce4-starcal-plugin/festivals/`），加载器自动发现，
 两级覆盖/热重载/custom 保护语义不变；**一切类别默认停用（除 custom
@@ -420,13 +420,14 @@ enable = false
 **定位（用户定稿 2026-11-09，二次修订同日）**：节气作为一种**节日类别**归入现有节日框架——**按节日文件规范保存**（用户要求）：生成器直接输出标准节日数据文件（含新增的 `hour/minute/second` 时刻键，§3.15），随插件安装到系统 festivals 目录。类别发现/设置启停排序/festival-info 逐行/隐藏覆盖/热重载**全部零改动复用**——无需任何注入 API，加载器/源链/核心零改动（§3.10 预留位以数据形式落地）。用户可在 custom/用户文件中隐藏指定节气条目或添加自己的带时刻日程（同一规范）。
 
 **数据来源（2026-11-09 用户定稿：现成权威数据，范围先小后全）**
-- `tools/gen-solar-terms.py`：开发期脚本，直接拉取**香港天文台《二十四節氣的日期及時間資料》逐年 XML**（`data/files/24SolarTerms_<Year>.xml`，HM Nautical Almanac Office 天文年历数据——与紫金山天文台《中国天文年历》同源历书族；UTC+8，逐分钟），输出 `data/festivals/chinese-solar-term-hko.conf`（标准节日数据文件：`name`/`name[zh_CN]`/`type = gregorian`/`year/month/day`/`hour`/`minute`；HKO 数据到分钟、**无 second 键** → festival-info 显示 `HH:MM`）。**类别 id = `chinese-solar-term-hko`、显示名"HKO 节气"（2026-11-14 用户定稿）**。
+- `tools/gen-solar-terms.py`：开发期脚本，直接拉取**香港天文台《二十四節氣的日期及時間資料》逐年 XML**（`data/files/24SolarTerms_<Year>.xml`，HM Nautical Almanac Office 天文年历数据——与紫金山天文台《中国天文年历》同源历书族；UTC+8，逐分钟），输出 `data/festivals/chinese-solar-term-hko.conf`（标准节日数据文件：`name`/`name[zh_CN]`/`type = gregorian`/`year/month/day`/`hour`/`minute`；HKO 数据到分钟、**无 second 键** → festival-info 显示 `HH:MM`）。**类别 id = `chinese-solar-term-hko`、显示名"HKO节气"（2026-11-14 定稿
+"HKO 节气"，2026-11-22 三源统一调整，见下）**。
 - **范围 2019–2028**（2026-11-14 实测探测 1900–2100：官方仅此十年可获取，无断档；2029+ 官方逐年发布后重跑脚本增补）；**全量 1900–2100 放后期计划**。当前 240 条 / 约 65KB。
 - **无算法**：日期与时刻直接取自官方表，零误差零风险；范围外日期自然未命中。
 - **算法路线验证证据（后期全量用）**：lunar-python（寿星算法）对 2019–2028 十年官方表 **240/240 一致（±31s 舍入容差）**；严格逐分钟（四舍五入 \|Δ\|≤30s）为 **237/240**——3 条寿星恰算到 :31 边界（寿星与 HKO 历书真值存在 0–31s 固有微差，寿星整体偏早；**官方分钟为四舍五入**——舍弃秒数截断比对 105/240 失配）。即两源关系 = "偏离永不超过 31 秒"，无任何确定性变换可逐分钟严格全等；是否以 ±31s 容差接受算法全量路线待用户决策。
 - **逐年增补模式**：与法定假日同型的"官方逐年发布"数据（每年官方提前约 7 年发布），重跑脚本即增补；单文件不变。
 - **双源并存（2026-11-14 用户定稿）**：HKO 官方源（`chinese-solar-term-hko`，分钟级，2019–2028，逐年增补）+ 寿星算法源（`chinese-solar-term-sx`，**秒级 second 键** → festival-info 显示 `HH:MM:SS`，**1900–2100 全量 4824 条**，脚本 `--shouxing` 生成）。加载器自动注册新类别，插件运行时零改动；两源与 HKO 历书真值偏离恒不超过 31 秒（重叠段 ±31s 对照 240/240），同一节气日双源同时启用时副行按优先级取其一、节日信息板块两行并列（含秒级差异），用户可停用其一。
-- **第三源：紫金山官方日历（2026-11-22 用户定夺补入）**：`chinese-solar-term-cas`（显示名"紫金山节气"，分钟级，**1900–2025 全量 3024 条**），由 `tools/check-lunar-table-cas.py --emit-conf` 从紫金山《1900—2025 年日历》PDF 提取生成（生成即经对拍：与寿星日期级 100% 一致，分钟差全为 ±1 分进位/秒级模型差——§3.18）。文件在 `data-extra/festivals/`（扩展数据不内置安装）；三源同节气日同启用时节日信息三行并列，用户可停用其二。
+- **第三源：紫金山官方日历（2026-11-22 用户定夺补入）**：`chinese-solar-term-cas`（显示名"CAS节气"，分钟级，**1900–2025 全量 3024 条**），由 `tools/check-lunar-table-cas.py --emit-conf` 从紫金山《1900—2025 年日历》PDF 提取生成（生成即经对拍：与寿星日期级 100% 一致，分钟差全为 ±1 分进位/秒级模型差——§3.18）。文件在 `data-extra/festivals/`（扩展数据不内置安装）；三源同节气日同启用时节日信息三行并列，用户可停用其二。**三源显示名统一（2026-11-22 用户定夺）：HKO节气/HKO Solar Terms、SX节气/SX Solar Terms、CAS节气/CAS Solar Terms**（原"HKO 节气/寿星节气/紫金山节气"同步退役；生成器显示名同步）。
 - **条目 id = `<slug>-<year>-<MMDD>`（2026-11-09 定，如 `qingming-2026-0405`）**：同一节气可在同一公历年出现两次（回归年 365.2422 天 > 闰年 365 天间隔——节气落闰年 1/1 时同年 12/31 再现，"双立春"年），`<slug>-<year>` 会重名撞 GKeyFile 同名组合并覆盖的硬约束；加 `-<MMDD>` 后唯一性恒成立（同节气同年两次必不同日；同日重复不可能——相邻节气间隔 ≥14.7 天），且自描述、无需无语义的序号。通配隐藏不受影响：`[chinese-solar-term-hko/qingming-*]` 前缀匹配隐藏所有年份的清明。
 
 **显示（用户定稿格式）**

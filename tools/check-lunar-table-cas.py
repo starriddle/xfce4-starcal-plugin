@@ -437,7 +437,7 @@ def main():
 
 
 def emit_conf(path, terms):
-    zh_name = {"cas": "紫金山节气", "en": "CAS Solar Terms"}
+    zh_name = {"cas": "CAS节气", "en": "CAS Solar Terms"}
     lines = [
         "# 中国二十四节气（紫金山天文台 CAS 官方日历）— 公历固定条目（含交节时刻）",
         "# 数据来源：中国科学院紫金山天文台《1900—2025 年日历》",

@@ -219,8 +219,8 @@ def write_shouxing(do_overlap):
     out.write("# 条目 id = <slug>-<year>-<MMDD>；隐藏示例：[chinese-solar-term-sx/qingming-*]\n")
     out.write("\n[general]\n")
     out.write("id = chinese-solar-term-sx\n")
-    out.write("name = Shouxing Solar Terms\n")
-    out.write("name[zh_CN] = 寿星节气\n\n")
+    out.write("name = SX Solar Terms\n")
+    out.write("name[zh_CN] = SX节气\n\n")
     cur_year = None
     for slug, y, m, d, hh, mm, ss, zh in all_rows:
         if y != cur_year:
@@ -275,7 +275,7 @@ def main():
     out.write("\n[general]\n")
     out.write("id = chinese-solar-term-hko\n")
     out.write("name = HKO Solar Terms\n")
-    out.write("name[zh_CN] = HKO 节气\n\n")
+    out.write("name[zh_CN] = HKO节气\n\n")
     cur_year = None
     for slug, y, m, d, hh, mm, zh in all_rows:
         if y != cur_year:
