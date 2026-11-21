@@ -57,7 +57,7 @@ static const gchar *DEFAULT_DATE_FORMAT = "%x %A";
 /* 节日行默认 = 原固定形态（2026-11-21 节日格式实装 + 条件组改版：标签
  * %F/%N/%S/%T + %l/%r 条件组——%N = 名称、%S = 简称回退名称、%T 本体
  * 无括号、条件组控制时间附注显隐） */
-static const gchar *DEFAULT_FESTIVAL_FORMAT = "%F・%N%l %l%T%r%r";
+static const gchar *DEFAULT_FESTIVAL_FORMAT = "%F・%N%l [%l%T%r]%r";
 static const gchar *DEFAULT_WORLDCLOCK_TIME_FORMAT = "%R";
 
 struct _CalSettingsStore

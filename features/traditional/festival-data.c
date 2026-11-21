@@ -1782,7 +1782,7 @@ festival_format_expand_flat (GString                *out,
  * 不显示），空 → 整组不显示。裸标记使段1/段3 可含任意字符（含括号）。
  * 配对失败/未知标签由设置界面校验报错（红框+tooltip）并经 store 生效
  * getter 回退默认格式；渲染防御性原样保留。默认格式 =
- * "%F・%N%l %l%T%r%r"（原固定形态）。返回值调用方 g_free。 */
+ * "%F・%N%l [%l%T%r]%r"（原固定形态）。返回值调用方 g_free。 */
 gchar *
 cal_festival_data_format_line (const gchar           *category,
                                const CalFestivalItem *item,

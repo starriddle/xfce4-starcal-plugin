@@ -252,9 +252,9 @@ main (void)
         g_assert_true (solar != NULL && solar->has_time
                        && !solar->has_second);
         line = cal_festival_data_format_line ("节气", solar,
-                                              "%F・%N%l %l%T%r%r");
+                                              "%F・%N%l [%l%T%r]%r");
         g_assert_cmpstr (line, ==,
-                         locale_is_zh ? "节气・清明 02:40"
+                         locale_is_zh ? "节气・清明 [02:40]"
                                       : line);
         g_free (line);
 
@@ -268,9 +268,9 @@ main (void)
             fake.minute = 2;
             fake.second = 8;
             line = cal_festival_data_format_line ("Solar Terms", &fake,
-                                              "%F・%N%l %l%T%r%r");
+                                              "%F・%N%l [%l%T%r]%r");
             g_assert_cmpstr (line, ==,
-                             "Solar Terms・Start of Spring 04:02:08");
+                             "Solar Terms・Start of Spring [04:02:08]");
             g_free (line);
 
             /* 无时刻条目：%T 为空 → %l/%r 条件组全隐（条件组改版语义） */
@@ -280,7 +280,7 @@ main (void)
                 plain.name = (gchar *) "Pure Term";
                 plain.has_time = FALSE;
                 line = cal_festival_data_format_line ("Solar Terms", &plain,
-                                                      "%F・%N%l %l%T%r%r");
+                                                      "%F・%N%l [%l%T%r]%r");
                 g_assert_cmpstr (line, ==, "Solar Terms・Pure Term");
                 g_free (line);
             }
