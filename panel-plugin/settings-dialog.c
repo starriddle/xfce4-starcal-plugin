@@ -660,7 +660,7 @@ cal_settings_dialog_date_format_validate (GtkEditable *editable,
     }
     else
     {
-        gchar *tip = g_strdup_printf (_ ("%s contains time"), tag);
+        gchar *tip = g_strdup_printf (_ ("%s time tag is not available"), tag);
 
         gtk_style_context_add_class (ctx, GTK_STYLE_CLASS_ERROR);
         gtk_widget_set_tooltip_text (entry, tip);

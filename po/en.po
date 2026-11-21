@@ -30,7 +30,7 @@ msgstr ""
 
 #: panel-plugin/settings-dialog.c:663
 #, c-format
-msgid "%s contains time"
+msgid "%s time tag is not available"
 msgstr ""
 
 #: panel-plugin/settings-dialog.c:857
