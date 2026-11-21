@@ -123,12 +123,47 @@ typedef struct
     GtkWidget *gregorian;       /* 行 1：公历 */
     GtkWidget *traditional;     /* 行 2：农历 */
     GtkWidget *festivals;       /* 行 3+：节日命中（GtkBox，动态行） */
+    GDateTime *selected;        /* 最近渲染的选中日（日期格式变更即时重渲） */
 } DateDetailWidgets;
 
 static void
 date_detail_widgets_free (gpointer data)
 {
-    g_slice_free (DateDetailWidgets, data);
+    DateDetailWidgets *w = data;
+
+    g_clear_pointer (&w->selected, g_date_time_unref);
+    g_slice_free (DateDetailWidgets, w);
+}
+
+/* 公历行渲染：日期详情板块"日期格式"（2026-11-21，默认 = 批次 I 终稿
+ * "%x %A"：区域日期 + 星期、无前缀——纯公历信息全语言相关。zh：
+ * 2026年11月14日 星期六；en：11/14/2026 Saturday。时间类标签不适用：
+ * 生效格式含时间类标签时 store getter 已回退默认）。历法/节日格式键
+ * 为占位（格式标签待设计，渲染暂不消费） */
+static void
+date_detail_render_date_line (DateDetailWidgets *w, CalSettingsStore *store)
+{
+    gchar *date_line;
+
+    if (w->selected == NULL)
+        return;
+    date_line = g_date_time_format (
+        w->selected, cal_settings_store_get_effective_date_format (store));
+    gtk_label_set_text (GTK_LABEL (w->gregorian), date_line);
+    g_free (date_line);
+}
+
+/* 日期格式变更（设置界面逐键）→ 公历行即时重渲（弹窗开着立即可见；
+ * 弹窗关闭时部件仍存活，重开即新格式） */
+static void
+date_detail_on_format_changed (GObject *store, GParamSpec *pspec,
+                               gpointer user_data)
+{
+    DateDetailWidgets *w = g_object_get_data (G_OBJECT (user_data),
+                                              "cal-date-detail");
+
+    (void) pspec;
+    date_detail_render_date_line (w, CAL_SETTINGS_STORE (store));
 }
 
 static GtkWidget *
@@ -137,7 +172,6 @@ date_detail_create (CalSettingsStore *store)
     DateDetailWidgets *w = g_slice_new0 (DateDetailWidgets);
     GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 2);
 
-    (void) store;
     w->gregorian = gtk_label_new (NULL);
     gtk_widget_set_halign (w->gregorian, GTK_ALIGN_START);
     gtk_label_set_xalign (GTK_LABEL (w->gregorian), 0.0);
@@ -151,6 +185,15 @@ date_detail_create (CalSettingsStore *store)
     gtk_box_pack_start (GTK_BOX (box), w->festivals, FALSE, FALSE, 0);
     g_object_set_data_full (G_OBJECT (box), "cal-date-detail", w,
                             date_detail_widgets_free);
+    if (store != NULL)
+    {
+        g_signal_connect_object (G_OBJECT (store), "notify::date-format",
+                                 G_CALLBACK (date_detail_on_format_changed),
+                                 box, 0);
+        g_signal_connect_object (G_OBJECT (store), "notify::date-format-mode",
+                                 G_CALLBACK (date_detail_on_format_changed),
+                                 box, 0);
+    }
     return box;
 }
 
@@ -160,15 +203,13 @@ date_detail_update (CalSettingsStore *store, GtkWidget *widget,
 {
     DateDetailWidgets *w = g_object_get_data (G_OBJECT (widget),
                                               "cal-date-detail");
-    /* 公历行 = 日期详情板块"日期格式"（2026-11-21，默认 = 批次 I 终稿
-     * "%x %A"：区域日期 + 星期、无前缀——纯公历信息全语言相关。zh：
-     * 2026年11月14日 星期六；en：11/14/2026 Saturday。时间类标签不适用
-     * 未校验）。历法/节日格式键为占位（格式标签待设计，渲染暂不消费） */
-    gchar *date_line = g_date_time_format (
-        selected, cal_settings_store_get_effective_date_format (store));
     gchar *trad_line = cal_traditional_build_detail_text (store, selected);
 
-    gtk_label_set_text (GTK_LABEL (w->gregorian), date_line);
+    /* 缓存选中日：日期格式设置变更的即时重渲依赖它（弹窗开着时逐键
+     * 可见，关闭时部件存活重开即新格式） */
+    g_clear_pointer (&w->selected, g_date_time_unref);
+    w->selected = g_date_time_ref (selected);
+    date_detail_render_date_line (w, store);
     /* 传统历法行（批次 I，2026-11-14 用户定稿）：仅在启用历法且当日
      * 在数据范围内时显示——未启用/超范围整行隐藏（build_detail_text
      * 返回 NULL），不显示"—"/"超出支持范围"/空行 */
@@ -181,7 +222,6 @@ date_detail_update (CalSettingsStore *store, GtkWidget *widget,
     {
         gtk_widget_hide (w->traditional);
     }
-    g_free (date_line);
     g_free (trad_line);
 
     /* 批次 E：节日命中行（festival-info 模块并入，逻辑自
