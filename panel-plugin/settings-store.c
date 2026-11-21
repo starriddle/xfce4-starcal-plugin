@@ -934,14 +934,69 @@ cal_settings_store_set_month_label_format_mode (CalSettingsStore *store,
 }
 
 /* 有效月历标签格式（验收调整批次 F3：默认改 "%Y %B"） */
+/* 月历标签允许的标签集（年月信息 + 无信息排版标签）：其余视为不可用
+ * （2026-11-21 用户需求："仅限年月标签"） */
+static const gchar *const month_label_tags[] = {
+    "%Y", "%y", "%C", "%G", "%g", "%m", "%b", "%h", "%B",
+    "%n", "%t", "%%", NULL,
+};
+
+/* 扫描格式串中的非年月标签：返回首个非法标签文本（如 "%H"，静态缓冲
+ * 单线程——同 find_time_tag 模式），无则 NULL */
+const gchar *
+cal_settings_store_find_month_label_invalid_tag (const gchar *format)
+{
+    static gchar tagbuf[3];     /* GTK 主线程单线程使用 */
+    const gchar *p;
+
+    if (format == NULL)
+        return NULL;
+    for (p = format; *p != '\0'; p++)
+    {
+        gchar tag[3];
+        gint i;
+
+        if (*p != '%')
+            continue;
+        if (*(p + 1) == '%')
+        {
+            p++;                /* "%%" = 字面百分号 */
+            continue;
+        }
+        if (*(p + 1) == '\0')
+            break;              /* 尾部孤立 %：字面量不报错（同日期格式） */
+        tag[0] = '%';
+        tag[1] = *(p + 1);
+        tag[2] = '\0';
+        for (i = 0; month_label_tags[i] != NULL; i++)
+            if (g_strcmp0 (tag, month_label_tags[i]) == 0)
+                break;
+        if (month_label_tags[i] == NULL)
+        {
+            tagbuf[0] = '%';
+            tagbuf[1] = *(p + 1);
+            tagbuf[2] = '\0';
+            return tagbuf;      /* 首个非年月标签 */
+        }
+        p++;                    /* 消费标签字符 */
+    }
+    return NULL;
+}
+
 const gchar *
 cal_settings_store_get_effective_month_label_format (CalSettingsStore *store)
 {
+    const gchar *fmt;
+
     g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store),
                           DEFAULT_MONTH_LABEL_FORMAT);
-    return effective_of (store->month_label_format_mode,
-                         store->month_label_format,
-                         DEFAULT_MONTH_LABEL_FORMAT);
+    fmt = effective_of (store->month_label_format_mode,
+                        store->month_label_format,
+                        DEFAULT_MONTH_LABEL_FORMAT);
+    /* 非年月标签不可用（2026-11-21 用户需求）：含非年月标签的自定义
+     * 格式回退默认——设置界面同步红框+tooltip 提示首个非法标签 */
+    return cal_settings_store_find_month_label_invalid_tag (fmt) != NULL
+        ? DEFAULT_MONTH_LABEL_FORMAT : fmt;
 }
 
 const gchar *

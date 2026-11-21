@@ -642,6 +642,36 @@ cal_settings_dialog_festival_format_validate (GtkEditable *editable,
     }
 }
 
+/* 年月格式校验（2026-11-21 用户需求，形态同日期格式行）：自定义格式
+ * 含非年月标签时提示首个非法标签——红框+tooltip，渲染端经 store 生效
+ * getter 同步回退默认格式 */
+static void
+cal_settings_dialog_month_label_validate (GtkEditable *editable,
+                                          gpointer user_data)
+{
+    GtkWidget *entry = GTK_WIDGET (editable);
+    GtkStyleContext *ctx = gtk_widget_get_style_context (entry);
+    const gchar *tag = cal_settings_store_find_month_label_invalid_tag (
+        gtk_entry_get_text (GTK_ENTRY (entry)));
+
+    (void) user_data;
+
+    if (tag == NULL)
+    {
+        gtk_style_context_remove_class (ctx, GTK_STYLE_CLASS_ERROR);
+        gtk_widget_set_tooltip_text (entry, NULL);
+    }
+    else
+    {
+        gchar *tip = g_strdup_printf (_ ("%s only supports year and month tags"),
+                                      tag);
+
+        gtk_style_context_add_class (ctx, GTK_STYLE_CLASS_ERROR);
+        gtk_widget_set_tooltip_text (entry, tip);
+        g_free (tip);
+    }
+}
+
 static void
 cal_settings_dialog_date_format_validate (GtkEditable *editable,
                                           gpointer user_data)
@@ -1392,12 +1422,23 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
         gtk_grid_attach (GTK_GRID (grid), wn_label, 1, 9, 1, 1);
         cal_settings_dialog_build_week_start (dialog, GTK_GRID (grid), 9);
 
-        /* 行 2：年月格式独立成行（双态，默认 "%Y %B"；验收调整批次 F3/F4） */
-        cal_format_mode_row_attach (dialog->store, _ ("Month label format:"),
-                                    "month-label-format",
-                                    "month-label-format-mode",
-                                    cal_settings_store_get_default_month_label_format (),
-                                    GTK_GRID (grid), 10, NULL);
+        /* 行 2：年月格式独立成行（双态，默认 "%Y %B"；验收调整批次 F3/F4）
+         * + 非年月标签实时校验（红框+tooltip，渲染回退默认） */
+        {
+            GtkWidget *entry;
+
+            cal_format_mode_row_attach (dialog->store, _ ("Month label format:"),
+                                        "month-label-format",
+                                        "month-label-format-mode",
+                                        cal_settings_store_get_default_month_label_format (),
+                                        GTK_GRID (grid), 10, &entry);
+            g_signal_connect (G_OBJECT (entry), "changed",
+                              G_CALLBACK (cal_settings_dialog_month_label_validate),
+                              NULL);
+            /* 构建态主动校验一次（store notify 仅变化时触发，既有教训） */
+            cal_settings_dialog_month_label_validate (GTK_EDITABLE (entry),
+                                                      NULL);
+        }
 
         /* provider 单行控件（traditional：启用勾选框+历法下拉）——统一列
          * 语义挂入网格 */

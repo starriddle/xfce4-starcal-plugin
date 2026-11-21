@@ -180,6 +180,12 @@ cal_settings_store_set_month_label_format_mode (CalSettingsStore *store,
 const gchar *
 cal_settings_store_get_effective_month_label_format (CalSettingsStore *store);
 
+/* 扫描月历标签格式串中的非年月标签（年月 = %Y/%y/%C/%G/%g/%m/%b/%h/%B；
+ * %n/%t/%% 为无信息排版标签放行）：返回首个非法标签文本（如 "%H"，
+ * 静态缓冲单线程），无则 NULL——设置提示与渲染回退判定共用 */
+const gchar *
+cal_settings_store_find_month_label_invalid_tag (const gchar *format);
+
 const gchar *
 cal_settings_store_get_default_month_label_format (void);
 
