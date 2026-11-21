@@ -30,8 +30,8 @@ msgstr "周起始："
 
 #: panel-plugin/settings-dialog.c:663
 #, c-format
-msgid "Time tag %s is not available"
-msgstr "时间标签 %s 不可用"
+msgid "%s contains time"
+msgstr "%s 包含时间"
 
 #: panel-plugin/settings-dialog.c:857
 msgid "Right"
