@@ -130,6 +130,24 @@ cal_calendar_grid_cell_date (gint year, gint month, gint week_start,
     gint offset = cal_calendar_grid_first_cell_offset (year, month, week_start);
     gint rel = index - offset;      /* 相对 1 日的天数（可为负=上月） */
 
+    /* 纪年上下界的边界月无可表示日期（公元 1 年 1 月之前——无公元 0
+     * 年；公元 9999 年 12 月之后——公元 10000 年越出 GDateTime），直接
+     * 置零交由装配守卫留空（空格不装配 + 周次列同判据），不走 GDate：
+     * 下界处 GDate 的 subtract_days 越界会静默保持原值不变（内部
+     * g_return 拦截、不置无效），上界处 add_days 会算进公元 10000 年
+     * （GDate 可表示但 GDateTime 不可），均不能依赖 */
+    if ((year == 1 && month == 1 && rel < 0) ||
+        (year == 9999 && month == 12 && rel > 30))
+    {
+        if (out_year != NULL)
+            *out_year = 0;
+        if (out_month != NULL)
+            *out_month = 0;
+        if (out_day != NULL)
+            *out_day = 0;
+        return;
+    }
+
     date = g_date_new_dmy (1, (GDateMonth) month, (GDateYear) year);
     if (rel < 0)
         g_date_subtract_days (date, (guint) (-rel));    /* 邻月日期（月初之前） */
@@ -435,6 +453,15 @@ rebuild_grid (CalCalendarGrid *grid)
 
         cal_calendar_grid_cell_date (grid->shown_year, grid->shown_month,
                                      grid->week_start, col, &y, &m, &d);
+        if (y < 1 || y > 9999)
+        {
+            /* 越出 GDateTime 范围的邻月格：空格不装配——公元 1 年 1 月
+             * 的前导格 = 公元 0 年 12 月（纪年不存在，GDate 无效取值
+             * y/m/d = 0）、公元 9999 年 12 月的后导格 = 公元 10000 年
+             * 1 月（用户定夺留空）。装配格由此恒在 1-9999 内，下游
+             * GDateTime 使用无需判空 */
+            continue;
+        }
         adjacent = (m != grid->shown_month);
         cat = cell_category (grid, y, m, d);
 
@@ -494,6 +521,7 @@ rebuild_grid (CalCalendarGrid *grid)
          * + 命中节日（每条一行）。文本缓存格上、经共享自定义标签渲染
          * （弹窗字体随行，阶段 10 C-8） */
         {
+            /* 每格 tooltip（2026-11-07 规格） */
             GDateTime *day = g_date_time_new_local (y, m, d, 12, 0, 0);
             gchar *tip = cal_traditional_build_tooltip_text (grid->store, day);
 
@@ -523,24 +551,53 @@ rebuild_grid (CalCalendarGrid *grid)
                          (col % 7) + week_shift, 1 + (col / 7), 1, 1);
     }
 
-    /* 周次列（F4）：每个日期行第一列 = 该行首日的周序
-     * （g_date_time_get_week_of_year，ISO-8601）；灰色 = 复用邻月日期的
-     * cal-dim 类；表头留空 */
+    /* 周次列（F4）：每行显示**该行周四**所属的 ISO 周序
+     * （g_date_time_get_week_of_year；ISO 周以周四定年定周序，与"周起
+     * 始"设置无关——行首日期在周起始≠周一时会横跨两个 ISO 周，按周四
+     * 计算使整行编号一致）；灰色 = 复用邻月日期的 cal-dim 类；表头留空。
+     * 行首格越出纪年下界（公元 1 年 1 月的前导格 = 公元 0 年 12 月，不
+     * 存在）时逐格后移取首个有效日期——行内必有有效日期（月本体存在），
+     * 其周四 ±3 天内必在本行；越出上界（公元 9999 年 12 月的行首/后续
+     * 格 = 公元 10000 年）整行无有效日期 → 空占位 */
     if (week_number)
     {
         for (col = 0; col < 6; col++)
         {
             gint y, m, d;
-            GDateTime *day;
+            GDateTime *day = NULL;
             GtkWidget *label;
             gchar buf[16];
+            gint cell;
 
-            cal_calendar_grid_cell_date (grid->shown_year, grid->shown_month,
-                                         grid->week_start, col * 7,
-                                         &y, &m, &d);
-            day = g_date_time_new_local (y, m, d, 12, 0, 0);
-            g_snprintf (buf, sizeof (buf), "%d",
-                        g_date_time_get_week_of_year (day));
+            for (cell = col * 7;
+                 cell < col * 7 + 7 && day == NULL; cell++)
+            {
+                cal_calendar_grid_cell_date (grid->shown_year,
+                                             grid->shown_month,
+                                             grid->week_start, cell,
+                                             &y, &m, &d);
+                if (y >= 1 && y <= 9999)
+                    day = g_date_time_new_local (y, m, d, 12, 0, 0);
+            }
+            if (day == NULL)
+            {
+                /* 整行无有效日期（全部越出 GDateTime 范围）：空占位 */
+                label = gtk_label_new (NULL);
+                gtk_style_context_add_class (
+                    gtk_widget_get_style_context (label), "cal-dim");
+                gtk_grid_attach (GTK_GRID (grid->grid), label, 0, 1 + col, 1, 1);
+                continue;
+            }
+            /* 平移至本行周四（ISO 周四=4；行首有效日期的星期与之相差
+             * ±3 天内，恰在本行中），周序按周四所属 ISO 周计 */
+            {
+                gint dow = g_date_time_get_day_of_week (day);
+                GDateTime *thu = g_date_time_add_days (day, 4 - dow);
+
+                g_snprintf (buf, sizeof (buf), "%d",
+                            g_date_time_get_week_of_year (thu));
+                g_date_time_unref (thu);
+            }
             g_date_time_unref (day);
 
             label = gtk_label_new (buf);
@@ -607,13 +664,18 @@ cal_calendar_grid_on_scroll (GtkWidget      *widget,
 }
 
 /* ── 年月选择器（2026-11-14 批次 A 改版：双 GtkSpinButton） ──────────
- * 手动输入 + 滚轮/箭头/键盘步进（控件原生），年份范围 = 农历表范围。
+ * 手动输入 + 滚轮/箭头/键盘步进（控件原生），年份范围 = GDateTime 全
+ * 功能范围 1-9999（2026-11-21 用户定夺放开——原 1900-2100 源于旧下拉
+ * 框与农历表范围；农历按数据支持显示，非逻辑限制）。
  * 非法输入（非数字/非整数/越界）实时 error 红框 + 范围 tooltip；
  * 应用仅回车/确定且两框均合法，非法时确定无效（红框保留）；失焦/步进
  * 遇非法文本走原生回退（最近提交值）。语义定稿见 plan.md 阶段 7。 */
 
-#define PICKER_YEAR_MIN  1900
-#define PICKER_YEAR_MAX  2100
+/* 年份范围 = GDateTime 全功能范围（1-9999）：范围内零降级——布局/周末
+ * 色/节日/周次/选中/月标签全部可用；农历按数据支持 1900-2100（超范围
+ * 既有优雅降级，非逻辑限制） */
+#define PICKER_YEAR_MIN  1
+#define PICKER_YEAR_MAX  9999
 #define PICKER_MONTH_MIN 1
 #define PICKER_MONTH_MAX 12
 
@@ -1092,8 +1154,8 @@ cal_calendar_grid_flip_month (CalCalendarGrid *grid, gint delta)
         m = 1;
         y++;
     }
-    if (y < 1900 || y > 2100)
-        return;     /* 网格显示范围与农历表一致 */
+    if (y < PICKER_YEAR_MIN || y > PICKER_YEAR_MAX)
+        return;     /* 显示范围 = GDateTime 全功能范围（1-9999） */
 
     grid->shown_year = y;
     grid->shown_month = m;
