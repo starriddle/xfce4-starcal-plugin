@@ -597,7 +597,10 @@ cal_settings_dialog_build_week_start (CalSettingsDialog *dialog,
     GtkWidget *combo = gtk_combo_box_text_new ();
     gint i;
 
-    for (i = 0; i <= 6; i++)
+    /* 周起始下拉收窄为周日/周一两项（2026-11-21 用户定夺；历史值 2-6
+     * 网格渲染仍支持，但下拉不再提供——组合框对越域存量值无选中态，
+     * 用户重选即归一） */
+    for (i = 0; i <= 1; i++)
         gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo),
                                         cal_settings_dialog_weekday_name (i));
     gtk_combo_box_set_active (GTK_COMBO_BOX (combo),

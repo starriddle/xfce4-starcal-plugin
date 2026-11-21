@@ -31,7 +31,9 @@ G_DECLARE_FINAL_TYPE (CalSettingsStore, cal_settings_store, CAL, SETTINGS_STORE,
  * /tooltip-format-mode string  default 提示格式来源 "default"|"custom"
  * /traditional-calendar string chinese-lunar 传统历法 id（仅内置农历）
  * /traditional-enabled bool    FALSE  传统历法启用开关
- * /week-start          int     0      周起始 0=周日..6=周六
+ * /week-start          int     0      周起始 0=周日、1=周一（设置 UI 下拉仅
+ *                                     此两项 @2026-11-21；2-6 为历史值，
+ *                                     网格渲染仍支持、下拉无选中态）
  * /week-number         bool    FALSE  月历是否显示周次列
  * /festival-categories string  ""     节日类别选择（统一编码：`类别id|1/0`
  *                                     元素 \n 分隔；启用组在前、停用组在后；
