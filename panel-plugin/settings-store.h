@@ -47,7 +47,10 @@ G_DECLARE_FINAL_TYPE (CalSettingsStore, cal_settings_store, CAL, SETTINGS_STORE,
  * /calendar-format     string  ""     日期详情传统历法格式自定义值（占位——
  *                                     格式标签待设计，渲染暂不消费）
  * /calendar-format-mode string default 历法格式来源
- * /festival-format     string  ""     日期详情节日格式自定义值（占位同上）
+ * /festival-format     string  ""     日期详情节日格式自定义值（默认
+ *                                     "%F · %L%T"；标签 %F 类别名/%L 名称/
+ *                                     %S 简称回退 %L/%T 时间附注，2026-11-21
+ *                                     实装）
  * /festival-format-mode string default 节日格式来源
  * /weather-source      string  open-meteo 天气源 id（open-meteo|wttr-in；
  *                                     天气功能未实现，设置先行）
@@ -190,6 +193,14 @@ cal_settings_store_find_time_tag (const gchar *format);
 
 const gchar *
 cal_settings_store_get_default_date_format (void);
+
+/* 节日格式有效值（默认 "%F · %L%T" = 原固定形态；标签 %F/%L/%S/%T） */
+
+const gchar *
+cal_settings_store_get_effective_festival_format (CalSettingsStore *store);
+
+const gchar *
+cal_settings_store_get_default_festival_format (void);
 
 /* ── 天气板块（2026-11-21）：天气功能未实现，设置先行持久化 ────── */
 

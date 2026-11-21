@@ -126,7 +126,8 @@ cal_festival_data_has_custom (CalFestivalData *data);
  */
 gchar *
 cal_festival_data_format_line (const gchar         *category,
-                               const CalFestivalItem *item);
+                               const CalFestivalItem *item,
+                               const gchar         *fmt);
 
 /* 可换算历法注册（运行时能力发现）：gregorian/lunar 内置；icu:* 等由
  * 探测方（批次 C icu-backend）注册。convert 为该历法的 公历日→CalTradDate

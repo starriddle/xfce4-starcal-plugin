@@ -99,8 +99,11 @@ fill_festival_lines (CalSettingsStore *store, GtkWidget *lines,
             }
         }
 
-        /* 带时刻条目格式 = 类别·名称 (HH:MM[:SS])（design.md §3.21） */
-        text = cal_festival_data_format_line (category, item);
+        /* 节日行 = 设置"节日格式"有效值（2026-11-21 实装，默认
+         * "%F · %L%T" = 原固定形态，design.md §3.21） */
+        text = cal_festival_data_format_line (
+            category, item,
+            cal_settings_store_get_effective_festival_format (store));
         gtk_box_pack_start (GTK_BOX (lines), festival_line_new (text),
                             FALSE, FALSE, 0);
         g_free (text);
@@ -166,6 +169,21 @@ date_detail_on_format_changed (GObject *store, GParamSpec *pspec,
     date_detail_render_date_line (w, CAL_SETTINGS_STORE (store));
 }
 
+/* 节日格式变更（设置界面逐键）→ 节日行重渲（fill_festival_lines 复用
+ * 缓存选中日；弹窗开着逐键可见，关闭时部件存活重开即新格式） */
+static void
+date_detail_on_festival_format_changed (GObject *store, GParamSpec *pspec,
+                                        gpointer user_data)
+{
+    DateDetailWidgets *w = g_object_get_data (G_OBJECT (user_data),
+                                              "cal-date-detail");
+
+    (void) pspec;
+    if (w->selected != NULL)
+        fill_festival_lines (CAL_SETTINGS_STORE (store), w->festivals,
+                             w->selected);
+}
+
 static GtkWidget *
 date_detail_create (CalSettingsStore *store)
 {
@@ -192,6 +210,13 @@ date_detail_create (CalSettingsStore *store)
                                  box, 0);
         g_signal_connect_object (G_OBJECT (store), "notify::date-format-mode",
                                  G_CALLBACK (date_detail_on_format_changed),
+                                 box, 0);
+        g_signal_connect_object (G_OBJECT (store), "notify::festival-format",
+                                 G_CALLBACK (date_detail_on_festival_format_changed),
+                                 box, 0);
+        g_signal_connect_object (G_OBJECT (store),
+                                 "notify::festival-format-mode",
+                                 G_CALLBACK (date_detail_on_festival_format_changed),
                                  box, 0);
     }
     return box;

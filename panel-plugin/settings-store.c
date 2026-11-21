@@ -53,6 +53,9 @@ static const gchar *DEFAULT_TOOLTIP_FORMAT = "%c";
 static const gchar *DEFAULT_MONTH_LABEL_FORMAT = "%Y %B";
 /* 日期详情公历行默认 = 批次 I 终稿 "%x %A"（2026-11-21 日期详情板块） */
 static const gchar *DEFAULT_DATE_FORMAT = "%x %A";
+/* 节日行默认 = 原固定形态（2026-11-21 节日格式实装：标签 %F/%L/%S/%T，
+ * %T 含括号附注形态，无时刻为空） */
+static const gchar *DEFAULT_FESTIVAL_FORMAT = "%F · %L%T";
 static const gchar *DEFAULT_WORLDCLOCK_TIME_FORMAT = "%R";
 
 struct _CalSettingsStore
@@ -998,6 +1001,22 @@ const gchar *
 cal_settings_store_get_default_date_format (void)
 {
     return DEFAULT_DATE_FORMAT;
+}
+
+const gchar *
+cal_settings_store_get_effective_festival_format (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store),
+                          DEFAULT_FESTIVAL_FORMAT);
+    return effective_of (store->festival_format_mode,
+                         store->festival_format,
+                         DEFAULT_FESTIVAL_FORMAT);
+}
+
+const gchar *
+cal_settings_store_get_default_festival_format (void)
+{
+    return DEFAULT_FESTIVAL_FORMAT;
 }
 
 /* ── 天气板块（2026-11-21）：天气功能未实现，设置先行持久化 ────── */
