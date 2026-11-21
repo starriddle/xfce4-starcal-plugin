@@ -583,6 +583,7 @@ rebuild_grid (CalCalendarGrid *grid)
             {
                 /* 整行无有效日期（全部越出 GDateTime 范围）：空占位 */
                 label = gtk_label_new (NULL);
+                gtk_widget_set_valign (label, GTK_ALIGN_START);
                 gtk_style_context_add_class (
                     gtk_widget_get_style_context (label), "cal-dim");
                 gtk_grid_attach (GTK_GRID (grid->grid), label, 0, 1 + col, 1, 1);
@@ -604,6 +605,9 @@ rebuild_grid (CalCalendarGrid *grid)
             g_date_time_unref (day);
 
             label = gtk_label_new (buf);
+            /* 顶对齐：与日期行（每格第一行）对齐——格为双行（日期+副行），
+             * 周次默认在行高内垂直居中会落在两行之间 */
+            gtk_widget_set_valign (label, GTK_ALIGN_START);
             gtk_style_context_add_class (
                 gtk_widget_get_style_context (label), "cal-dim");
             gtk_grid_attach (GTK_GRID (grid->grid), label, 0, 1 + col, 1, 1);
