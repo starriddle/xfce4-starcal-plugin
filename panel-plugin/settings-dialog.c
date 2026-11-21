@@ -615,6 +615,33 @@ cal_settings_dialog_build_week_start (CalSettingsDialog *dialog,
  * error 红框 + tooltip）：自定义格式含时间类标签（%H/%M/%S/%p/%R/%X/
  * %c 等）时提示该标签不可用——红框保留至文本合法；渲染端经 store 生效
  * getter 同步回退默认格式（find_time_tag 两处共用）。只提示不改文本 */
+/* 节日格式校验（2026-11-21 用户需求，形态同日期格式行）：配对失败/
+ * 无法识别标签 → 红框 + tooltip 报错（文案出自 store 校验助手）；渲染
+ * 端经 store 生效 getter 同步回退默认格式 */
+static void
+cal_settings_dialog_festival_format_validate (GtkEditable *editable,
+                                              gpointer user_data)
+{
+    GtkWidget *entry = GTK_WIDGET (editable);
+    GtkStyleContext *ctx = gtk_widget_get_style_context (entry);
+    gchar *err = cal_settings_store_festival_format_error (
+        gtk_entry_get_text (GTK_ENTRY (entry)));
+
+    (void) user_data;
+
+    if (err == NULL)
+    {
+        gtk_style_context_remove_class (ctx, GTK_STYLE_CLASS_ERROR);
+        gtk_widget_set_tooltip_text (entry, NULL);
+    }
+    else
+    {
+        gtk_style_context_add_class (ctx, GTK_STYLE_CLASS_ERROR);
+        gtk_widget_set_tooltip_text (entry, err);
+        g_free (err);
+    }
+}
+
 static void
 cal_settings_dialog_date_format_validate (GtkEditable *editable,
                                           gpointer user_data)
@@ -1431,12 +1458,22 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     cal_format_mode_row_attach (dialog->store, _ ("Calendar format:"),
                                 "calendar-format", "calendar-format-mode",
                                 "", GTK_GRID (grid), 18, NULL);
-    /* 节日格式：占位期结束已实装——默认态显示默认格式串（参照日期
-     * 格式行，2026-11-21 用户需求） */
-    cal_format_mode_row_attach (dialog->store, _ ("Festival format:"),
-                                "festival-format", "festival-format-mode",
-                                cal_settings_store_get_default_festival_format (),
-                                GTK_GRID (grid), 19, NULL);
+    /* 节日格式：已实装——默认态显示默认格式串（参照日期格式行）；
+     * 配对失败/无法识别标签 → 红框+tooltip 报错（渲染回退默认串） */
+    {
+        GtkWidget *entry;
+
+        cal_format_mode_row_attach (dialog->store, _ ("Festival format:"),
+                                    "festival-format", "festival-format-mode",
+                                    cal_settings_store_get_default_festival_format (),
+                                    GTK_GRID (grid), 19, &entry);
+        g_signal_connect (G_OBJECT (entry), "changed",
+                          G_CALLBACK (cal_settings_dialog_festival_format_validate),
+                          NULL);
+        /* 构建态主动校验一次（store notify 仅变化时触发，既有教训） */
+        cal_settings_dialog_festival_format_validate (GTK_EDITABLE (entry),
+                                                      NULL);
+    }
 
     /* ⑥ 节日（2026-11-21 板块名"节日选择"→"节日"） */
     {

@@ -7,6 +7,7 @@
 
 #include <string.h>
 
+#include <glib/gi18n.h>
 #include <xfconf/xfconf.h>
 
 /* xfconf 属性名（相对实例 property base；阶段 10 键名精修，见 .h 总表） */
@@ -56,7 +57,7 @@ static const gchar *DEFAULT_DATE_FORMAT = "%x %A";
 /* 节日行默认 = 原固定形态（2026-11-21 节日格式实装 + 条件组改版：标签
  * %F/%N/%S/%T + %l/%r 条件组——%N = 名称、%S = 简称回退名称、%T 本体
  * 无括号、条件组控制时间附注显隐） */
-static const gchar *DEFAULT_FESTIVAL_FORMAT = "%F・%N%l( )%T%r()";
+static const gchar *DEFAULT_FESTIVAL_FORMAT = "%F・%N%l %l%T%r%r";
 static const gchar *DEFAULT_WORLDCLOCK_TIME_FORMAT = "%R";
 
 struct _CalSettingsStore
@@ -1004,14 +1005,144 @@ cal_settings_store_get_default_date_format (void)
     return DEFAULT_DATE_FORMAT;
 }
 
+/* 条件组链标记查找：自 from 起找首个 "%<kind>" token（"%%" 转义跳过） */
+static const gchar *
+festival_format_find_token (const gchar *from, gchar kind)
+{
+    const gchar *p;
+
+    for (p = from; p[0] != '\0'; p++)
+    {
+        if (p[0] == '%' && p[1] == '%')
+        {
+            p++;
+            continue;
+        }
+        if (p[0] == '%' && p[1] == kind)
+            return p;
+    }
+    return NULL;
+}
+
+/* 段2 白名单校验（渲染展开标签集 = %F/%N/%S/%T，"%%" 字面量）：返回
+ * 首个不可识别标签的报错文案（已翻译），无错 NULL */
+static gchar *
+festival_format_flat_error (const gchar *seg)
+{
+    const gchar *p = seg;
+
+    while (*p != '\0')
+    {
+        if (*p != '%')
+        {
+            p++;
+            continue;
+        }
+        if (p[1] == '\0')
+            break;
+        if (p[1] == '%')
+        {
+            p += 2;
+            continue;
+        }
+        if (p[1] == 'F' || p[1] == 'N' || p[1] == 'S' || p[1] == 'T')
+        {
+            p += 2;
+            continue;
+        }
+        {
+            gchar tagbuf[3] = { '%', p[1], '\0' };
+
+            return g_strdup_printf (_ ("%s is not a recognized tag"), tagbuf);
+        }
+    }
+    return NULL;
+}
+
+/* 节日格式校验（2026-11-21 用户需求）：返回首个错误的已翻译提示文案
+ * （设置界面红框+tooltip）或 NULL（无错）。规则 = 四标记链 %l→%l→%r→
+ * %r 顺序配对（段1/段3 原样不校验、段2 白名单校验）；链不完整 =
+ * "%l 配对失败"；组外 %r = "%r 配对失败"；不可识别标签 = "%s 无法
+ * 识别"。渲染端经 get_effective_festival_format 同步回退默认格式 */
+gchar *
+cal_settings_store_festival_format_error (const gchar *fmt)
+{
+    const gchar *p = fmt;
+
+    if (fmt == NULL)
+        return NULL;
+    while (*p != '\0')
+    {
+        if (*p != '%')
+        {
+            p++;
+            continue;
+        }
+        if (p[1] == '\0')
+            break;                          /* 尾部孤立 %：字面量不报错 */
+        if (p[1] == '%')
+        {
+            p += 2;
+            continue;
+        }
+        switch (p[1])
+        {
+        case 'F':
+        case 'N':
+        case 'S':
+        case 'T':
+            p += 2;
+            continue;
+        case 'l':
+            {
+                const gchar *l2 = festival_format_find_token (p + 2, 'l');
+                const gchar *r1, *r2;
+                gchar *seg, *seg_err;
+
+                if (l2 == NULL ||
+                    (r1 = festival_format_find_token (l2 + 2, 'r')) == NULL ||
+                    (r2 = festival_format_find_token (r1 + 2, 'r')) == NULL)
+                    return g_strdup (_ ("%l pairing failed"));
+                seg = g_strndup (l2 + 2, r1 - (l2 + 2));
+                seg_err = festival_format_flat_error (seg);
+                g_free (seg);
+                if (seg_err != NULL)
+                    return seg_err;
+                p = r2 + 2;
+                continue;
+            }
+        case 'r':
+            return g_strdup (_ ("%r pairing failed"));
+        default:
+            {
+                gchar tagbuf[3] = { '%', p[1], '\0' };
+
+                return g_strdup_printf (_ ("%s is not a recognized tag"),
+                                        tagbuf);
+            }
+        }
+    }
+    return NULL;
+}
+
 const gchar *
 cal_settings_store_get_effective_festival_format (CalSettingsStore *store)
 {
+    const gchar *fmt;
+    gchar *err;
+
     g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store),
                           DEFAULT_FESTIVAL_FORMAT);
-    return effective_of (store->festival_format_mode,
-                         store->festival_format,
-                         DEFAULT_FESTIVAL_FORMAT);
+    fmt = effective_of (store->festival_format_mode,
+                        store->festival_format,
+                        DEFAULT_FESTIVAL_FORMAT);
+    err = cal_settings_store_festival_format_error (fmt);
+    if (err != NULL)
+    {
+        g_free (err);
+        return DEFAULT_FESTIVAL_FORMAT;     /* 配对失败/无法识别：回退默认渲染 */
+    }
+    return fmt;
 }
 
 const gchar *

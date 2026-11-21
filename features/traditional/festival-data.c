@@ -1684,23 +1684,43 @@ cal_festival_data_resolve_day_text (CalFestivalData      *data,
     return text;
 }
 
-/* 平面标签展开：%F = 类别显示名（locale 已解析）、%N = 节日名称
- * （locale 已解析，文件无对应语言键时解析层回退默认值）、%S = 节日
- * 简称（加载期缺省回退 name，恒非空——2026-11-21 用户定夺：简称/名称
- * 拆为两标签）、%T = 节日时间
- * （无时刻 = 空；有时刻固定 %H:%M[:SS]，"如没有秒则不显示"——本体无
- * 括号无前导空格，显隐由 %l/%r 条件组控制）；未知标签原样保留
- * （含 %L/%l/%r），%% = 字面百分号。不处理 %l/%r 条件组（内区展开经
- * 此助手，不支持嵌套条件组） */
+/* 条件组链标记查找：自 from 起找首个 "%<kind>" token（"%%" 转义跳过），
+ * 返回 token 起点或 NULL */
+static const gchar *
+festival_format_find_token (const gchar *from, gchar kind)
+{
+    const gchar *p;
+
+    for (p = from; p[0] != '\0'; p++)
+    {
+        if (p[0] == '%' && p[1] == '%')
+        {
+            p++;                        /* "%%" = 字面百分号，跳过 */
+            continue;
+        }
+        if (p[0] == '%' && p[1] == kind)
+            return p;
+    }
+    return NULL;
+}
+
+/* 平面标签展开（[start, end) 区间）：%F = 类别显示名（locale 已解析）、
+ * %N = 节日名称（locale 已解析，文件无对应语言键时解析层回退默认值）、
+ * %S = 节日简称（加载期缺省回退 name，恒非空——2026-11-21 用户定夺：
+ * 简称/名称拆为两标签）、%T = 节日时间（无时刻 = 空；有时刻固定
+ * %H:%M[:SS]，"如没有秒则不显示"——本体无括号无前导空格，显隐由
+ * %l/%r 条件组控制）；未知标签原样保留（含 %L/%l/%r——不支持嵌套条件
+ * 组），%% = 字面百分号 */
 static void
 festival_format_expand_flat (GString                *out,
-                             const gchar            *text,
+                             const gchar            *start,
+                             const gchar            *end,
                              const gchar            *category,
                              const CalFestivalItem *item)
 {
     const gchar *p;
 
-    for (p = text; *p != '\0'; p++)
+    for (p = start; p < end; p++)
     {
         gchar tag;
 
@@ -1709,12 +1729,12 @@ festival_format_expand_flat (GString                *out,
             g_string_append_c (out, *p);
             continue;
         }
-        tag = *(p + 1);
-        if (tag == '\0')
+        if (p + 1 >= end)
         {
-            g_string_append_c (out, '%');   /* 尾部孤立 % */
+            g_string_append_c (out, '%');   /* 区间尾部孤立 % */
             break;
         }
+        tag = *(p + 1);
         if (tag == '%')
         {
             g_string_append_c (out, '%');   /* "%%" = 字面百分号 */
@@ -1730,7 +1750,7 @@ festival_format_expand_flat (GString                *out,
             g_string_append (out, item->name);
             break;
         case 'S':
-            g_string_append (out, item->sname);     /* 加载期缺省回退 name */
+            g_string_append (out, item->sname);
             break;
         case 'T':
             if (item->has_time)
@@ -1753,15 +1773,16 @@ festival_format_expand_flat (GString                *out,
     }
 }
 
-/* 节日信息单行格式化（2026-11-21 节日格式实装 + 条件组改版，design.md
- * §3.21）：在平面标签之上增加 %l/%r 成对条件组——%l(...) 与 %r(...)
- * 须成对出现（顺序配对：%l 配其后的首个 %r(）、各括号内容原样展示
- * 不解析、必须紧跟一对小括号），两者之间（内区）展开非空时输出
- * "左内容+内区展开+右内容"全组，为空时全组不显示。如
- * "%l(〔)%T%r(〕)"：HKO 节气显示 〔17:52〕、普通节日全隐。
- * %l/%r 须成对——未配对/畸形（%l( 无 ')'、无后续 %r( 等）原样保留
- * 至串尾；不支持嵌套（内区中的 %l/%r 经未知标签路径原样保留）。
- * 默认格式 = "%F・%S%l( (%T)%r)"（原固定形态："类别・名称 (时间)"） */
+/* 节日信息单行格式化（2026-11-21 节日格式实装 + 裸标记条件组改版，
+ * design.md §3.21）：条件组 = 四标记链 %l→%l→%r→%r（顺序配对：自 %l
+ * 起找其后首个 %l，再找其后首个 %r，再找其后首个 %r，四者齐备才是
+ * 完整一组，其后重新配对）——%l①与%l②之间 = 段1（原样展示不解析）、
+ * %l②与%r①之间 = 段2（标签展开：放 %T 等）、%r①与%r②之间 = 段3
+ * （原样展示不解析）；段2 展开非空 → 段1+段2+段3 按位全显（标记本身
+ * 不显示），空 → 整组不显示。裸标记使段1/段3 可含任意字符（含括号）。
+ * 配对失败/未知标签由设置界面校验报错（红框+tooltip）并经 store 生效
+ * getter 回退默认格式；渲染防御性原样保留。默认格式 =
+ * "%F・%N%l %l%T%r%r"（原固定形态）。返回值调用方 g_free。 */
 gchar *
 cal_festival_data_format_line (const gchar           *category,
                                const CalFestivalItem *item,
@@ -1776,76 +1797,38 @@ cal_festival_data_format_line (const gchar           *category,
 
     while (*p != '\0')
     {
-        if (p[0] == '%' && p[1] == 'l' && p[2] == '(')
+        if (p[0] == '%' && p[1] == 'l')
         {
-            /* 条件组 %l(左)内区%r(右)：内区展开非空 → 全组输出 */
-            const gchar *left_start = p + 3;
-            const gchar *left_close = strchr (left_start, ')');
-            const gchar *scan;
-            const gchar *rp = NULL;
-            const gchar *right_open = NULL, *right_close = NULL;
-            gchar *inner;
-            GString *inner_out;
+            /* 条件组链 %l→%l→%r→%r：段1 原样 / 段2 展开 / 段3 原样 */
+            const gchar *l2 = festival_format_find_token (p + 2, 'l');
+            const gchar *r1, *r2;
+            GString *seg2;
 
-            if (left_close == NULL)
+            if (l2 == NULL ||
+                (r1 = festival_format_find_token (l2 + 2, 'r')) == NULL ||
+                (r2 = festival_format_find_token (r1 + 2, 'r')) == NULL)
             {
-                g_string_append (out, p);   /* 畸形 %l( 无 ')'：原样保留 */
+                g_string_append (out, p);   /* 配对失败：防御性原样保留 */
                 break;
             }
-            for (scan = left_close + 1; *scan != '\0'; scan++)
+            /* 段2 展开非空 → 段1+段2+段3 按位全显；空 → 整组不显示 */
+            seg2 = g_string_new (NULL);
+            festival_format_expand_flat (seg2, l2 + 2, r1, category, item);
+            if (seg2->len > 0)
             {
-                if (scan[0] == '%' && scan[1] == 'r' && scan[2] == '(')
-                {
-                    const gchar *close = strchr (scan + 3, ')');
-
-                    if (close != NULL)
-                    {
-                        rp = scan;              /* %r token 起点 */
-                        right_open = scan + 3;  /* 右括号内容首 */
-                        right_close = close;
-                        break;
-                    }
-                    /* %r( 无 ')'：视为非 token，继续找下一个 %r( */
-                }
+                g_string_append_len (out, p + 2, l2 - (p + 2));
+                g_string_append_len (out, seg2->str, seg2->len);
+                g_string_append_len (out, r1 + 2, r2 - (r1 + 2));
             }
-            if (rp == NULL)
-            {
-                /* 未配对 %l(（其后无 %r(）：原样保留至串尾 */
-                g_string_append (out, p);
-                break;
-            }
-            inner = g_strndup (left_close + 1, rp - (left_close + 1));
-            inner_out = g_string_new (NULL);
-            festival_format_expand_flat (inner_out, inner, category, item);
-            g_free (inner);
-            if (inner_out->len > 0)
-            {
-                g_string_append_len (out, left_start,
-                                     left_close - left_start);
-                g_string_append_len (out, inner_out->str, inner_out->len);
-                g_string_append_len (out, right_open,
-                                     right_close - right_open);
-            }
-            g_string_free (inner_out, TRUE);
-            p = right_close + 1;            /* 越过 %r(…) 整段 */
+            g_string_free (seg2, TRUE);
+            p = r2 + 2;
             continue;
         }
-        if (p[0] == '%' && p[1] == 'r' && p[2] == '(')
+        if (p[0] == '%' && p[1] == 'r')
         {
-            /* 未配对的 %r(（顺序扫描至此说明前面无待配对 %l）：原样
-             * 保留至其 ')' */
-            const gchar *close = strchr (p + 2, ')');
-
-            if (close == NULL)
-            {
-                g_string_append (out, p);
-                break;
-            }
-            g_string_append_len (out, p, close - p + 1);
-            p = close + 1;
-            continue;
+            g_string_append (out, p);       /* 未配对 %r：防御性原样保留 */
+            break;
         }
-        /* 普通字符/平面标签 */
         {
             gchar tag;
 
@@ -1876,7 +1859,7 @@ cal_festival_data_format_line (const gchar           *category,
                 g_string_append (out, item->name);
                 break;
             case 'S':
-                g_string_append (out, item->sname);     /* 加载期缺省回退 name */
+                g_string_append (out, item->sname);
                 break;
             case 'T':
                 if (item->has_time)
@@ -1900,7 +1883,6 @@ cal_festival_data_format_line (const gchar           *category,
     }
     return g_string_free (out, FALSE);
 }
-
 GPtrArray *
 cal_festival_data_get_categories (CalFestivalData *data)
 {

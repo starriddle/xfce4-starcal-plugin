@@ -48,10 +48,11 @@ G_DECLARE_FINAL_TYPE (CalSettingsStore, cal_settings_store, CAL, SETTINGS_STORE,
  *                                     格式标签待设计，渲染暂不消费）
  * /calendar-format-mode string default 历法格式来源
  * /festival-format     string  ""     日期详情节日格式自定义值（默认
- *                                     "%F・%S%l( )%T%r()"；标签 %F 类别名/
- *                                     %S 名称/%T 时间（本体无括号）/%l+%r
- *                                     成对条件组（括号内容原样、内区空则
- *                                     全隐），2026-11-21 实装 + 条件组改版）
+ *                                     "%F・%N%l %l%T%r%r"；标签 %F 类别名/
+ *                                     %N 名称/%S 简称回退 %N/%T 时间（本体
+ *                                     无括号）/%l+%r 成对条件组（裸标记四
+ *                                     标记链，段1/段3 原样、段2 展开），校验
+ *                                     报错见 festival_format_error）
  * /festival-format-mode string default 节日格式来源
  * /weather-source      string  open-meteo 天气源 id（open-meteo|wttr-in；
  *                                     天气功能未实现，设置先行）
@@ -203,6 +204,12 @@ cal_settings_store_get_effective_festival_format (CalSettingsStore *store);
 
 const gchar *
 cal_settings_store_get_default_festival_format (void);
+
+/* 节日格式校验：返回首个错误的已翻译提示文案（"%l 配对失败"/"%r 配对
+ * 失败"/"%s 无法识别"）或 NULL（无错）——设置界面红框 tooltip 与渲染
+ * 回退判定共用 */
+gchar *
+cal_settings_store_festival_format_error (const gchar *fmt);
 
 /* ── 天气板块（2026-11-21）：天气功能未实现，设置先行持久化 ────── */
 
