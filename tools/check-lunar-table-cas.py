@@ -122,6 +122,7 @@ def parse_pdf(pdf):
     days = {}
     terms = {}
     errors = []
+    footnotes = []              # 旧历书偏差脚注标记（历史段信息项）
     cur_year = 1899             # 1900-01-01 属农历己亥（1899）十二月
     cur_month = {}              # 列序 → [月号, 闰?]（月名出现时更新）
 
@@ -141,7 +142,8 @@ def parse_pdf(pdf):
                 if MONTH_HEADER_RE.match(line):
                     continue
                 if TERM_TOKEN_RE.search(line):
-                    parse_term_line(line, y, terms, errors, pageno)
+                    parse_term_line(line, y, terms, errors, pageno,
+                                    footnotes)
                     continue
                 m = re.match(r"\s*(\d{1,2})\s+(.*)", line)
                 if not m:
@@ -206,23 +208,26 @@ def parse_pdf(pdf):
                     days[date(y, mm, dom)] = {
                         "y": cur_year, "m": st[0], "leap": st[1],
                         "d": DAY_NAMES[dname], "gz": gz, "wk": wk}
-    return days, terms, errors, cur_year
+    return days, terms, errors, cur_year, footnotes
 
 
-def parse_term_line(line, year, terms, errors, pageno):
-    """节气行：节名 月 日 时 分 ×4（-layout 列距不等，token 逐个走）。"""
+def parse_term_line(line, year, terms, errors, pageno, footnotes):
+    """节气行：节名 月 日 时 分 ×4（-layout 列距不等，token 逐个走）。
+    节名可带旧历书偏差脚注标记（编制说明第 5 条："夏至1)" / "小雪1"
+    两形态）——去除后照常收录，并单独记入 footnotes（信息项）。"""
     toks = line.split()
     i = 0
-    got = 0
     while i < len(toks):
-        if toks[i] in TERMS:
+        name = re.sub(r"[0-9)）]+$", "", toks[i])
+        if name in TERMS:
             nums = toks[i + 1:i + 5]
             if len(nums) != 4 or not all(n.isdigit() for n in nums):
                 errors.append(f"页 {pageno} 节气行 token 异常（{toks[i]}…）")
                 break
             mo, d, h, mi = map(int, nums)
-            terms[(year, toks[i])] = (mo, d, h, mi)
-            got += 1
+            terms[(year, name)] = (mo, d, h, mi)
+            if name != toks[i]:
+                footnotes.append((year, name, toks[i]))
             i += 5
         else:
             i += 1
@@ -304,10 +309,14 @@ def main():
     args = ap.parse_args()
 
     print(f"解析 PDF：{args.pdf}", file=sys.stderr)
-    days, terms, errors, end_year = parse_pdf(args.pdf)
+    days, terms, errors, end_year, footnotes = parse_pdf(args.pdf)
     print(f"提取：{len(days)} 日（1900-01-01..{YEAR_LAST}-12-31 应 "
           f"{sum(366 if calendar.isleap(y) else 365 for y in range(YEAR_FIRST, YEAR_LAST + 1))} 日），"
           f"节气 {len(terms)} 个，农历年末推进至 {end_year}", file=sys.stderr)
+    if footnotes:
+        print(f"旧历书偏差脚注标记 {len(footnotes)} 处（编制说明第 5 条，"
+              f"信息项）：" + "、".join(f"{y}{zh}" for y, zh, _ in footnotes),
+              file=sys.stderr)
 
     fails = 0
     if errors:
