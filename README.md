@@ -46,7 +46,8 @@ cp data-extra/festivals/chinese-*.conf ~/.config/xfce4-starcal-plugin/festivals/
 
 数据来源说明：
 
-- **内置农历年表 / 寿星节气数据**（`tools/gen-lunar-table.py`、`tools/gen-solar-terms.py --tyme` 生成）：基于 [tyme4py](https://github.com/6tail/tyme4py)（MIT 许可证，寿星天文历法内核，"Lunar 升级版"）实现、算法源自"寿星万年历"（许剑伟 sxwnl），覆盖 763–2056（三库共识窗口），生成物随本项目同许可分发
+- **内置传统历法后端 ×2**：**中国农历**（chinese-lunar，出厂默认）= CAS 官方数据（紫金山《1900—2025 年日历》+ 单年《2026日历》逐日提取，`tools/check-lunar-table-cas.py --emit-table`，覆盖 1900–2026）；**寿星农历**（shouxing-lunar）= [tyme4py](https://github.com/6tail/tyme4py)（MIT，寿星天文历法内核）生成的锚点年表（`tools/gen-lunar-table.py`，覆盖 763–2056 三库共识窗口）。同一转换内核双实例，生成物随本项目同许可分发
+- **节气数据三源**：HKO（2019–2028 官方逐年增补）/ 寿星节气（tyme4py，763–2056 秒级，`tools/gen-solar-terms.py --tyme`）/ 中国节气（CAS 官方，1900–2026 分钟级，单年 PDF 经 `tools/parse-cas-single-year.py` 解析并入）——扩展数据，用户目录安装后经副行优先级选择
 - **HKO 节气数据**（2019–2028，`chinese-solar-term-hko`）：整理自香港天文台网站公开资料
 - **法定假日数据**（2026/2027）：自行整理
 

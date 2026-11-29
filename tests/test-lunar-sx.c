@@ -117,11 +117,10 @@ compare_sample (gint gy, gint gm, gint gd, const CalTradDate *mine)
 }
 
 static void
-expect_anchor (gint gy, gint gm, gint gd,
-               gint year, gint month, gint day, gboolean leap,
-               const gchar *context)
+expect_on (CalTradBackend *backend, gint gy, gint gm, gint gd,
+           gint year, gint month, gint day, gboolean leap,
+           const gchar *context)
 {
-    CalTradBackend *backend = (CalTradBackend *) cal_trad_backend_chinese_lunar ();
     GDateTime *dt = g_date_time_new_local (gy, gm, gd, 12, 0, 0);
     CalTradDate out = { 0, };
     gboolean ok;
@@ -141,7 +140,8 @@ expect_anchor (gint gy, gint gm, gint gd,
 int
 main (void)
 {
-    CalTradBackend *backend = (CalTradBackend *) cal_trad_backend_chinese_lunar ();
+    /* 批次 F3：oracle = 寿星（tyme4py）数据 → 走查寿星农历后端 */
+    CalTradBackend *backend = (CalTradBackend *) cal_trad_backend_shouxing_lunar ();
     GDate *day = g_date_new_dmy (1, G_DATE_JANUARY, 763);
     gint   last_gy = 0, last_gm = 0, last_gd = 0;
 
@@ -177,17 +177,17 @@ main (void)
 
     /* 边界锚点（批次 F2：表首/表尾——公历 763 年开头属农历 762 年
      * 年末段；2056-12-31 落农历 2056 冬月） */
-    expect_anchor (763, 1, 1, 762, 12, 9, FALSE, "763 年首（农历 762 腊月初九）");
-    expect_anchor (2056, 12, 31, 2056, 11, 25, FALSE, "2056 年末（农历 2056 冬月廿五）");
+    expect_on (backend, 763, 1, 1, 762, 12, 9, FALSE, "763 年首（农历 762 腊月初九）");
+    expect_on (backend, 2056, 12, 31, 2056, 11, 25, FALSE, "2056 年末（农历 2056 冬月廿五）");
 
     /* 已知日期锚点（design.md §3.18 + 用户法定假日数据） */
-    expect_anchor (2025, 1, 29, 2025, 1, 1, FALSE, "2025 春节");
-    expect_anchor (2026, 2, 17, 2026, 1, 1, FALSE, "2026 春节");
-    expect_anchor (2026, 2, 16, 2025, 12, 29, FALSE, "2026 除夕（腊月小）");
-    expect_anchor (2027, 2, 5, 2026, 12, 29, FALSE, "2027 除夕（寿星：腊月小）");
-    expect_anchor (2027, 2, 6, 2027, 1, 1, FALSE, "2027 春节（ICU 分歧修正后）");
-    expect_anchor (2023, 3, 22, 2023, 2, 1, TRUE, "2023 闰二月初一");
-    expect_anchor (2025, 7, 25, 2025, 6, 1, TRUE, "2025 闰六月初一");
+    expect_on (backend, 2025, 1, 29, 2025, 1, 1, FALSE, "2025 春节");
+    expect_on (backend, 2026, 2, 17, 2026, 1, 1, FALSE, "2026 春节");
+    expect_on (backend, 2026, 2, 16, 2025, 12, 29, FALSE, "2026 除夕（腊月小）");
+    expect_on (backend, 2027, 2, 5, 2026, 12, 29, FALSE, "2027 除夕（寿星：腊月小）");
+    expect_on (backend, 2027, 2, 6, 2027, 1, 1, FALSE, "2027 春节（ICU 分歧修正后）");
+    expect_on (backend, 2023, 3, 22, 2023, 2, 1, TRUE, "2023 闰二月初一");
+    expect_on (backend, 2025, 7, 25, 2025, 6, 1, TRUE, "2025 闰六月初一");
 
     /* 文本锚点：干支生肖与月日名 */
     {
@@ -250,6 +250,28 @@ main (void)
             g_printerr ("范围外(2057-06-01)应返回 FALSE\n");
         }
         g_date_time_unref (dt);
+    }
+
+    /* 批次 F3：中国农历（chinese-lunar，CAS 官方年表 1900–2026）锚点 */
+    {
+        CalTradBackend *cas = (CalTradBackend *) cal_trad_backend_chinese_lunar ();
+
+        expect_on (cas, 1900, 1, 31, 1900, 1, 1, FALSE,
+                   "CAS 1900 正月初一（表首）");
+        expect_on (cas, 2026, 2, 17, 2026, 1, 1, FALSE, "CAS 2026 春节");
+        expect_on (cas, 2026, 12, 31, 2026, 11, 23, FALSE, "CAS 2026 年末");
+        /* 范围外：表 = 公历 1900-01-31..2026-12-31 */
+        {
+            GDateTime *dt = g_date_time_new_local (2027, 1, 1, 12, 0, 0);
+            CalTradDate out = { 0, };
+
+            if (cas->convert (cas, dt, &out))
+            {
+                failures++;
+                g_printerr ("CAS 范围外(2027-01-01)应返回 FALSE\n");
+            }
+            g_date_time_unref (dt);
+        }
     }
 
     if (failures > 0)

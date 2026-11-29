@@ -32,6 +32,8 @@ backend_by_id (const gchar *id)
         return NULL;
     if (g_strcmp0 (id, "chinese-lunar") == 0)
         return (CalTradBackend *) cal_trad_backend_chinese_lunar ();
+    if (g_strcmp0 (id, "shouxing-lunar") == 0)
+        return (CalTradBackend *) cal_trad_backend_shouxing_lunar ();
     /* 批次 W5（2026-11-14 用户定夺）：未知 id 不回退内置——等同未启用
      * （农历行整行隐藏，与 from_setting 注释的阶段 6 U-1 语义对齐）；
      * 配置残留问题由一次性警告暴露，重选历法即归一 */
@@ -101,7 +103,8 @@ static const gchar *const GZ_BRANCHES[] =
 };
 
 static gchar *
-compose_lunar_detail (const CalTradDate *ld, GDateTime *day)
+compose_lunar_detail (const gchar *display_msgid,
+                      const CalTradDate *ld, GDateTime *day)
 {
     gchar zodiac[16], gy[16];
     gint didx;
@@ -120,7 +123,7 @@ compose_lunar_detail (const CalTradDate *ld, GDateTime *day)
      * 前缀 = 历法显示名（语言相关，msgid = 英文显示名 "Chinese Lunar"，
      * 与设置下拉同串）；历法内容按中文显示（语言无关）。月大小来自
      * CalTradDate.month_days */
-    return g_strdup_printf ("%s・%s（%s）年，%s（%s），%s（%s%s）", _ ("Chinese Lunar"),
+    return g_strdup_printf ("%s・%s（%s）年，%s（%s），%s（%s%s）", _ (display_msgid),
                             gy, zodiac,
                             cal_lunar_month_name (ld->month,
                                                   ld->leap_month),
@@ -129,12 +132,12 @@ compose_lunar_detail (const CalTradDate *ld, GDateTime *day)
                             GZ_STEMS[didx % 10], GZ_BRANCHES[didx % 12]);
 }
 
-/* 农历类后端判定（详情新格式适用面：内置农历） */
+/* 农历类后端判定（详情组合适用面：中国农历/寿星农历——批次 F3 双
+ * 实例经 lunar_kind 字段标注，非农历历法走各自 format_detail） */
 static gboolean
 backend_is_lunar_type (const CalTradBackend *backend)
 {
-    return backend != NULL
-        && g_strcmp0 (backend->id, "chinese-lunar") == 0;
+    return backend != NULL && backend->lunar_kind;
 }
 
 /* tooltip 传统历法行轻量格式（阶段 6 验收批 O 用户定稿）：仅
@@ -168,7 +171,7 @@ build_detail_text (CalSettingsStore *store, GDateTime *selected)
     else if (backend->convert (backend, selected, &ld))
     {
         if (backend_is_lunar_type (backend))
-            detail = compose_lunar_detail (&ld, selected);
+            detail = compose_lunar_detail (backend->display_msgid, &ld, selected);
         else
             detail = backend->format_detail (backend, &ld);
     }
@@ -634,18 +637,20 @@ static void
 on_calendar_combo_changed (GtkComboBox *combo, TradRowState *state)
 {
     gint active = gtk_combo_box_get_active (combo);
-    const gchar *values[] = { "chinese-lunar" };
+    const gchar *values[] = { "chinese-lunar", "shouxing-lunar" };
 
-    if (state->store == NULL || state->syncing || active < 0 || active > 0)
+    if (state->store == NULL || state->syncing || active < 0
+        || active >= (gint) G_N_ELEMENTS (values))
         return;
     cal_settings_store_set_traditional_calendar (state->store,
                                                  values[active]);
 }
 
-/* 下拉渲染（阶段 6 U-1，design.md §3.22；批次 G 简化）：无"无"选项；
- * 历法仅"内置农历"一项（ICU 后端已移除，多历法扩展位保留）；旧配置
- * 残留的历法 id（如 icu:*、W4 前的 lunar-zh）被 backend_by_id 拒绝——
- * 不显示历法（批次 W5 用户定夺，不回退） */
+/* 下拉渲染（阶段 6 U-1，design.md §3.22；批次 F3 扩容）：无"无"选项；
+ * 历法两项 = 中国农历（chinese-lunar，CAS 官方数据，出厂默认）+
+ * 寿星农历（shouxing-lunar，tyme4py 内核，763–2056 更宽窗口）；
+ * 旧配置残留的历法 id（如 icu:*、W4 前的 lunar-zh）被 backend_by_id
+ * 拒绝——不显示历法（批次 W5 用户定夺，不回退） */
 static void
 calendar_combo_refresh (TradRowState *state)
 {
@@ -654,6 +659,7 @@ calendar_combo_refresh (TradRowState *state)
          * 兜底下 gettext 不生效，msgid 直接显示；历法键只作 id/存储值），
          * 各语言给母语显示名；与详情前缀同串 */
         { "chinese-lunar", N_ ("Chinese Lunar") },
+        { "shouxing-lunar", N_ ("Shouxing Lunar") },
     };
     gint i, active = -1;
 

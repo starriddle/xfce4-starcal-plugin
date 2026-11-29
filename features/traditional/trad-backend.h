@@ -27,8 +27,16 @@ typedef struct
 typedef struct _CalTradBackend CalTradBackend;
 struct _CalTradBackend
 {
-    const gchar *id;            /* 历法键（存储值），当前仅 "chinese-lunar"；显示名由
-                                 * 设置下拉/详情前缀的 gettext 串负责，不经本结构体 */
+    const gchar *id;            /* 历法键（存储值）："chinese-lunar"（CAS 官方数据）、
+                                 * "shouxing-lunar"（寿星算法数据）——批次 F3 起
+                                 * id 跟随显示名；显示名 gettext 串经
+                                 * display_msgid 供设置下拉/详情前缀使用 */
+    gboolean lunar_kind;        /* 农历类（详情走 compose_lunar_detail 组合，
+                                 * 非农历历法走各自 format_detail） */
+    const gchar *display_msgid; /* 英文显示名（msgid 即英文；各语言 po 给
+                                 * 母语名——设置下拉与详情前缀同串） */
+    gconstpointer table;        /* 农历类：年表描述（LunarTableDesc，仅本
+                                 * 文件族内部解释）；非农历 = NULL */
     /* 公历日 → 本历法日期；不支持/超出范围返回 FALSE（静默降级，非错误） */
     gboolean (*convert)      (const CalTradBackend *self, GDateTime *day, CalTradDate *out);
     /* 副行短文本（如 "十月初九"），返回值由调用方 g_free */

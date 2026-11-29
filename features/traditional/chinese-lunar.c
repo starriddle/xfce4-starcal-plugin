@@ -10,19 +10,47 @@
  * 表 = 农历 762–2056 年（1295 条），公历骨架 763–2056 全覆盖；
  * 公历 763 年开头属农历 762 年年末段，由表首整年条目覆盖。
  * 范围依据 = 三库共识窗口（lunar_python/tyme4py/sxtwl 全量对比，
- * 763–2056 完全一致）；范围外（1–762、2057–9999）优雅降级
- * （换算失败返回 FALSE，静默降级，非错误，design.md §3.17）。
+ * 763–2056 完全一致）；范围外优雅降级（换算失败返回 FALSE，静默
+ * 降级，非错误，design.md §3.17）。
+ *
+ * 批次 F3（2026-11-30 用户定夺）命名重排 + 双实例：本文件为共享转换
+ * 内核（LunarTableDesc 参数化）× 两份年表——
+ *   "chinese-lunar"（中国农历）= CAS 官方年表 lunar-table-cas.h
+ *     （农历 1900–2024，紫金山官方日历逐日提取，纯官方数据零算法）；
+ *   "shouxing-lunar"（寿星农历）= 寿星锚点年表 lunar-table.h
+ *     （农历 762–2056，tyme4py 内核）。
+ * id 跟随显示名（原 chinese-lunar 身份归 CAS 官方数据源）。
  */
 
 #include "chinese-lunar.h"
 #include "lunar-table.h"
+#include "lunar-table-cas.h"
+
+/* 年表描述：同一锚点格式 × 两份数据源（批次 F3） */
+typedef struct
+{
+    const guint32 *entries;     /* 条目体 */
+    gint base_year;             /* 表首农历年 = 索引 0 的公历年号 */
+    gint years;                 /* 条目数 */
+    gint first_year;            /* 覆盖起始公历年（寿星 763 = 表首年+1：
+                                 * 表首年条目仅作年末段供给；CAS 1900 =
+                                 * 表首年正月初一起全覆盖） */
+} LunarTableDesc;
+
+static const LunarTableDesc SHOUXING_TABLE = {
+    cal_lunar_table, CAL_LUNAR_TABLE_BASE_YEAR, CAL_LUNAR_TABLE_YEARS,
+    CAL_LUNAR_TABLE_BASE_YEAR + 1 };
+
+static const LunarTableDesc CAS_TABLE = {
+    cal_lunar_table_cas, CAL_LUNAR_TABLE_CAS_BASE_YEAR,
+    CAL_LUNAR_TABLE_CAS_YEARS, CAL_LUNAR_TABLE_CAS_BASE_YEAR };
 
 /* ---- 年表解码 ---- */
 
 static guint32
-year_entry (gint yi)   /* yi = 农历年 - CAL_LUNAR_TABLE_BASE_YEAR */
+year_entry (const LunarTableDesc *t, gint yi)   /* yi = 农历年 - base_year */
 {
-    return cal_lunar_table[yi];
+    return t->entries[yi];
 }
 
 static gint
@@ -35,9 +63,9 @@ month_days_of (guint32 entry, gint month, gboolean leap)
 
 /* 正月初一锚点 → 儒略日（表索引 y = 公历年号；锚点恒落同年 1/21–2/21） */
 static gint32
-anchor_julian (gint y)
+anchor_julian (const LunarTableDesc *t, gint y)
 {
-    guint32 entry = year_entry (y - CAL_LUNAR_TABLE_BASE_YEAR);
+    guint32 entry = year_entry (t, y - t->base_year);
     gint    am = 1 + ((entry >> 23) & 1);
     gint    ad = 1 + ((entry >> 18) & 0x1F);
     GDate  *date;
@@ -56,6 +84,7 @@ backend_convert (const CalTradBackend *self,
                  GDateTime            *day,
                  CalTradDate          *out)
 {
+    const LunarTableDesc *t = self->table;
     gint     y, m, d;
     gint32   jd, base;
     gint     remaining;
@@ -65,12 +94,10 @@ backend_convert (const CalTradBackend *self,
 
     g_return_val_if_fail (day != NULL, FALSE);
     g_return_val_if_fail (out != NULL, FALSE);
-    (void) self;
 
     g_date_time_get_ymd (day, &y, &m, &d);
-    if (y < CAL_LUNAR_TABLE_BASE_YEAR + 1
-        || y > CAL_LUNAR_TABLE_BASE_YEAR + CAL_LUNAR_TABLE_YEARS - 1)
-        return FALSE;                 /* 公历 763–2056 之外（月历装配钳位
+    if (y < t->first_year || y > t->base_year + t->years - 1)
+        return FALSE;                 /* 各自年表覆盖范围之外（月历装配钳位
                                          1–9999 下的纯防御分支） */
     {
         GDate  *date = g_date_new_dmy (d, (GDateMonth) m, (GDateYear) y);
@@ -81,14 +108,16 @@ backend_convert (const CalTradBackend *self,
     /* 锚点定位农历年：jd ≥ anchor(G) → 农历年 G，否则 G−1（表首年
      * 覆盖 G = 763 的年末段情形） */
     yi = y;
-    base = anchor_julian (yi);
+    base = anchor_julian (t, yi);
     if (jd < base)
     {
         yi -= 1;
-        base = anchor_julian (yi);
+        if (yi < t->base_year)
+            return FALSE;             /* 表首年正月初一之前（如 CAS 1900-01-01..30） */
+        base = anchor_julian (t, yi);
     }
 
-    entry = year_entry (yi - CAL_LUNAR_TABLE_BASE_YEAR);
+    entry = year_entry (t, yi - t->base_year);
     leap_no = entry & 0xF;
     remaining = jd - base;
 
@@ -250,7 +279,7 @@ backend_format_detail (const CalTradBackend *self, const CalTradDate *date)
 
 /* 副行定制名（2026-11-07 用户规则）：初一 → 中文月名（正月…腊月，闰月
  * 加"闰"前缀）；其余 → 中文日名（初二…三十）。静态表内字符串，无需释放；
- * 供内置农历与 ICU 农历后端共用（icu-backend.c 引用） */
+ * 农历类后端共用（chinese-lunar / shouxing-lunar，批次 F3 双实例） */
 const gchar *
 cal_lunar_sub_name (gint month, gint day, gboolean leap_month)
 {
@@ -268,15 +297,41 @@ cal_lunar_sub_name (gint month, gint day, gboolean leap_month)
     return DAY_NAMES[day - 1];
 }
 
-/* ---- 后端单例 ---- */
+/* ---- 后端实例（批次 F3 双实例：同一转换内核 × 两份年表） ----
+ * id 跟随显示名（用户定夺）：chinese-lunar（中国农历）= CAS 官方数据
+ * （紫金山官方日历逐日提取，农历 1900–2024，纯官方数据零算法）；
+ * shouxing-lunar（寿星农历）= 寿星锚点年表（tyme4py 内核，762–2056）。
+ * 转换/副行/干支推算共享；详情前缀 = 各自 display_msgid（gettext）。
+ * 出厂默认 traditional-calendar = "chinese-lunar"（中国农历，官方数据），
+ * 寿星农历为更宽窗口（763–2056）的选项。 */
 
-static const CalTradBackend chinese_lunar_backend =
+static const CalTradBackend shouxing_lunar_backend =
 {
-    "chinese-lunar",
+    "shouxing-lunar",
+    TRUE,                       /* lunar_kind：详情走 compose_lunar_detail */
+    "Shouxing Lunar",
+    &SHOUXING_TABLE,
     backend_convert,
     backend_format_day,
     backend_format_detail,
 };
+
+static const CalTradBackend chinese_lunar_backend =
+{
+    "chinese-lunar",
+    TRUE,
+    "Chinese Lunar",
+    &CAS_TABLE,
+    backend_convert,
+    backend_format_day,
+    backend_format_detail,
+};
+
+const CalTradBackend *
+cal_trad_backend_shouxing_lunar (void)
+{
+    return &shouxing_lunar_backend;
+}
 
 const CalTradBackend *
 cal_trad_backend_chinese_lunar (void)

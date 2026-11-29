@@ -47,6 +47,10 @@ cal_lunar_day_name (gint day);
 const CalTradBackend *
 cal_trad_backend_chinese_lunar (void);
 
+/* 寿星农历后端（tyme4py 锚点年表 762–2056，批次 F2/F3） */
+const CalTradBackend *
+cal_trad_backend_shouxing_lunar (void);
+
 G_END_DECLS
 
 #endif /* !__CAL_CHINESE_LUNAR_H__ */

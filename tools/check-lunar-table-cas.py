@@ -314,6 +314,14 @@ def main():
                     help="每类分歧最多打印条数")
     ap.add_argument("--emit-conf", type=Path, default=None,
                     help="生成 CAS 节气 conf（扩展数据源候选）")
+    ap.add_argument("--emit-table", type=Path, default=None,
+                    help="由提取结果生成 CAS 农历锚点年表 "
+                         "lunar-table-cas.h（农历 1900–2026 共 127 条，"
+                         "批次 F3 新增传统历法数据源）")
+    ap.add_argument("--single-year-json", type=Path, default=None,
+                    help="单年 PDF 解析 JSON（tools/parse-cas-single-year.py "
+                         "输出）：补末端农历年结构与次年节气（单年与多年 "
+                         "版式不同，解析彻底分开）")
     args = ap.parse_args()
 
     print(f"解析 PDF：{args.pdf}", file=sys.stderr)
@@ -440,12 +448,234 @@ def main():
           f"节气与寿星分钟级一致（仅分钟差 {len(min_diff)} 处为进位口径）",
           file=sys.stderr)
 
+    if args.emit_table:
+        single_year = None
+        if args.single_year_json:
+            import json
+            single_year = json.loads(
+                args.single_year_json.read_text(encoding="utf-8"))
+        emit_table(args.emit_table, days, args.table, single_year)
     if args.emit_conf:
-        emit_conf(args.emit_conf, terms)
+        single_year = None
+        if args.single_year_json:
+            import json
+            single_year = json.loads(
+                args.single_year_json.read_text(encoding="utf-8"))
+        emit_conf(args.emit_conf, terms, single_year)
 
 
-def emit_conf(path, terms):
-    zh_name = {"cas": "CAS节气", "en": "CAS Solar Terms"}
+def emit_table(path, days, shouxing_table_path, single_year):
+    """CAS 逐日农历 → 锚点年表（与内置农历同格式，每 guint32：
+    闰月 4b + 各月大小位 + 闰月大小 1b + 正月初一锚点 6b）。
+
+    覆盖 = 农历 1900–2026 年共 127 条（公历 1900-01-31 正月初一起，
+    至 2026-12-31）。1900-01-01..01-30 属农历 1899 年腊月（CAS 无其
+    正月锚点）不入表，运行时优雅降级。末端扩展（--single-year-json，
+    单年 2026 日历 PDF 解析）：农历 2025 腊月（大小 + 春节回推）与
+    农历 2026 全年（月大小 + 正月初一锚点）。
+    断言：结构 1..12 + 闰随基础月、锚点链自洽（anchor[N+1]−anchor[N]
+    = 年长）、逐日往返与提取一致（提取段内）、对寿星年表（tyme4py
+    基底）1900–2026 段全等（CAS 对拍零分歧的独立复核）。"""
+    # 月游走：按 (农历年, 月号, 闰) 分组连续日期段
+    runs = []                           # [农历年, 月号, 闰, 起date, 天数]
+    for d in sorted(days):
+        v = days[d]
+        key = (v["y"], v["m"], v["leap"])
+        if runs and (runs[-1][0], runs[-1][1], runs[-1][2]) == key                 and (d - runs[-1][3]).days == runs[-1][4]:
+            runs[-1][4] += 1
+        else:
+            runs.append([v["y"], v["m"], v["leap"], d, 1])
+    years = {}
+    for y, mno, lp, start, size in runs:
+        if y < YEAR_FIRST:
+            continue                    # 农历 1899 年末段不入表
+        years.setdefault(y, []).append((mno, lp, size, start))
+    # 末端扩展（单年 JSON）：农历 2025 腊月 + 农历 2026 全年
+    if single_year is None:
+        sys.exit("--emit-table 需要 --single-year-json（单年 PDF 解析结果，"
+                 "补末端农历年结构）")
+    sy_terms = {t["name"]: t for t in single_year["terms"]}
+    sy_sizes = {(m["lunar_year"], m["month"]): m["big"] for m in
+                single_year["lunar_months"]}
+    sy_spring = single_year["spring_festival"]        # 农历 2026 正月初一
+    import datetime as _dt
+    spring_date = _dt.date(int(sy_spring[:4]), int(sy_spring[5:7]),
+                           int(sy_spring[8:10]))
+    # 农历 2025 腊月：大小自单年月眉（"十二月小"），月首 = 春节回推
+    if (2025, 12) not in sy_sizes:
+        sys.exit("单年 JSON 缺农历 2025 十二月大小")
+    leap_dec_size = 30 if sy_sizes[(2025, 12)] else 29
+    dec_start = spring_date - _dt.timedelta(days=leap_dec_size)
+    if dec_start.year != 2025 and dec_start.month != 1:
+        pass                                          # 月首可跨年（1 月）
+    if (spring_date - dec_start).days != leap_dec_size:
+        sys.exit("农历 2025 腊月回推异常")
+    # 提取段末月被数据端截断（2025 十一月：数据止 12-31，仅 12 天）→
+    # 真值 = 腊月初一 − 该月月初（回推），并断言 29/30
+    last_run = years[2025][-1]
+    run_end = last_run[3] + _dt.timedelta(days=last_run[2] - 1)
+    if run_end == date(YEAR_LAST, 12, 31) and last_run[3].month == 12:
+        true_size = (dec_start - last_run[3]).days
+        if true_size not in (29, 30):
+            sys.exit(f"截断月回推异常：农历 2025 {last_run[0]} 月 "
+                     f"真值 {true_size} 天")
+        years[2025][-1] = (last_run[0], last_run[1], true_size, last_run[3])
+    years[2025].append((12, False, leap_dec_size, dec_start))
+    # 农历 2026 全年（正月起 12 个月，锚点 = 春节）
+    months_2026 = []
+    cur = spring_date
+    for mno in range(1, 13):
+        if (2026, mno) not in sy_sizes:
+            sys.exit(f"单年 JSON 缺农历 2026 {mno} 月大小")
+        size = 30 if sy_sizes[(2026, mno)] else 29
+        months_2026.append((mno, False, size, cur))
+        cur = cur + _dt.timedelta(days=size)
+    years[2026] = months_2026
+    table_last = 2026
+    missing = [y for y in range(YEAR_FIRST, table_last) if y not in years]
+    if missing:
+        sys.exit(f"农历年覆盖缺失：{missing}")
+
+    entries = []
+    for y in sorted(years):
+        if y > table_last:
+            continue
+        ms = sorted(years[y], key=lambda x: x[3])
+        non_leap = [mn for mn, lp, _, _ in ms if not lp]
+        if non_leap != list(range(1, 13)):
+            sys.exit(f"{y} 年月号异常：{non_leap}")
+        leaps = [mn for mn, lp, _, _ in ms if lp]
+        if len(leaps) > 1:
+            sys.exit(f"{y} 年闰月多于一个：{leaps}")
+        for mno in leaps:
+            i = next(i for i, (mn, lp, _, _) in enumerate(ms) if lp and mn == mno)
+            if i == 0 or ms[i - 1][0] != mno or ms[i - 1][1]:
+                sys.exit(f"{y} 年闰{mno}月未紧随其基础月")
+        total = sum(sz for _, _, sz, _ in ms)
+        if total < 351 or total > 387:
+            sys.exit(f"{y} 年总天数异常：{total}")
+        anchor = next(st for mn, lp, sz, st in ms if mn == 1 and not lp)
+        ay, am, ad = anchor.year, anchor.month, anchor.day
+        if ay != y or not ((am == 1 and 21 <= ad <= 31)
+                           or (am == 2 and 1 <= ad <= 21)):
+            sys.exit(f"{y} 年锚点异常：{ay}-{am:02d}-{ad:02d}（应同年 1/21–2/21）")
+        e = 0
+        leap_no = 0
+        for mno, lp, size, _ in ms:
+            if lp:
+                leap_no = mno
+                if size == 30:
+                    e |= 1 << 17
+            else:
+                if size == 30:
+                    e |= 1 << (4 + mno - 1)
+        e |= leap_no
+        e |= (((am - 1) << 5) | (ad - 1)) << 18
+        entries.append((y, e))
+    # 锚点链自洽
+    idx = {y: i for i, (y, _) in enumerate(entries)}
+    for y, e in entries[:-1]:
+        total = sum(sz for _, _, sz, _ in years[y])
+        nxt = entries[idx[y] + 1][1]
+        am, ad = 1 + ((e >> 23) & 1), 1 + ((e >> 18) & 0x1F)
+        am2, ad2 = 1 + ((nxt >> 23) & 1), 1 + ((nxt >> 18) & 0x1F)
+        gap = (date(y + 1, am2, ad2) - date(y, am, ad)).days
+        if gap != total:
+            sys.exit(f"{y}→{y+1} 锚点链断裂：差 {gap} ≠ 年长 {total}")
+    # 逐日往返：解码表 vs 提取数据（正月初一(1900) 起）
+    jdn_of = lambda dt: dt.toordinal() + JDN_GREG_ORD
+    dec = {}
+    for y, e in entries:
+        am, ad = 1 + ((e >> 23) & 1), 1 + ((e >> 18) & 0x1F)
+        d = date(y, am, ad)
+        leap_no = e & 0xF
+        for m in range(1, 13):
+            size = 30 if (e >> (4 + m - 1)) & 1 else 29
+            for dom in range(1, size + 1):
+                dec[d] = (y, m, False, dom)
+                d += timedelta(days=1)
+            if m == leap_no:
+                size = 30 if (e >> 17) & 1 else 29
+                for dom in range(1, size + 1):
+                    dec[d] = (y, m, True, dom)
+                    d += timedelta(days=1)
+    first = date(YEAR_FIRST, 1 + ((entries[0][1] >> 23) & 1),
+                 1 + ((entries[0][1] >> 18) & 0x1F))
+    bad = [d for d in dec
+           if days.get(d) and (days[d]["y"], days[d]["m"], days[d]["leap"],
+                               days[d]["d"]) != dec[d]]
+    # 提取段（1900-01-01..2025-12-31）内的天数必须全被表覆盖
+    not_covered = [d for d in days if d >= first and d not in dec]
+    if bad or not_covered:
+        sys.exit(f"往返失败：{len(bad)} 处不一致 / 提取段未覆盖 "
+                 f"{len(not_covered)} 天")
+    print(f"往返校验：提取段 {sum(1 for d in dec if d in days)} 天一致"
+          f"（自 {first}）；表延段 {len(dec) - sum(1 for d in dec if d in days)}"
+          f" 天（2026，单年 JSON 补充）", file=sys.stderr)
+    # 对寿星年表全等（1900–2025 段；CAS 对拍零分歧的独立复核）
+    sx = shouxing_table_path.read_text(encoding="utf-8")
+    sx_base = int(re.search(r"#define CAL_LUNAR_TABLE_BASE_YEAR (\d+)",
+                            sx).group(1))
+    sx_entries = [int(x, 16) for x in
+                  re.findall(r"0x[0-9A-Fa-f]+",
+                             sx.split("cal_lunar_table")[1])]
+    diff = [y for y, e in entries
+            if sx_entries[y - sx_base] != e]
+    if diff:
+        sys.exit(f"对寿星年表不等值：{diff[:5]}")
+    print(f"对寿星年表等值：1900–2026 全段 {len(entries)} 条一致"
+          f"（CAS 对拍零分歧复核）", file=sys.stderr)
+
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("#ifndef __CAL_LUNAR_TABLE_CAS_H__\n")
+        f.write("#define __CAL_LUNAR_TABLE_CAS_H__\n")
+        f.write("/* CAS 官方农历锚点年表（农历 1900–2026，127 条）——批次 F3\n")
+        f.write(" * 新增传统历法数据源（2026-11-30 用户定夺）：数据 = 紫金山\n")
+        f.write(" * 天文台《1900—2025 年日历》逐日提取 + 单年《2026日历》\n")
+        f.write(" * 月眉/春节（tools/check-lunar-table-cas.py --emit-table\n")
+        f.write(" * --single-year-json，纯官方数据零算法）。覆盖公历\n")
+        f.write(" * 1900-01-31（正月初一）..2026-12-31；1900-01-01..01-30 属\n")
+        f.write(" * 农历 1899 年腊月（CAS 无其正月锚点）不入表，运行时优雅\n")
+        f.write(" * 降级。\n")
+        f.write(" * 对寿星年表（tyme4py）1900–2025 段全等（对拍零分歧复核）。\n")
+        f.write(" * 位布局与内置农历锚点年表一致（见 lunar-table.h）。\n")
+        f.write(" * 本文件为生成产物，请勿手工修改。\n")
+        f.write(" */\n")
+        f.write("#define CAL_LUNAR_TABLE_CAS_BASE_YEAR 1900\n")
+        f.write(f"#define CAL_LUNAR_TABLE_CAS_YEARS {len(entries)}\n")
+        f.write("static const guint32 cal_lunar_table_cas["
+                "CAL_LUNAR_TABLE_CAS_YEARS] =\n")
+        f.write("{\n")
+        for i, (_, e) in enumerate(entries):
+            sep = "    " if (i + 1) % 8 == 0 or i + 1 == len(entries) else ""
+            f.write(f"    0x{e:08X},{sep}")
+            if (i + 1) % 8 == 0:
+                f.write("\n")
+        f.write("\n};\n")
+        f.write("#endif /* !__CAL_LUNAR_TABLE_CAS_H__ */\n")
+    print(f"共 {len(entries)} 条（农历 {YEAR_FIRST}–{table_last}）",
+          file=sys.stderr)
+
+
+def emit_conf(path, terms, single_year=None):
+    zh_name = {"cas": "中国节气", "en": "Chinese Solar Terms"}
+    if single_year is not None:
+        # 单年 JSON 节气并入（2026 年，分钟级；与 tyme SX conf 对拍 ±35s）
+        sy = single_year
+        added = 0
+        for t in sy["terms"]:
+            key = (sy["year"], t["name"])
+            if key in terms:
+                sys.exit(f"单年节气与主 PDF 重复：{key}")
+            terms[key] = (t["month"], t["day"], t["hour"], t["minute"])
+            added += 1
+        print(f"单年节气并入：{added} 条（{sy['year']} 年）", file=sys.stderr)
+        range_note = (f"1900–{sy['year']}（官方日历 1900—2025 合集 + 单年 "
+                      f"{sy['year']} 日历；两版式解析彻底分开："
+                      "tools/check-lunar-table-cas.py / "
+                      "tools/parse-cas-single-year.py）")
+    else:
+        range_note = "1900–2025（官方日历覆盖段）"
     lines = [
         "# 中国二十四节气（紫金山天文台 CAS 官方日历）— 公历固定条目（含交节时刻）",
         "# 数据来源：中国科学院紫金山天文台《1900—2025 年日历》",
@@ -453,7 +683,7 @@ def emit_conf(path, terms):
         "#   同源编算机构，北京时间，分钟级，现代历书模型推算）",
         "# 生成：/tmp/solar-venv/bin/python tools/check-lunar-table-cas.py \\",
         "#     --emit-conf data-extra/festivals/chinese-solar-term-cas.conf",
-        "# 范围：1900–2025（官方日历覆盖段）。本文件为生成产物，请勿手工修改。",
+        f"# 范围：{range_note}。本文件为生成产物，请勿手工修改。",
         "# 时刻到分钟（无 second 键 → 显示 HH:MM）",
         "# 条目 id = <slug>-<year>-<MMDD>",
         "",

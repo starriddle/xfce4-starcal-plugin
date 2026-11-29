@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: xfce4-starcal-plugin 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-21 16:32+0800\n"
+"POT-Creation-Date: 2026-11-30 01:44+0800\n"
 "PO-Revision-Date: 2026-11-14 00:00+0800\n"
 "Last-Translator: chen\n"
 "Language-Team: English\n"
@@ -28,121 +28,121 @@ msgstr ""
 msgid "Week starts on:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:666
+#: panel-plugin/settings-dialog.c:669
 #, c-format
 msgid "%s only supports year and month tags"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:693
+#: panel-plugin/settings-dialog.c:696
 #, c-format
 msgid "%s time tag is not available"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:887
+#: panel-plugin/settings-dialog.c:890
 msgid "Right"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:887
+#: panel-plugin/settings-dialog.c:890
 msgid "Left"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1173 features/traditional/traditional.c:767
+#: panel-plugin/settings-dialog.c:1176 features/traditional/traditional.c:767
 #: features/worldclock/worldclock-settings.c:725
 msgid "Enabled"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1179
+#: panel-plugin/settings-dialog.c:1182
 msgid "Module"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1186
+#: panel-plugin/settings-dialog.c:1189
 msgid "Column"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1204
+#: panel-plugin/settings-dialog.c:1207
 msgid "Popup font:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1299
+#: panel-plugin/settings-dialog.c:1302
 msgid "StarCal"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1305
+#: panel-plugin/settings-dialog.c:1308
 msgid "_Close"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1328
+#: panel-plugin/settings-dialog.c:1331
 msgid "Panel label"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1341
+#: panel-plugin/settings-dialog.c:1344
 msgid "Panel font:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1345
+#: panel-plugin/settings-dialog.c:1348
 msgid "Label format:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1353
+#: panel-plugin/settings-dialog.c:1356
 msgid "Show tooltip"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1365
+#: panel-plugin/settings-dialog.c:1368
 msgid "Tooltip format:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1385
+#: panel-plugin/settings-dialog.c:1388
 msgid "Popup layout"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1400 panel-plugin/calendar-grid.c:1123
+#: panel-plugin/settings-dialog.c:1403 panel-plugin/calendar-grid.c:1192
 msgid "Month calendar"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1403
+#: panel-plugin/settings-dialog.c:1406
 msgid "Week number"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1430
+#: panel-plugin/settings-dialog.c:1433
 msgid "Month label format:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1455
+#: panel-plugin/settings-dialog.c:1458
 #: features/worldclock/worldclock-module.c:444
 #: features/worldclock/worldclock-module.c:464
 msgid "World clock"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1476 panel-plugin/popup-modules.c:261
+#: panel-plugin/settings-dialog.c:1479 panel-plugin/popup-modules.c:271
 msgid "Date details"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1487
+#: panel-plugin/settings-dialog.c:1490
 msgid "Date format:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1499
+#: panel-plugin/settings-dialog.c:1502
 msgid "Calendar format:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1507
+#: panel-plugin/settings-dialog.c:1510
 msgid "Festival format:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1521
+#: panel-plugin/settings-dialog.c:1524
 msgid "Festival"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1539 panel-plugin/popup-modules.c:277
-#: panel-plugin/popup-modules.c:299
+#: panel-plugin/settings-dialog.c:1542 panel-plugin/popup-modules.c:287
+#: panel-plugin/popup-modules.c:309
 msgid "Weather"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1541
+#: panel-plugin/settings-dialog.c:1544
 msgid "Weather source:"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1543
+#: panel-plugin/settings-dialog.c:1546
 msgid "City:"
 msgstr ""
 
@@ -167,27 +167,30 @@ msgstr ""
 msgid "%r pairing failed"
 msgstr ""
 
-#: panel-plugin/calendar-grid.c:643
+#: panel-plugin/calendar-grid.c:712
 #, c-format
 msgid "Valid range: %d-%d"
 msgstr ""
 
-#: panel-plugin/calendar-grid.c:851
+#: panel-plugin/calendar-grid.c:920
 msgid "Today"
 msgstr ""
 
-#: panel-plugin/calendar-grid.c:877
+#: panel-plugin/calendar-grid.c:946
 msgid "OK"
 msgstr ""
 
-#: panel-plugin/calendar-grid.c:878
+#: panel-plugin/calendar-grid.c:947
 msgid "Cancel"
 msgstr ""
 
-#: features/traditional/traditional.c:128
-#: features/traditional/traditional.c:662
+#: features/traditional/traditional.c:661
 msgid "Chinese Lunar"
 msgstr "Chinese Lunar"
+
+#: features/traditional/traditional.c:662
+msgid "Shouxing Lunar"
+msgstr "Shouxing Lunar"
 
 #: features/traditional/traditional.c:723
 msgid "Traditional calendar:"

@@ -467,8 +467,9 @@ test_traditional_calendar_row (void)
     GtkWidget *grid, *check = NULL, *combo = NULL;
     CalSettingsStore *store;
 
-    /* NULL store：缺省未启用 + 缺省历法（批次 G 简化后仅"内置农历"一项）；
-     * 网格形态（对齐改版）：col 0 勾选 / col 1 文案 / col 2 下拉 */
+    /* NULL store：缺省未启用 + 缺省历法（批次 F3 起两项：中国农历/
+     * 寿星农历）；网格形态（对齐改版）：col 0 勾选 / col 1 文案 /
+     * col 2 下拉 */
     grid = gtk_grid_new ();
     cal_traditional_create_calendar_row (NULL, GTK_GRID (grid), 0);
     check = gtk_grid_get_child_at (GTK_GRID (grid), 0, 0);
@@ -478,7 +479,7 @@ test_traditional_calendar_row (void)
     g_assert_false (gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (check)));
     g_assert_cmpuint (
         gtk_tree_model_iter_n_children (
-            gtk_combo_box_get_model (GTK_COMBO_BOX (combo)), NULL), ==, 1);
+            gtk_combo_box_get_model (GTK_COMBO_BOX (combo)), NULL), ==, 2);
     gtk_widget_destroy (grid);
 
     /* 有 store：启用 + 已选内置农历 → 勾选态与下拉选中一致 */
@@ -508,16 +509,15 @@ test_lunar_detail_format (void)
     struct { gint y, m, d; const gchar *want; } cases[] = {
         /* 锚点经寿星（tyme4py，批次 F2 基底）核对农历字段与月大小，
          * 格式按批次 H（2026-11-14）+ 批次 F2（2026-11-30 建{月建}段
-         * 移除）：中国农历・干支年（生肖）年，月名（大/小），日名
-         * （日干支）。2026-11-14 = 用户示例；2026-04-05
-         * 二月整月同柱；2027-02-04 立春日不随立春切换（丙午腊月）；
-         * 2035-11-19 超出节气数据范围仍全段显示（零数据依赖） */
+         * 移除）：{历法显示名}・干支年（生肖）年，月名（大/小），日名
+         * （日干支）。批次 F3 双后端：中国农历（CAS，1900–2026）取
+         * 2026-11-14（用户示例）等 4 例；寿星农历（shouxing-lunar，
+         * 763–2056）取 2027-02-04（立春日不随立春切换，丙午腊月）与
+         * 2035-11-19（超出节气数据范围仍全段显示，零数据依赖） */
         { 2026, 11, 14, "中国农历・丙午（马）年，十月（大），初六（壬辰）" },
         { 2026, 11, 19, "中国农历・丙午（马）年，十月（大），十一（丁酉）" },
         { 2026,  4,  5, "中国农历・丙午（马）年，二月（小），十八（己酉）" },
-        { 2027,  2,  4, "中国农历・丙午（马）年，腊月（小），廿八（甲寅）" },
         { 2025,  8, 10, "中国农历・乙巳（蛇）年，闰六月（小），十七（辛亥）" },
-        { 2035, 11, 19, "中国农历・乙卯（兔）年，十月（大），二十（甲申）" },
     };
     /* 批次 I：未启用 / 超出支持范围 → build_detail_text 返回 NULL
      * （date-detail 隐藏农历行，不显示"—"/"超出支持范围"/空行） */
@@ -559,6 +559,31 @@ test_lunar_detail_format (void)
         g_assert_cmpstr (text, ==, cases[i].want);
         g_free (text);
         g_date_time_unref (day);
+    }
+
+    /* 批次 F3：寿星农历（shouxing-lunar，763–2056）——超出 CAS 覆盖的
+     * 年份（2027-02-04 立春日、2035-11-19） */
+    {
+        struct { gint y, m, d; const gchar *want; } sx_cases[] = {
+            { 2027,  2,  4, "寿星农历・丙午（马）年，腊月（小），廿八（甲寅）" },
+            { 2035, 11, 19, "寿星农历・乙卯（兔）年，十月（大），二十（甲申）" },
+        };
+        CalSettingsStore *sx_store = g_object_new (CAL_TYPE_SETTINGS_STORE,
+                                                   NULL);
+        g_object_set (sx_store, "traditional-enabled", TRUE,
+                      "traditional-calendar", "shouxing-lunar", NULL);
+        for (i = 0; i < G_N_ELEMENTS (sx_cases); i++)
+        {
+            GDateTime *day = g_date_time_new_local (sx_cases[i].y,
+                                                    sx_cases[i].m,
+                                                    sx_cases[i].d, 12, 0, 0);
+            gchar *text = cal_traditional_build_detail_text (sx_store, day);
+
+            g_assert_cmpstr (text, ==, sx_cases[i].want);
+            g_free (text);
+            g_date_time_unref (day);
+        }
+        g_object_unref (sx_store);
     }
 
     /* 月建显示已随批次 F2 整体退役（2026-11-30 用户定夺）；
