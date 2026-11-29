@@ -323,6 +323,7 @@ static const CalTradBackend shouxing_lunar_backend =
     TRUE,                       /* lunar_kind：详情走 compose_lunar_detail */
     "Shouxing Lunar",
     &SHOUXING_TABLE,
+    "763-2056",                 /* desc：农历完整年范围 */
     backend_convert,
     backend_format_day,
     backend_format_detail,
@@ -334,6 +335,7 @@ static const CalTradBackend chinese_lunar_backend =
     TRUE,
     "Chinese Lunar",
     &CAS_TABLE,
+    "1900-2026",
     backend_convert,
     backend_format_day,
     backend_format_detail,

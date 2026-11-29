@@ -52,12 +52,14 @@ typedef struct
     gint   hour, minute, second;  /* has_time 时的时/分/秒（minute/second
                             * 键缺省补 0；仅 hour 键亦合法） */
     gboolean is_custom;    /* custom.conf 条目 */
+    gchar *desc;           /* 可选条目描述（locale 键 desc/desc[zh_CN]） */
 } CalFestivalItem;
 
 typedef struct
 {
     gchar *type_id;
     gchar *display_name;   /* 按 locale 解析 */
+    gchar *desc;           /* 可选描述（年度范围；类别列显示"名称（描述）"） */
 } CalFestivalCategory;
 
 /* 类别快照元素释放 */

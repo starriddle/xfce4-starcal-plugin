@@ -394,11 +394,32 @@ priority_append_row (TradSettingsState *state,
                      CalFestivalCategory *cat, gboolean enabled)
 {
     GtkTreeIter iter;
+    const gchar *const *langs = g_get_language_names ();
+    gboolean zh_locale = FALSE;
+
+    for (; langs != NULL && *langs != NULL; langs++)
+    {
+        if (g_str_has_prefix (*langs, "zh"))
+        {
+            zh_locale = TRUE;
+            break;
+        }
+        if (g_strcmp0 (*langs, "C") == 0)
+            break;
+    }
+
+    gchar *label = cat->desc != NULL
+        ? (zh_locale ? g_strdup_printf ("%s（%s）", cat->display_name,
+                                        cat->desc)
+                     : g_strdup_printf ("%s (%s)", cat->display_name,
+                                        cat->desc))
+        : g_strdup (cat->display_name);
 
     gtk_list_store_append (state->model, &iter);
     gtk_list_store_set (state->model, &iter,
-                        0, enabled, 1, cat->display_name, 2, cat->type_id,
+                        0, enabled, 1, label, 2, cat->type_id,
                         -1);
+    g_free (label);
 }
 
 static void priority_buttons_update (TradSettingsState *state);
@@ -654,12 +675,13 @@ on_calendar_combo_changed (GtkComboBox *combo, TradRowState *state)
 static void
 calendar_combo_refresh (TradRowState *state)
 {
-    struct { const gchar *id; const gchar *msgid; } entries[] = {
+    struct { const gchar *id; const gchar *msgid; const gchar *desc; } entries[] = {
         /* msgid = 英文显示名（i18n.h 约定 msgid 即英文——en 的 C.UTF-8
          * 兜底下 gettext 不生效，msgid 直接显示；历法键只作 id/存储值），
-         * 各语言给母语显示名；与详情前缀同串 */
-        { "chinese-lunar", N_ ("Chinese Lunar") },
-        { "shouxing-lunar", N_ ("Shouxing Lunar") },
+         * 各语言给母语显示名；与详情前缀同串。desc = 描述（年度范围），
+         * 下拉按"名称（描述）"样式显示（批次 F3 用户定夺） */
+        { "chinese-lunar", N_ ("Chinese Lunar"), "1900-2026" },
+        { "shouxing-lunar", N_ ("Shouxing Lunar"), "763-2056" },
     };
     gint i, active = -1;
 
@@ -672,8 +694,12 @@ calendar_combo_refresh (TradRowState *state)
 
     for (i = 0; i < (gint) G_N_ELEMENTS (entries); i++)
     {
+        gchar *label = g_strdup_printf ("%s（%s）", _ (entries[i].msgid),
+                                        entries[i].desc);
+
         gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (state->combo),
-                                        _ (entries[i].msgid));
+                                        label);
+        g_free (label);
         if (g_strcmp0 (entries[i].id,
                        cal_settings_store_get_traditional_calendar (
                            state->store)) == 0)

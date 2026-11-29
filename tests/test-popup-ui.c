@@ -403,8 +403,7 @@ test_traditional_settings_block (void)
         store = g_object_new (CAL_TYPE_SETTINGS_STORE, NULL);
         g_object_set (store, "festival-categories",
                       "chinese-traditional-festival|1\n"
-                      "chinese-solar-term-hko|0\n"
-                      "chinese-modern-observance|1", NULL);
+                      "chinese-modern-observance|0", NULL);
         {
             GtkWidget *block2 =
                 cal_feature_traditional ()->create_settings_block (store);
@@ -423,10 +422,10 @@ test_traditional_settings_block (void)
             g_free (id);
             g_assert_true (trad_row_at (m2, 1, &id, &enabled));
             g_assert_cmpstr (id, ==, "chinese-modern-observance");
-            g_assert_true (enabled);
+            g_assert_false (enabled);   /* 存储 = |0（hko 行移除后改禁用样例） */
             g_free (id);
             g_assert_true (trad_row_at (m2, 2, &id, &enabled));
-            g_assert_cmpstr (id, ==, "chinese-solar-term-hko");
+            g_assert_cmpstr (id, ==, "international-days");
             g_assert_false (enabled);
             g_free (id);
 
@@ -446,8 +445,7 @@ test_traditional_settings_block (void)
 
                 committed = cal_settings_store_get_festival_categories (store);
                 g_assert_true (g_str_has_prefix (committed,
-                                                 "chinese-modern-observance|1\n"
-                                                 "chinese-solar-term-hko|0\n"));
+                                                 "chinese-modern-observance|0\n"));
                 g_assert_true (g_str_has_suffix (committed,
                                                  "chinese-traditional-festival|0"));
             }

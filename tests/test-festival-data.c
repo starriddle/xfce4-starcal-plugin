@@ -300,8 +300,30 @@ test_categories (CalFestivalData *data)
                  || g_strcmp0 (cat->type_id, "should-not-parse-2") == 0)
             no_empty = FALSE;           /* .template 永不解析 */
     }
+    /* 批次 F3：内置节气两类恒入列表（desc = 年度范围） */
+    {
+        guint k;
+        gboolean has_sx = FALSE, has_cas = FALSE;
+
+        for (k = 0; k < cats->len; k++)
+        {
+            CalFestivalCategory *cat = g_ptr_array_index (cats, k);
+
+            if (g_strcmp0 (cat->type_id, "chinese-solar-term-sx") == 0)
+            {
+                has_sx = TRUE;
+                g_assert_cmpstr (cat->desc, ==, "763-2056");
+            }
+            else if (g_strcmp0 (cat->type_id, "chinese-solar-term-cas") == 0)
+            {
+                has_cas = TRUE;
+                g_assert_cmpstr (cat->desc, ==, "1900-2026");
+            }
+        }
+        g_assert_true (has_sx && has_cas);
+    }
     g_assert_true (has_a && has_b && has_c && has_m && no_empty);
-    g_assert_cmpuint (cats->len, ==, 4);
+    g_assert_cmpuint (cats->len, ==, 6);
     g_ptr_array_unref (cats);
 }
 
@@ -605,8 +627,11 @@ test_real_builtin_data (void)
 
         if (g_strcmp0 (cat->type_id, "international-days") == 0)
             has_international = TRUE;
+        else if (g_strcmp0 (cat->type_id, "chinese-solar-term-sx") == 0
+                 || g_strcmp0 (cat->type_id, "chinese-solar-term-cas") == 0)
+            ;   /* 批次 F3：内置节气两类恒入列表（用户定夺） */
         else if (g_str_has_prefix (cat->type_id, "chinese-"))
-            has_chinese = TRUE;                 /* 阶段 9 起不得再内置 */
+            has_chinese = TRUE;                 /* 阶段 9 起其余 chinese-* 不得再内置 */
     }
     g_ptr_array_unref (cats);
     g_assert_true (has_international);
@@ -896,11 +921,26 @@ test_time_keys (void)
     data = cal_festival_data_new_for_dir (sys_dir, usr_dir);
     g_log_remove_handler (NULL, handler);
 
-    /* t1：全键 */
+    /* t1：全键（批次 F3：内置节气条目并存 → 过滤找 fixture 条目） */
     day = g_date_time_new_local (2026, 2, 4, 12, 0, 0);
     hits = cal_festival_data_get_hits (data, day, NULL);
-    g_assert_cmpuint (hits->len, ==, 1);
-    item = g_ptr_array_index (hits, 0);
+    g_assert_cmpuint (hits->len, >=, 1);
+    {
+        guint fi;
+
+        item = NULL;
+        for (fi = 0; fi < hits->len; fi++)
+        {
+            CalFestivalItem *it = g_ptr_array_index (hits, fi);
+
+            if (g_strcmp0 (it->item_id, "t1") == 0)
+            {
+                item = it;
+                break;
+            }
+        }
+        g_assert_nonnull (item);
+    }
     g_assert_true (item->has_time);
     g_assert_cmpint (item->hour, ==, 4);
     g_assert_cmpint (item->minute, ==, 27);

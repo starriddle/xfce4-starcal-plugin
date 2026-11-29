@@ -55,8 +55,8 @@ main (void)
     loc = setlocale (LC_MESSAGES, NULL);
     locale_is_zh = (loc != NULL && g_str_has_prefix (loc, "zh"));
 
-    /* 阶段 9：节气数据为扩展文件（data-extra/festivals/，meson env 注入
-     * FESTIVAL_EXTRA_DIR），不再依赖安装目录 */
+    /* 批次 F3：节气源改内置编译表（不依赖任何数据文件/目录）；
+     * FESTIVAL_EXTRA_DIR 仅供其余节日类别的装载 */
     extra = g_getenv ("FESTIVAL_EXTRA_DIR");
     if (extra == NULL || !g_file_test (extra, G_FILE_TEST_IS_DIR))
     {
@@ -67,26 +67,26 @@ main (void)
     usr_dir = g_dir_make_tmp ("cal-solar-usr-XXXXXX", NULL);
     data = cal_festival_data_new_for_dir (extra, usr_dir);
 
-    /* 类别注册（双源：HKO 官方 + 寿星全量，批次 C） */
+    /* 类别注册（批次 F3：双内置——寿星节气/中国节气；HKO 已移除） */
     {
         GPtrArray *cats = cal_festival_data_get_categories (data);
-        gboolean has_solar = FALSE, has_sx = FALSE;
+        gboolean has_cas = FALSE, has_sx = FALSE;
         guint i;
 
         for (i = 0; i < cats->len; i++)
         {
             CalFestivalCategory *cat = g_ptr_array_index (cats, i);
 
-            if (g_strcmp0 (cat->type_id, "chinese-solar-term-hko") == 0)
-                has_solar = TRUE;
+            if (g_strcmp0 (cat->type_id, "chinese-solar-term-cas") == 0)
+                has_cas = TRUE;
             if (g_strcmp0 (cat->type_id, "chinese-solar-term-sx") == 0)
                 has_sx = TRUE;
         }
         g_ptr_array_unref (cats);
-        if (!has_solar)
-            g_error ("类别 chinese-solar-term-hko 未注册（数据文件未安装或解析失败）");
+        if (!has_cas)
+            g_error ("类别 chinese-solar-term-cas 未注册");
         if (!has_sx)
-            g_error ("类别 chinese-solar-term-sx 未注册（数据文件未安装或解析失败）");
+            g_error ("类别 chinese-solar-term-sx 未注册");
     }
 
     /* 锚点：日期 + 时刻 + 名称 */
@@ -103,10 +103,10 @@ main (void)
         {
             CalFestivalItem *item = g_ptr_array_index (hits, i);
 
-            if (g_strcmp0 (item->type_id, "chinese-solar-term-hko") != 0)
+            if (g_strcmp0 (item->type_id, "chinese-solar-term-cas") != 0)
                 continue;
             found = TRUE;
-            g_assert_true (item->has_time);
+            g_assert_true (item->has_time && !item->has_second);
             g_assert_cmpint (item->hour, ==, an->hour);
             g_assert_cmpint (item->minute, ==, an->minute);
             g_assert_true (g_strcmp0 (item->name,
@@ -149,7 +149,7 @@ main (void)
                      an->year, an->month, an->day, an->zh);
     }
 
-    /* 2026 年内计数（双源各 24）与间隔合理性（14–16 天，按 HKO 序） */
+    /* 2026 年内计数（双内置各 24）与间隔合理性（14–16 天） */
     {
         gint64 prev_unix = 0;
         gint count = 0, count_sx = 0;
@@ -166,7 +166,7 @@ main (void)
             {
                 CalFestivalItem *item = g_ptr_array_index (hits, i);
 
-                if (g_strcmp0 (item->type_id, "chinese-solar-term-hko") == 0)
+                if (g_strcmp0 (item->type_id, "chinese-solar-term-cas") == 0)
                 {
                     count++;
                     if (prev_unix != 0)
@@ -230,7 +230,8 @@ main (void)
                                                           NULL, NULL);
 
         g_assert_nonnull (text);
-        g_assert_cmpstr (text, ==, locale_is_zh ? "清明" : text);
+        /* 批次 F3：HKO 移除后副行由 traditional-festival conf 的清明节命中 */
+        g_assert_cmpstr (text, ==, locale_is_zh ? "清明节" : text);
         g_free (text);
         g_date_time_unref (day);
     }
@@ -247,7 +248,7 @@ main (void)
         {
             CalFestivalItem *item = g_ptr_array_index (hits, i);
 
-            if (g_strcmp0 (item->type_id, "chinese-solar-term-hko") == 0)
+            if (g_strcmp0 (item->type_id, "chinese-solar-term-cas") == 0)
                 solar = item;
         }
         g_assert_true (solar != NULL && solar->has_time

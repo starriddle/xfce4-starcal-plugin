@@ -37,6 +37,8 @@ struct _CalTradBackend
                                  * 母语名——设置下拉与详情前缀同串） */
     gconstpointer table;        /* 农历类：年表描述（LunarTableDesc，仅本
                                  * 文件族内部解释）；非农历 = NULL */
+    const gchar *desc;          /* 描述（年度范围等，locale 无关数字串；
+                                 * 下拉显示"名称（描述）"） */
     /* 公历日 → 本历法日期；不支持/超出范围返回 FALSE（静默降级，非错误） */
     gboolean (*convert)      (const CalTradBackend *self, GDateTime *day, CalTradDate *out);
     /* 副行短文本（如 "十月初九"），返回值由调用方 g_free */

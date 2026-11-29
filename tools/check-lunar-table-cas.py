@@ -312,6 +312,10 @@ def main():
     ap.add_argument("--sx", type=Path, default=DEFAULT_SX)
     ap.add_argument("--limit", type=int, default=10,
                     help="每类分歧最多打印条数")
+    ap.add_argument("--emit-terms-c", type=Path, default=None,
+                    help="生成 CAS 节气内置编译表 solar-term-cas-table.h"
+                         "（农历...公历 1900–2026 共 3048 条，分钟级，"
+                         "批次 F3）")
     ap.add_argument("--emit-conf", type=Path, default=None,
                     help="生成 CAS 节气 conf（扩展数据源候选）")
     ap.add_argument("--emit-table", type=Path, default=None,
@@ -320,8 +324,14 @@ def main():
                          "批次 F3 新增传统历法数据源）")
     ap.add_argument("--single-year-json", type=Path, default=None,
                     help="单年 PDF 解析 JSON（tools/parse-cas-single-year.py "
-                         "输出）：补末端农历年结构与次年节气（单年与多年 "
-                         "版式不同，解析彻底分开）")
+                         "输出）：补末端农历年结构、次年节气与 2026 节气"
+                         "（单年与多年版式不同，解析彻底分开）")
+
+    def _load_single_year(path):
+        if path is None:
+            return None
+        import json
+        return json.loads(path.read_text(encoding="utf-8"))
     args = ap.parse_args()
 
     print(f"解析 PDF：{args.pdf}", file=sys.stderr)
@@ -448,20 +458,15 @@ def main():
           f"节气与寿星分钟级一致（仅分钟差 {len(min_diff)} 处为进位口径）",
           file=sys.stderr)
 
+    if args.emit_terms_c:
+        emit_terms_c(args.emit_terms_c, terms,
+                     _load_single_year(args.single_year_json))
     if args.emit_table:
-        single_year = None
-        if args.single_year_json:
-            import json
-            single_year = json.loads(
-                args.single_year_json.read_text(encoding="utf-8"))
-        emit_table(args.emit_table, days, args.table, single_year)
+        emit_table(args.emit_table, days, args.table,
+                   _load_single_year(args.single_year_json))
     if args.emit_conf:
-        single_year = None
-        if args.single_year_json:
-            import json
-            single_year = json.loads(
-                args.single_year_json.read_text(encoding="utf-8"))
-        emit_conf(args.emit_conf, terms, single_year)
+        emit_conf(args.emit_conf, terms,
+                  _load_single_year(args.single_year_json))
 
 
 def emit_table(path, days, shouxing_table_path, single_year):
@@ -655,6 +660,75 @@ def emit_table(path, days, shouxing_table_path, single_year):
         f.write("#endif /* !__CAL_LUNAR_TABLE_CAS_H__ */\n")
     print(f"共 {len(entries)} 条（农历 {YEAR_FIRST}–{table_last}）",
           file=sys.stderr)
+
+
+def emit_terms_c(path, terms, single_year=None):
+    """CAS 节气 → 内置编译表（与寿星节气表同格式）。
+
+    每节气 1 个 guint32：bit 0-4 日、5-9 时、10-15 分、16-21 秒（CAS
+    分钟级，秒 = 0）。月 = 各节气固定公历月（生成期断言）。节气序 =
+    小寒→冬至（与 festival-data.c 名表同序），表索引 =
+    (公历年 − 1900) × 24 + 节气序。"""
+    import json as _json
+    if single_year is not None:
+        sy = single_year
+        for t in sy["terms"]:
+            key = (sy["year"], t["name"])
+            terms[key] = (t["month"], t["day"], t["hour"], t["minute"])
+    zh_slug = {"小寒": "xiaohan", "大寒": "dahan", "立春": "lichun",
+               "雨水": "yushui", "惊蛰": "jingzhe", "春分": "chunfen",
+               "清明": "qingming", "谷雨": "guyu", "立夏": "lixia",
+               "小满": "xiaoman", "芒种": "mangzhong", "夏至": "xiazhi",
+               "小暑": "xiaoshu", "大暑": "dashu", "立秋": "liqiu",
+               "处暑": "chushu", "白露": "bailu", "秋分": "qiufen",
+               "寒露": "hanlu", "霜降": "shuangjiang", "立冬": "lidong",
+               "小雪": "xiaoxue", "大雪": "daxue", "冬至": "dongzhi"}
+    order = ["小寒", "大寒", "立春", "雨水", "惊蛰", "春分", "清明",
+             "谷雨", "立夏", "小满", "芒种", "夏至", "小暑", "大暑",
+             "立秋", "处暑", "白露", "秋分", "寒露", "霜降", "立冬",
+             "小雪", "大雪", "冬至"]
+    std_month = {"小寒": 1, "大寒": 1, "立春": 2, "雨水": 2, "惊蛰": 3,
+                 "春分": 3, "清明": 4, "谷雨": 4, "立夏": 5, "小满": 5,
+                 "芒种": 6, "夏至": 6, "小暑": 7, "大暑": 7, "立秋": 8,
+                 "处暑": 8, "白露": 9, "秋分": 9, "寒露": 10, "霜降": 10,
+                 "立冬": 11, "小雪": 11, "大雪": 12, "冬至": 12}
+    first = YEAR_FIRST
+    last = max(y for y, _ in terms)
+    years = list(range(first, last + 1))
+    lines = []
+    a = lines.append
+    a("#ifndef __SOLAR_TERM_CAS_TABLE_H__")
+    a("#define __SOLAR_TERM_CAS_TABLE_H__")
+    a("/* 中国节气内置编译表（公历 1900–2026 完整覆盖，共 "
+      f"{len(years) * 24} 条）——")
+    a(" * 批次 F3（2026-11-30 用户定夺：节气源改内置编译表，conf 文件")
+    a(" * 归零）。数据 = 紫金山天文台《1900—2025 年日历》逐节气提取 +")
+    a(" * 单年《2026日历》（tools/check-lunar-table-cas.py，纯官方数据）。")
+    a(" *")
+    a(" * 每节气 1 个 guint32：bit 0-4 日、bit 5-9 时、bit 10-15 分；")
+    a(" * 秒 = 0（CAS 分钟级，显示 HH:MM）。月 = 各节气固定公历月。")
+    a(" * 节气序 = 小寒→冬至（与 festival-data.c 名表同序），表索引 =")
+    a(" * (公历年 − 1900) × 24 + 节气序。本文件为生成产物，请勿手工修改。")
+    a(" */")
+    a("#define CAS_TERM_BASE_YEAR 1900")
+    a(f"#define CAS_TERM_YEARS {len(years)}")
+    a("static const guint32 cal_solar_term_cas[CAS_TERM_YEARS * 24] =")
+    a("{")
+    n = 0
+    for y in years:
+        a(f"    /* == {y} 年 == */")
+        for zh in order:
+            mo, d, h, mi = terms[(y, zh)]
+            if mo != std_month[zh]:
+                sys.exit(f"{y} {zh} 月份异常：{mo}（固定月应 {std_month[zh]}）")
+            v = (d & 0x1F) | ((h & 0x1F) << 5) | ((mi & 0x3F) << 10)
+            a(f"    0x{v:08X}, /* {zh} {mo:02d}-{d:02d} {h:02d}:{mi:02d} */")
+            n += 1
+    a("};")
+    a("#endif /* !__SOLAR_TERM_CAS_TABLE_H__ */")
+    NL = chr(10)
+    path.write_text(NL.join(lines) + NL, encoding="utf-8")
+    print(f"共 {n} 条（{first}–{last} × 24，分钟级）", file=sys.stderr)
 
 
 def emit_conf(path, terms, single_year=None):

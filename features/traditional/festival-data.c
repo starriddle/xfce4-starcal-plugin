@@ -13,6 +13,8 @@
 
 #include "festival-data.h"
 #include "chinese-lunar.h"
+#include "solar-term-sx-table.h"
+#include "solar-term-cas-table.h"
 #include <glib/gi18n.h>
 #include <glib/gstdio.h>
 #include <string.h>
@@ -31,6 +33,7 @@ free_festival_item (CalFestivalItem *item)
     g_free (item->type_id);
     g_free (item->name);
     g_free (item->sname);
+    g_free (item->desc);
     g_free (item->icu_calendar);
     g_slice_free (CalFestivalItem, item);
 }
@@ -52,6 +55,7 @@ festival_item_copy (const CalFestivalItem *src)
     dst->type_id = g_strdup (src->type_id);
     dst->name = g_strdup (src->name);
     dst->sname = g_strdup (src->sname);
+    dst->desc = g_strdup (src->desc);
     dst->calendar = src->calendar;
     dst->icu_calendar = g_strdup (src->icu_calendar);
     dst->year = src->year;
@@ -92,6 +96,7 @@ typedef struct
     gboolean is_custom;             /* custom.conf（仅用户目录） */
     gboolean has_general;
     gchar *type_id;
+    gchar *desc;               /* [general] 可选 desc 键（年度范围描述） */
     gchar *display_name;
     gint   general_year;            /* [general].year 继承默认 */
     GPtrArray *items;               /* CalFestivalItem*（未过滤，enabled 已解析） */
@@ -226,6 +231,7 @@ free_file_content (FileContent *fc)
     g_free (fc->path);
     g_free (fc->type_id);
     g_free (fc->display_name);
+    g_free (fc->desc);
     if (fc->items != NULL)
     {
         g_ptr_array_foreach (fc->items, free_festival_item_gfunc, NULL);
@@ -241,6 +247,164 @@ free_file_content (FileContent *fc)
 
 /* 名称/简称解析：g_key_file_get_locale_string 原生支持 name[zh_CN] 等本地化
  * 键并回退裸键（key = "name" / "sname"） */
+/* ── 内置节气类别（批次 F3：中国节气/寿星节气改内置编译表） ──────
+ * conf 文件归零（HKO 源同期移除）；加载管线末尾把两张编译表展开为
+ * 普通条目（与 conf 条目同构，命中/排序/类别快照零特例）。残留的
+ * 同 id conf（历史安装副本）在装载时跳过——内置数据取代。 */
+
+typedef struct
+{
+    const gchar *slug;          /* 条目 id 前缀 */
+    const gchar *zh;            /* 中文名 */
+    const gchar *en;            /* 英文名 */
+    gint std_month;             /* 固定公历月 */
+} BuiltinTermName;
+
+/* 节气名表：顺序 = 编译表节气序（小寒→冬至，年内时间序），两表同序 */
+static const BuiltinTermName builtin_term_names[] = {
+    { "xiaohan", "小寒", "Minor Cold", 1 },
+    { "dahan", "大寒", "Major Cold", 1 },
+    { "lichun", "立春", "Start of Spring", 2 },
+    { "yushui", "雨水", "Rain Water", 2 },
+    { "jingzhe", "惊蛰", "Awakening of Insects", 3 },
+    { "chunfen", "春分", "Spring Equinox", 3 },
+    { "qingming", "清明", "Clear and Bright", 4 },
+    { "guyu", "谷雨", "Grain Rain", 4 },
+    { "lixia", "立夏", "Start of Summer", 5 },
+    { "xiaoman", "小满", "Grain Buds", 5 },
+    { "mangzhong", "芒种", "Grain in Ear", 6 },
+    { "xiazhi", "夏至", "Summer Solstice", 6 },
+    { "xiaoshu", "小暑", "Minor Heat", 7 },
+    { "dashu", "大暑", "Major Heat", 7 },
+    { "liqiu", "立秋", "Start of Autumn", 8 },
+    { "chushu", "处暑", "End of Heat", 8 },
+    { "bailu", "白露", "White Dew", 9 },
+    { "qiufen", "秋分", "Autumn Equinox", 9 },
+    { "hanlu", "寒露", "Cold Dew", 10 },
+    { "shuangjiang", "霜降", "Frost's Descent", 10 },
+    { "lidong", "立冬", "Start of Winter", 11 },
+    { "xiaoxue", "小雪", "Minor Snow", 11 },
+    { "daxue", "大雪", "Major Snow", 12 },
+    { "dongzhi", "冬至", "Winter Solstice", 12 },
+};
+
+/* 内置类别描述（年度范围；类别列/名称（描述）样式用） */
+static const gchar *const BUILTIN_SX_DESC = "763-2056";
+static const gchar *const BUILTIN_CAS_DESC = "1900-2026";
+
+/* locale 择名：zh 系 locale → 中文名，否则英文名（与 conf 的
+ * name/name[zh_CN] 双键 + g_key_file_get_locale_string 语义一致——
+ * 语言切换经数据重载到达此处） */
+static const gchar *
+builtin_locale_name (const BuiltinTermName *t)
+{
+    const gchar *const *langs = g_get_language_names ();
+
+    for (; *langs != NULL; langs++)
+    {
+        if (g_str_has_prefix (*langs, "zh"))
+            return t->zh;
+        if (g_strcmp0 (*langs, "C") == 0)
+            break;
+    }
+    return t->en;
+}
+
+/* 单张编译表 → 条目追加（Gregorian 带时刻；CAS 分钟级无 second 键
+ * 语义 = has_second FALSE → 显示 HH:MM） */
+static void
+expand_solar_term_table (GPtrArray *items, const guint32 *table,
+                         const gchar *type_id, gint base_year, gint years,
+                         const gchar *term_desc, gboolean with_second)
+{
+    gint y, k;
+
+    for (y = 0; y < years; y++)
+    {
+        for (k = 0; k < 24; k++)
+        {
+            const BuiltinTermName *tn = &builtin_term_names[k];
+            guint32 v = table[y * 24 + k];
+            gint day = (v & 0x1F);
+            gint hour = ((v >> 5) & 0x1F);
+            gint minute = ((v >> 10) & 0x3F);
+            gint second = ((v >> 16) & 0x3F);
+            CalFestivalItem *item = g_slice_new0 (CalFestivalItem);
+            const gchar *disp = builtin_locale_name (tn);
+
+            item->item_id = g_strdup_printf ("%s-%d-%02d%02d",
+                                             tn->slug, base_year + y,
+                                             tn->std_month, day);
+            item->type_id = g_strdup (type_id);
+            item->name = g_strdup (disp);
+            item->sname = g_strdup (disp);
+            item->calendar = CAL_FESTIVAL_CAL_GREGORIAN;
+            item->year = base_year + y;
+            item->month = tn->std_month;
+            item->day = day;
+            item->has_time = TRUE;
+            item->has_second = with_second;
+            item->hour = hour;
+            item->minute = minute;
+            item->second = second;
+            item->desc = g_strdup (term_desc);
+            g_ptr_array_add (items, item);
+        }
+    }
+}
+
+/* 类别描述：内置节气两类挂年度范围（用户定夺"名称（描述）"样式） */
+static const gchar *
+builtin_category_desc (const gchar *type_id)
+{
+    if (g_strcmp0 (type_id, "chinese-solar-term-sx") == 0)
+        return BUILTIN_SX_DESC;
+    if (g_strcmp0 (type_id, "chinese-solar-term-cas") == 0)
+        return BUILTIN_CAS_DESC;
+    return NULL;
+}
+
+/* 内置类别描述符（快照追加用；显示名随 locale 择 zh/en） */
+typedef struct
+{
+    const gchar *type_id;
+    const gchar *zh;
+    const gchar *en;
+    const gchar *desc;
+} BuiltinCategoryDesc;
+
+static const BuiltinCategoryDesc builtin_categories[] = {
+    { "chinese-solar-term-sx", "寿星节气", "Shouxing Solar Terms",
+      BUILTIN_SX_DESC },
+    { "chinese-solar-term-cas", "中国节气", "Chinese Solar Terms",
+      BUILTIN_CAS_DESC },
+};
+
+static const gchar *
+builtin_locale_pair (const gchar *zh, const gchar *en)
+{
+    const gchar *const *langs = g_get_language_names ();
+
+    for (; *langs != NULL; langs++)
+    {
+        if (g_str_has_prefix (*langs, "zh"))
+            return zh;
+        if (g_strcmp0 (*langs, "C") == 0)
+            break;
+    }
+    return en;
+}
+
+/* 内置节气 id 集（装载时同 id conf 跳过——内置数据取代历史副本） */
+static gboolean
+is_builtin_solar_term_id (const gchar *id)
+{
+    return g_strcmp0 (id, "chinese-solar-term-sx") == 0
+        || g_strcmp0 (id, "chinese-solar-term-cas") == 0
+        || g_strcmp0 (id, "chinese-solar-term-hko") == 0;
+}
+
+/* 类别快照元素释放（与 CalFestivalCategory 的分配方式配套） */
 static gchar *
 parse_locale_name (GKeyFile    *kf,
                    const gchar *group,
@@ -454,6 +618,19 @@ parse_item (FileContent *fc,
         {
             g_free (item->sname);
             item->sname = g_strdup (item->name);
+        }
+    }
+
+    /* desc（可选，locale 键 desc/desc[zh_CN]——具体条目描述；
+     * 缺键 = NULL，不占显示） */
+    {
+        gboolean desc_found = FALSE;
+
+        item->desc = parse_locale_name (kf, group, "desc", &desc_found);
+        if (!desc_found || item->desc == NULL || *item->desc == '\0')
+        {
+            g_free (item->desc);
+            item->desc = NULL;
         }
     }
 
@@ -744,6 +921,7 @@ fail:
     g_free (item->type_id);
     g_free (item->name);
     g_free (item->sname);
+    g_free (item->desc);
     g_free (item->icu_calendar);
     g_slice_free (CalFestivalItem, item);
     return NULL;
@@ -801,6 +979,14 @@ parse_file (const gchar *path,
                 g_key_file_free (kf);
                 return fc;
             }
+            if (is_builtin_solar_term_id (id))
+            {
+                /* 批次 F3：中国/寿星节气改内置编译表——历史安装副本
+                 * 跳过不警告（内置数据取代，文件可自行删除） */
+                fc->invalid = TRUE;
+                g_key_file_free (kf);
+                return fc;
+            }
             fc->type_id = id;
             fc->display_name = parse_locale_name (kf, "general", "name", &name_found);
             if (!name_found)
@@ -810,6 +996,10 @@ parse_file (const gchar *path,
                 g_key_file_free (kf);
                 return fc;
             }
+            /* desc（可选，locale 键 desc/desc[zh_CN]——类别描述） */
+            fc->desc = parse_locale_name (kf, "general", "desc", &name_found);
+            if (!name_found)
+                fc->desc = NULL;
             fc->has_general = TRUE;
             fc->general_year = (gint) g_key_file_get_integer (kf, "general", "year", NULL);
             if (fc->general_year < 0)
@@ -1044,7 +1234,8 @@ assemble (CalFestivalData *data,
                 break;
             }
         }
-        /* 显示名取参与合并的首个定义（用户级优先于系统级） */
+        /* 显示名/desc 取参与合并的首个定义（用户级优先于系统级） */
+        const gchar *fc_desc_first = NULL;
         for (j = 0; j < group->len; j++)
         {
             FileContent *fc = g_ptr_array_index (group, j);
@@ -1053,6 +1244,8 @@ assemble (CalFestivalData *data,
                 continue;
             if (display_name == NULL)
                 display_name = fc->display_name;
+            if (fc_desc_first == NULL && fc->desc != NULL)
+                fc_desc_first = fc->desc;
         }
         for (j = 0; j < group->len; j++)
         {
@@ -1077,8 +1270,21 @@ assemble (CalFestivalData *data,
 
             cat->type_id = g_strdup (tid);
             cat->display_name = g_strdup (display_name);
+            cat->desc = g_strdup (fc_desc_first);
             g_ptr_array_add (data->categories, cat);
         }
+    }
+
+    /* 内置节气类别（批次 F3）：恒有数据，追加于 conf 类别之后 */
+    for (i = 0; i < (gint) G_N_ELEMENTS (builtin_categories); i++)
+    {
+        const BuiltinCategoryDesc *bc = &builtin_categories[i];
+        CalFestivalCategory *cat = g_slice_new0 (CalFestivalCategory);
+
+        cat->type_id = g_strdup (bc->type_id);
+        cat->display_name = g_strdup (builtin_locale_pair (bc->zh, bc->en));
+        cat->desc = g_strdup (bc->desc);
+        g_ptr_array_add (data->categories, cat);
     }
 
     /* 生效条目：custom 恒在最前，其余按类别首现序（类型内按文件序合并）。
@@ -1127,6 +1333,15 @@ assemble (CalFestivalData *data,
     }
 
     data->has_custom = has_custom_items;
+
+    /* 内置节气（批次 F3）：两张编译表展开为普通条目（数组尾部追加，
+     * 命中/排序经 category 启用序与 conf 条目同构） */
+    expand_solar_term_table (data->items, cal_solar_term_sx,
+                             "chinese-solar-term-sx", SX_TERM_BASE_YEAR,
+                             SX_TERM_YEARS, BUILTIN_SX_DESC, TRUE);
+    expand_solar_term_table (data->items, cal_solar_term_cas,
+                             "chinese-solar-term-cas", CAS_TERM_BASE_YEAR,
+                             CAS_TERM_YEARS, BUILTIN_CAS_DESC, FALSE);
 
     g_ptr_array_unref (rules);
     g_ptr_array_unref (type_order);
@@ -1353,7 +1568,6 @@ cal_festival_data_get_default (void)
 
 /* ── 查询 API ─────────────────────────────────────────────────── */
 
-/* 类别快照元素释放（与 CalFestivalCategory 的分配方式配套） */
 void
 cal_festival_category_free (CalFestivalCategory *cat)
 {
@@ -1899,6 +2113,7 @@ cal_festival_data_get_categories (CalFestivalData *data)
 
         copy->type_id = g_strdup (cat->type_id);
         copy->display_name = g_strdup (cat->display_name);
+        copy->desc = g_strdup (cat->desc);
         g_ptr_array_add (out, copy);
     }
     return out;
