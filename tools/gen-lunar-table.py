@@ -4,15 +4,16 @@
 # 内置农历锚点年表生成器（批次 F2 锚点表改版，design.md §3.18）
 #
 # 数据源：tyme4py（6tail "Lunar 升级版"，寿星天文历法内核）农历
-# 762–2056 年结构（2026-11-30 用户定稿）。公历骨架 763–2056 全覆盖
-# （公历 763 年开头属农历 762 年年末段——表首整年条目覆盖，锚点[762]
-# 落公历 762 年 1–2 月）。
+# 763–2056 年结构（2026-11-30 用户定稿）。**范围按农历完整年计**
+# （用户定夺：农历年不按公历截断）——覆盖 = 公历 763-01-23（春节 763，
+# 即农历 763 正月初一）.. 2057-02-03（农历 2056 腊月末）；公历 763 年
+# 1 月春节前的日子属农历 762，降级不显示。
 #
 # 范围依据（2026-11-30 三库仲裁）：lunar_python / tyme4py / sxtwl 三方
-# 对全部 10000 年的农历结构做了全量对比，763–2056 连续 1294 年三方
-# 完全一致（762 属一致年 762 的年末段），分歧仅存于两端（古代闰正月
-# 边界与 ΔT 外推区，44 年，均已定性入档）。窗口内 Tyme 锚点链自洽、
-# 无任何结构缺陷——直接取库结构编码，无需任何修复机制。
+# 对全部 10000 年的农历结构做了全量对比，763–2056 连续 1294 个农历年
+# 三方完全一致，分歧仅存于两端（古代闰正月边界与 ΔT 外推区，44 年，
+# 均已定性入档）——**农历 762 在分歧清单内（用户定夺不入表）**。
+# 窗口内 Tyme 锚点链自洽、无任何结构缺陷——直接取库结构编码。
 #
 # 关键口径：
 #   - Tyme 的 LunarMonth.get_first_julian_day() 为儒略日整数，与运行时
@@ -47,10 +48,10 @@
 import math
 import sys
 
-YEAR_MIN = 762                  # 农历 762（公历 763 年开头属其年末段）
+YEAR_MIN = 763                  # 农历 763（表首农历完整年；762 三库分歧不入表）
 YEAR_MAX = 2056
-RUN_JDN_MIN = None              # 公历 763-01-01（运行时下界，main 中初始化）
-RUN_JDN_MAX = None              # 公历 2056-12-31（运行时上界）
+RUN_JDN_MIN = None              # 农历 763 正月初一（main 中自表推导）
+RUN_JDN_MAX = None              # 农历 2056 腊月末（main 中自表推导）
 
 J2000 = 2451545.0
 
@@ -191,15 +192,14 @@ def reconstruct(entries):
 
 
 def check_roundtrip(entries):
-    """全量对拍：重构序列 vs lunar_python 日级（运行时全范围）。"""
+    """全量对拍：重构序列 vs lunar_python 日级（运行时全范围 =
+    农历 763 正月初一 .. 农历 2056 腊月末）。"""
     from lunar_python import Solar
     diff = 0
     checked = 0
     for gy, gm, gd, jdn, y, mno, leap, dom in reconstruct(entries):
         if jdn > RUN_JDN_MAX:
             break
-        if jdn < RUN_JDN_MIN:
-            continue                   # 农历 762 年末段在运行时下界之前
         l = Solar.fromJulianDay(jdn - 0.5).getLunar()
         if (l.getYear(), abs(l.getMonth()), l.getMonth() < 0, l.getDay()) \
                 != (y, mno, leap, dom):
@@ -210,12 +210,12 @@ def check_roundtrip(entries):
                       f"lp=({l.getYear()},{l.getMonth()}月,{l.getDay()}日)",
                       file=sys.stderr)
         checked += 1
-    expect = RUN_JDN_MAX - gregorian_to_jdn(763, 1, 1) + 1
+    expect = RUN_JDN_MAX - RUN_JDN_MIN + 1
     if checked != expect:
         sys.exit(f"对拍覆盖异常：{checked} 天（应 {expect}）")
     if diff:
         sys.exit(f"全量对拍存在 {diff} 处不一致")
-    print(f"全量对拍：{checked} 天零分歧（763-01-01..2056-12-31，"
+    print(f"全量对拍：{checked} 天零分歧（农历 763 正月初一 .. 2056 腊月末，"
           f"vs lunar_python 日级；窗口内三方结构全等）", file=sys.stderr)
 
 
@@ -249,6 +249,14 @@ def write_oracle(path, entries):
         for y2, m2, lp2, dom2 in _locate(entries, jd):
             rows.append((jd, y2, m2, lp2, dom2))
     rows.sort()
+    dedup = []
+    prev = None
+    for r in rows:
+        if prev is not None and r[0] == prev:
+            continue
+        dedup.append(r)
+        prev = r[0]
+    rows = dedup
     with open(path, "w", encoding="utf-8") as f:
         f.write("# 内置农历一致性测试 oracle（寿星天文历法 tyme4py 生成，批次 F2）\n")
         f.write("# 字段：公历年 公历月 公历日 农历年 月号 闰(0/1) 月内日序\n")
@@ -280,8 +288,6 @@ def _locate(entries, jdn):
 
 def main():
     global RUN_JDN_MIN, RUN_JDN_MAX
-    RUN_JDN_MIN = gregorian_to_jdn(763, 1, 1)
-    RUN_JDN_MAX = gregorian_to_jdn(2056, 12, 31)
     do_check = "--check" in sys.argv
     oracle_path = None
     if "--oracle" in sys.argv:
@@ -294,6 +300,12 @@ def main():
     entries = encode_years(years)
     if len(entries) != YEAR_MAX - YEAR_MIN + 1:
         sys.exit("编码条目数异常")
+    # 运行时窗口（农历完整年）：表首年正月初一 .. 表末年腊月末
+    RUN_JDN_MIN = gregorian_to_jdn(YEAR_MIN, *decode_anchor(entries[0][1]))
+    last_e = entries[-1][1]
+    last_total = sum(s for _, _, s in decode_entry(last_e))
+    RUN_JDN_MAX = gregorian_to_jdn(YEAR_MAX, *decode_anchor(last_e)) \
+        + last_total - 1
 
     # 春节互证（与法定假日数据：2026/2027）
     for fy, expect in ((2026, (2026, 2, 17)), (2027, (2027, 2, 6))):
@@ -346,9 +358,10 @@ def write_header(entries, out):
     out.write(" *   bit  17     闰月大小（1 = 大月，0 = 小月）\n")
     out.write(" *   bit  18–23  正月初一锚点：bit 23 = 月−1（1月=0/2月=1），\n")
     out.write(" *               bit 18–22 = 日−1（农历 Y 年正月初一恒落公历\n")
-    out.write(" *               Y 年 1/21–2/21，表索引 = 公历年号）\n")
+    out.write(" *               Y 年 1/21–2/21，表索引 = 公历年号；表末年条目\n")
+    out.write(" *               的月序延伸至公历下一年春节前）\n")
     out.write(" */\n")
-    out.write("#define CAL_LUNAR_TABLE_BASE_YEAR 762\n")
+    out.write("#define CAL_LUNAR_TABLE_BASE_YEAR 763\n")
     out.write(f"#define CAL_LUNAR_TABLE_YEARS {len(entries)}\n")
     out.write("static const guint32 cal_lunar_table[CAL_LUNAR_TABLE_YEARS] =\n")
     out.write("{\n")

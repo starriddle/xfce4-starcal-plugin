@@ -7,19 +7,21 @@
  * 每条 guint32 内嵌正月初一锚点（公历 1/21–2/21，bit 18–23），
  * 公历年内任意一天 O(1) 比较定位农历年（jd ≥ anchor(G) → 年 G，
  * 否则年 G−1），年内才逐月累加——链式逐年累加退役。
- * 表 = 农历 762–2056 年（1295 条），公历骨架 763–2056 全覆盖；
- * 公历 763 年开头属农历 762 年年末段，由表首整年条目覆盖。
- * 范围依据 = 三库共识窗口（lunar_python/tyme4py/sxtwl 全量对比，
- * 763–2056 完全一致）；范围外优雅降级（换算失败返回 FALSE，静默
- * 降级，非错误，design.md §3.17）。
+ * 表与覆盖（批次 F3 定稿，**按农历完整年计**——用户定夺 2026-11-30：
+ * 农历年不按公历截断，覆盖 = 农历正月初一 .. 表末农历年腊月末）：
+ *   "chinese-lunar"（中国农历）= CAS 官方年表 lunar-table-cas.h
+ *     （农历 1900–2026 共 127 条，紫金山官方日历逐日提取 + 单年
+ *     2026 日历补末端，纯官方数据零算法）——覆盖公历 1900-01-31
+ *     （正月初一）.. 2027-02-05（农历 2026 腊月廿九）；
+ *   "shouxing-lunar"（寿星农历）= 寿星锚点年表 lunar-table.h
+ *     （农历 763–2056 共 1294 条，tyme4py 内核）——覆盖公历
+ *     763-01-23（春节 763）.. 2057-02-03（农历 2056 腊月三十）；
+ *     农历 762 为三库分歧年（用户定夺不入表），公历 763 春节前降级。
+ * 范围外优雅降级（换算失败返回 FALSE，静默降级，非错误，§3.17）。
  *
  * 批次 F3（2026-11-30 用户定夺）命名重排 + 双实例：本文件为共享转换
- * 内核（LunarTableDesc 参数化）× 两份年表——
- *   "chinese-lunar"（中国农历）= CAS 官方年表 lunar-table-cas.h
- *     （农历 1900–2024，紫金山官方日历逐日提取，纯官方数据零算法）；
- *   "shouxing-lunar"（寿星农历）= 寿星锚点年表 lunar-table.h
- *     （农历 762–2056，tyme4py 内核）。
- * id 跟随显示名（原 chinese-lunar 身份归 CAS 官方数据源）。
+ * 内核（LunarTableDesc 参数化）× 两份年表。id 跟随显示名（原
+ * chinese-lunar 身份归 CAS 官方数据源）。
  */
 
 #include "chinese-lunar.h"
@@ -32,14 +34,13 @@ typedef struct
     const guint32 *entries;     /* 条目体 */
     gint base_year;             /* 表首农历年 = 索引 0 的公历年号 */
     gint years;                 /* 条目数 */
-    gint first_year;            /* 覆盖起始公历年（寿星 763 = 表首年+1：
-                                 * 表首年条目仅作年末段供给；CAS 1900 =
-                                 * 表首年正月初一起全覆盖） */
+    gint first_year;            /* 覆盖起始公历年（寿星 763 = CAS 1900 =
+                                 * 各自表首农历年正月初一） */
 } LunarTableDesc;
 
 static const LunarTableDesc SHOUXING_TABLE = {
     cal_lunar_table, CAL_LUNAR_TABLE_BASE_YEAR, CAL_LUNAR_TABLE_YEARS,
-    CAL_LUNAR_TABLE_BASE_YEAR + 1 };
+    CAL_LUNAR_TABLE_BASE_YEAR };   /* 763 = 表首农历完整年（正月初一起覆盖） */
 
 static const LunarTableDesc CAS_TABLE = {
     cal_lunar_table_cas, CAL_LUNAR_TABLE_CAS_BASE_YEAR,
@@ -96,7 +97,7 @@ backend_convert (const CalTradBackend *self,
     g_return_val_if_fail (out != NULL, FALSE);
 
     g_date_time_get_ymd (day, &y, &m, &d);
-    if (y < t->first_year || y > t->base_year + t->years - 1)
+    if (y < t->first_year || y > t->base_year + t->years)
         return FALSE;                 /* 各自年表覆盖范围之外（月历装配钳位
                                          1–9999 下的纯防御分支） */
     {
@@ -105,16 +106,27 @@ backend_convert (const CalTradBackend *self,
         g_date_free (date);
     }
 
-    /* 锚点定位农历年：jd ≥ anchor(G) → 农历年 G，否则 G−1（表首年
-     * 覆盖 G = 763 的年末段情形） */
+    /* 锚点定位农历年（O(1)，农历完整年口径——用户定夺 2026-11-30：
+     * 农历年不按公历截断）：jd ≥ anchor(G) → 农历年 G，否则 G−1；
+     * y = 表末公历年（base+years）时整年归入表末农历年（其腊月延伸
+     * 至公历下一年春节前，超出部分由年内累加落空返回 FALSE） */
     yi = y;
-    base = anchor_julian (t, yi);
-    if (jd < base)
+    if (yi == t->base_year + t->years)
     {
         yi -= 1;
-        if (yi < t->base_year)
-            return FALSE;             /* 表首年正月初一之前（如 CAS 1900-01-01..30） */
         base = anchor_julian (t, yi);
+    }
+    else
+    {
+        base = anchor_julian (t, yi);
+        if (jd < base)
+        {
+            yi -= 1;
+            if (yi < t->base_year)
+                return FALSE;         /* 表首年正月初一之前（如 CAS
+                                         1900-01-01..30、寿星 763-01-01..22） */
+            base = anchor_julian (t, yi);
+        }
     }
 
     entry = year_entry (t, yi - t->base_year);

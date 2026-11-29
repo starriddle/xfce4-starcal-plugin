@@ -142,13 +142,20 @@ main (void)
 {
     /* 批次 F3：oracle = 寿星（tyme4py）数据 → 走查寿星农历后端 */
     CalTradBackend *backend = (CalTradBackend *) cal_trad_backend_shouxing_lunar ();
-    GDate *day = g_date_new_dmy (1, G_DATE_JANUARY, 763);
+    GDate *day = g_date_new_dmy (23, G_DATE_JANUARY, 763);
     gint   last_gy = 0, last_gm = 0, last_gd = 0;
 
     load_oracle ();
 
-    /* 逐公历日换算，oracle 两指针同步比对（763-01-01 .. 2056-12-31） */
-    while (g_date_get_year (day) <= 2056)
+    /* 逐公历日换算，oracle 两指针同步比对（农历完整年口径：
+     * 763-01-23 春节 .. 2057-02-03 农历 2056 腊月三十） */
+    {
+        GDate end;
+        gint32 end_jd;
+        g_date_clear (&end, 1);
+        g_date_set_dmy (&end, 3, G_DATE_FEBRUARY, 2057);
+        end_jd = (gint32) g_date_get_julian (&end);
+        while ((gint32) g_date_get_julian (day) <= end_jd)
     {
         gint gy = (gint) g_date_get_year (day);
         gint gm = (gint) g_date_get_month (day);
@@ -161,7 +168,7 @@ main (void)
 
         if (!ok)
         {
-            /* 表范围内不得失败（2056-12-31 落在农历 2056 年内） */
+            /* 表范围内不得失败（2057-02-03 落在农历 2056 腊月三十） */
             failures++;
             g_printerr ("换算失败: %04d-%02d-%02d（表范围内不应发生）\n", gy, gm, gd);
         }
@@ -173,12 +180,13 @@ main (void)
         last_gy = gy; last_gm = gm; last_gd = gd;
         g_date_add_days (day, 1);
     }
+    }
     g_date_free (day);
 
-    /* 边界锚点（批次 F2：表首/表尾——公历 763 年开头属农历 762 年
-     * 年末段；2056-12-31 落农历 2056 冬月） */
-    expect_on (backend, 763, 1, 1, 762, 12, 9, FALSE, "763 年首（农历 762 腊月初九）");
-    expect_on (backend, 2056, 12, 31, 2056, 11, 25, FALSE, "2056 年末（农历 2056 冬月廿五）");
+    /* 边界锚点（批次 F3 农历完整年口径：表首 = 春节 763 =
+     * 农历 763 正月初一；表尾 = 农历 2056 腊月三十/除夕 2057-02-03） */
+    expect_on (backend, 763, 1, 23, 763, 1, 1, FALSE, "763 春节（表首正月初一）");
+    expect_on (backend, 2057, 2, 3, 2056, 12, 30, FALSE, "农历 2056 除夕（腊月三十）");
 
     /* 已知日期锚点（design.md §3.18 + 用户法定假日数据） */
     expect_on (backend, 2025, 1, 29, 2025, 1, 1, FALSE, "2025 春节");
@@ -231,23 +239,24 @@ main (void)
         g_date_time_unref (dt);
     }
 
-    /* 范围外静默失败（design.md §3.17；批次 F2 范围 763–2056） */
+    /* 范围外静默失败（design.md §3.17；农历完整年 763–2056）——
+     * 春节前属农历 762（三库分歧年，不入表）、春节 2057 起属农历 2057 */
     {
-        GDateTime *dt = g_date_time_new_local (762, 12, 31, 12, 0, 0);
+        GDateTime *dt = g_date_time_new_local (763, 1, 22, 12, 0, 0);
         CalTradDate out = { 0, };
 
         if (backend->convert (backend, dt, &out))
         {
             failures++;
-            g_printerr ("范围外(762-12-31)应返回 FALSE\n");
+            g_printerr ("范围外(763-01-22)应返回 FALSE\n");
         }
         g_date_time_unref (dt);
 
-        dt = g_date_time_new_local (2057, 6, 1, 12, 0, 0);
+        dt = g_date_time_new_local (2057, 2, 4, 12, 0, 0);
         if (backend->convert (backend, dt, &out))
         {
             failures++;
-            g_printerr ("范围外(2057-06-01)应返回 FALSE\n");
+            g_printerr ("范围外(2057-02-04 春节)应返回 FALSE\n");
         }
         g_date_time_unref (dt);
     }
@@ -259,16 +268,19 @@ main (void)
         expect_on (cas, 1900, 1, 31, 1900, 1, 1, FALSE,
                    "CAS 1900 正月初一（表首）");
         expect_on (cas, 2026, 2, 17, 2026, 1, 1, FALSE, "CAS 2026 春节");
-        expect_on (cas, 2026, 12, 31, 2026, 11, 23, FALSE, "CAS 2026 年末");
-        /* 范围外：表 = 公历 1900-01-31..2026-12-31 */
+        expect_on (cas, 2026, 12, 31, 2026, 11, 23, FALSE, "CAS 2026 年末（冬月廿三）");
+        /* 农历完整年口径：农历 2026 腊月延伸至 2027-02-05（春节 2027 前一日） */
+        expect_on (cas, 2027, 1, 1, 2026, 11, 24, FALSE, "CAS 2027 年首（农历 2026 冬月廿四）");
+        expect_on (cas, 2027, 2, 5, 2026, 12, 29, FALSE, "CAS 农历 2026 腊月廿九（表尾）");
+        /* 范围外：表 = 农历完整年 1900–2026（公历 ..2027-02-05） */
         {
-            GDateTime *dt = g_date_time_new_local (2027, 1, 1, 12, 0, 0);
+            GDateTime *dt = g_date_time_new_local (2027, 2, 6, 12, 0, 0);
             CalTradDate out = { 0, };
 
             if (cas->convert (cas, dt, &out))
             {
                 failures++;
-                g_printerr ("CAS 范围外(2027-01-01)应返回 FALSE\n");
+                g_printerr ("CAS 范围外(2027-02-06 春节)应返回 FALSE\n");
             }
             g_date_time_unref (dt);
         }
