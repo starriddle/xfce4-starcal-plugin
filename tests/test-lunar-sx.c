@@ -142,13 +142,13 @@ int
 main (void)
 {
     CalTradBackend *backend = (CalTradBackend *) cal_trad_backend_chinese_lunar ();
-    GDate *day = g_date_new_dmy (31, G_DATE_JANUARY, 1900);
+    GDate *day = g_date_new_dmy (1, G_DATE_JANUARY, 763);
     gint   last_gy = 0, last_gm = 0, last_gd = 0;
 
     load_oracle ();
 
-    /* 逐公历日换算，oracle 两指针同步比对（1900-01-31 .. 2100-12-31） */
-    while (g_date_get_year (day) <= 2100)
+    /* 逐公历日换算，oracle 两指针同步比对（763-01-01 .. 2056-12-31） */
+    while (g_date_get_year (day) <= 2056)
     {
         gint gy = (gint) g_date_get_year (day);
         gint gm = (gint) g_date_get_month (day);
@@ -161,7 +161,7 @@ main (void)
 
         if (!ok)
         {
-            /* 表范围内不得失败（2100-12-31 落在农历 2100 年内） */
+            /* 表范围内不得失败（2056-12-31 落在农历 2056 年内） */
             failures++;
             g_printerr ("换算失败: %04d-%02d-%02d（表范围内不应发生）\n", gy, gm, gd);
         }
@@ -174,6 +174,11 @@ main (void)
         g_date_add_days (day, 1);
     }
     g_date_free (day);
+
+    /* 边界锚点（批次 F2：表首/表尾——公历 763 年开头属农历 762 年
+     * 年末段；2056-12-31 落农历 2056 冬月） */
+    expect_anchor (763, 1, 1, 762, 12, 9, FALSE, "763 年首（农历 762 腊月初九）");
+    expect_anchor (2056, 12, 31, 2056, 11, 25, FALSE, "2056 年末（农历 2056 冬月廿五）");
 
     /* 已知日期锚点（design.md §3.18 + 用户法定假日数据） */
     expect_anchor (2025, 1, 29, 2025, 1, 1, FALSE, "2025 春节");
@@ -226,23 +231,23 @@ main (void)
         g_date_time_unref (dt);
     }
 
-    /* 范围外静默失败（design.md §3.17） */
+    /* 范围外静默失败（design.md §3.17；批次 F2 范围 763–2056） */
     {
-        GDateTime *dt = g_date_time_new_local (1899, 12, 31, 12, 0, 0);
+        GDateTime *dt = g_date_time_new_local (762, 12, 31, 12, 0, 0);
         CalTradDate out = { 0, };
 
         if (backend->convert (backend, dt, &out))
         {
             failures++;
-            g_printerr ("范围外(1899-12-31)应返回 FALSE\n");
+            g_printerr ("范围外(762-12-31)应返回 FALSE\n");
         }
         g_date_time_unref (dt);
 
-        dt = g_date_time_new_local (2101, 6, 1, 12, 0, 0);
+        dt = g_date_time_new_local (2057, 6, 1, 12, 0, 0);
         if (backend->convert (backend, dt, &out))
         {
             failures++;
-            g_printerr ("范围外(2101-06-01)应返回 FALSE\n");
+            g_printerr ("范围外(2057-06-01)应返回 FALSE\n");
         }
         g_date_time_unref (dt);
     }

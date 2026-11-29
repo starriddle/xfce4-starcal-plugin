@@ -2,9 +2,16 @@
 /*
  * features/traditional/chinese-lunar.c - 内置农历后端实现（design.md §3.10）
  *
- * 运行时纯自算、零依赖：压缩年表查表累加换算 + 干支生肖数学推算。
- * 基准：农历 1900 年正月初一 = 公历 1900-01-31（表首年），覆盖 1900–2100。
- * 换算失败（超出范围）返回 FALSE，静默降级，非错误（design.md §3.17）。
+ * 运行时纯自算、零依赖：压缩锚点年表 + 干支生肖数学推算。
+ * 批次 F2 锚点表改版（2026-11-30 用户定稿，design.md §3.18）：
+ * 每条 guint32 内嵌正月初一锚点（公历 1/21–2/21，bit 18–23），
+ * 公历年内任意一天 O(1) 比较定位农历年（jd ≥ anchor(G) → 年 G，
+ * 否则年 G−1），年内才逐月累加——链式逐年累加退役。
+ * 表 = 农历 762–2056 年（1295 条），公历骨架 763–2056 全覆盖；
+ * 公历 763 年开头属农历 762 年年末段，由表首整年条目覆盖。
+ * 范围依据 = 三库共识窗口（lunar_python/tyme4py/sxtwl 全量对比，
+ * 763–2056 完全一致）；范围外（1–762、2057–9999）优雅降级
+ * （换算失败返回 FALSE，静默降级，非错误，design.md §3.17）。
  */
 
 #include "chinese-lunar.h"
@@ -26,80 +33,64 @@ month_days_of (guint32 entry, gint month, gboolean leap)
     return ((entry >> (4 + month - 1)) & 1) ? 30 : 29;
 }
 
-static gint
-year_total_days (guint32 entry)
-{
-    gint total = 0;
-    gint m;
-
-    for (m = 1; m <= 12; m++)
-        total += month_days_of (entry, m, FALSE);
-    if (entry & 0xF)
-        total += month_days_of (entry, entry & 0xF, TRUE);
-    return total;
-}
-
+/* 正月初一锚点 → 儒略日（表索引 y = 公历年号；锚点恒落同年 1/21–2/21） */
 static gint32
-epoch_julian (void)    /* 农历 1900 正月初一 = 1900-01-31 的儒略日 */
+anchor_julian (gint y)
 {
-    GDate *date;
-    gint32 jd;
+    guint32 entry = year_entry (y - CAL_LUNAR_TABLE_BASE_YEAR);
+    gint    am = 1 + ((entry >> 23) & 1);
+    gint    ad = 1 + ((entry >> 18) & 0x1F);
+    GDate  *date;
+    gint32  jd;
 
-    date = g_date_new_dmy (31, G_DATE_JANUARY, CAL_LUNAR_TABLE_BASE_YEAR);
+    date = g_date_new_dmy (ad, (GDateMonth) am, (GDateYear) y);
     jd = g_date_get_julian (date);
     g_date_free (date);
     return jd;
 }
 
-/* ---- 换算（查表累加） ---- */
+/* ---- 换算（锚点定位 + 年内累加） ---- */
 
 static gboolean
 backend_convert (const CalTradBackend *self,
                  GDateTime            *day,
                  CalTradDate          *out)
 {
-    static gint32 epoch = 0;
     gint     y, m, d;
-    gint32   offset;
-    gint32   acc = 0;
+    gint32   jd, base;
+    gint     remaining;
     gint     yi;
     guint32  entry;
     gint     leap_no;
-    gint     remaining;
 
     g_return_val_if_fail (day != NULL, FALSE);
     g_return_val_if_fail (out != NULL, FALSE);
     (void) self;
 
     g_date_time_get_ymd (day, &y, &m, &d);
+    if (y < CAL_LUNAR_TABLE_BASE_YEAR + 1
+        || y > CAL_LUNAR_TABLE_BASE_YEAR + CAL_LUNAR_TABLE_YEARS - 1)
+        return FALSE;                 /* 公历 763–2056 之外（月历装配钳位
+                                         1–9999 下的纯防御分支） */
     {
         GDate  *date = g_date_new_dmy (d, (GDateMonth) m, (GDateYear) y);
-        gint32  jd = g_date_get_julian (date);
-
+        jd = g_date_get_julian (date);
         g_date_free (date);
-        if (epoch == 0)
-            epoch = epoch_julian ();
-        offset = jd - epoch;
     }
 
-    if (offset < 0)
-        return FALSE;                 /* 早于 1900-01-31 */
-
-    /* 定位农历年：逐年累加年长 */
-    for (yi = 0; yi < CAL_LUNAR_TABLE_YEARS; yi++)
+    /* 锚点定位农历年：jd ≥ anchor(G) → 农历年 G，否则 G−1（表首年
+     * 覆盖 G = 763 的年末段情形） */
+    yi = y;
+    base = anchor_julian (yi);
+    if (jd < base)
     {
-        gint total = year_total_days (year_entry (yi));
-
-        if (offset < acc + total)
-            break;
-        acc += total;
+        yi -= 1;
+        base = anchor_julian (yi);
     }
-    if (yi == CAL_LUNAR_TABLE_YEARS)
-        return FALSE;                 /* 晚于农历 2100 年末（公历 2101 年初） */
 
-    entry = year_entry (yi);
+    entry = year_entry (yi - CAL_LUNAR_TABLE_BASE_YEAR);
     leap_no = entry & 0xF;
-    remaining = offset - acc;
+    remaining = jd - base;
 
     /* 年内逐月累加：月 1..12，闰月紧随其基础月之后 */
     for (m = 1; m <= 12; m++)
@@ -108,7 +99,7 @@ backend_convert (const CalTradBackend *self,
 
         if (remaining < len)
         {
-            out->year = CAL_LUNAR_TABLE_BASE_YEAR + yi;
+            out->year = yi;
             out->month = m;
             out->day = remaining + 1;
             out->leap_month = FALSE;
@@ -123,7 +114,7 @@ backend_convert (const CalTradBackend *self,
 
             if (remaining < llen)
             {
-                out->year = CAL_LUNAR_TABLE_BASE_YEAR + yi;
+                out->year = yi;
                 out->month = leap_no;
                 out->day = remaining + 1;
                 out->leap_month = TRUE;
@@ -134,7 +125,8 @@ backend_convert (const CalTradBackend *self,
         }
     }
 
-    return FALSE;                     /* 不可达：年表自洽（总天数守恒） */
+    return FALSE;                     /* 不可达：年表自洽（锚点年差 = 年长，
+                                         生成期断言） */
 }
 
 /* ---- 文本格式化 ---- */

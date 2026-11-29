@@ -43,7 +43,8 @@ DEFAULT_SX = REPO / "data-extra/festivals/chinese-solar-term-sx.conf"
 YEAR_FIRST = 1900
 YEAR_LAST = 2025
 ERA_MODERN = 1949          # 编制说明第 4 条：1949-2025 遵循国标模型
-# 农历日期比对起点 = 年表基准（1900-01-01..01-30 在表外，只查干支/星期）
+# 农历日期比对起点 1900-01-31（历史对拍口径沿用；年表现覆盖
+# 1900-01-01〔农历 1899 年末段〕，批次 F2 后仅在表内）
 
 STEMS = "甲乙丙丁戊己庚辛壬癸"
 BRANCHES = "子丑寅卯辰巳午未申酉戌亥"
@@ -234,13 +235,20 @@ def parse_term_line(line, year, terms, errors, pageno, footnotes):
 
 
 def decode_table(table, end):
-    """与 C 端 backend_convert 同序解码 → {date: (年, 月, 闰, 日)}。"""
-    body = table.read_text(encoding="utf-8").split("cal_lunar_table")[1]
+    """与 C 端 backend_convert 同序解码 → {date: (年, 月, 闰, 日)}。
+
+    批次 F2 锚点表：表首年锚点位（bit 18–23）定解码起点（农历 762
+    年正月初一，公历 762 年 1–2 月内），逐条月序累加走至 end。"""
+    text = table.read_text(encoding="utf-8")
+    base = int(re.search(r"#define CAL_LUNAR_TABLE_BASE_YEAR (\d+)",
+                         text).group(1))
+    body = text.split("cal_lunar_table")[1]
     entries = [int(x, 16) for x in re.findall(r"0x[0-9A-Fa-f]+", body)]
+    e0 = entries[0]
+    d = date(base, 1 + ((e0 >> 23) & 1), 1 + ((e0 >> 18) & 0x1F))
     out = {}
-    d = date(1900, 1, 31)
     for yi, e in enumerate(entries):
-        y = 1900 + yi
+        y = base + yi
         leap_no = e & 0xF
         for m in range(1, 13):
             day = 1

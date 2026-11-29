@@ -79,15 +79,16 @@ enabled_order_from_store (CalSettingsStore *store)
 
 /* 农历类（chinese-lunar）详情组合（阶段 6 U-4 + 阶段 7 批次 E
  * 格式改版，design.md §3.22）：
- * `{历法显示名}・{干支年}（{生肖}）年，{月名}（大/小）建{月建}，{日名}（{日干支}）`
+ * `{历法显示名}・{干支年}（{生肖}）年，{月名}（大/小），{日名}（{日干支}）`
  * （前缀 = 历法显示名，语言相关：gettext msgid "Chinese Lunar"——msgid
  * 即英文显示名，C locale 兜底（en 走 C.UTF-8，gettext 不生效）直接显示
  * 英文，zh=中国农历；历法内容按中文显示，语言无关。2026-11-21 显示
  * 修正：原以历法键 "chinese-lunar" 为 msgid，英文兜底时裸键直出）
  * ——干支日 = (JDN+49) mod 60（1949-10-01 甲子日等 4 锚点校准）；
- * 月建 = 地支建月（月支按农历月序、闰月沿用所闰月；无月干月柱）；
  * 月大小 = CalTradDate.month_days；年段 = 农历年干支（正月初一界，
- * 与生肖一致）。 */
+ * 与生肖一致）。
+ * 建{月建}段移除（2026-11-30 用户定夺，批次 F2——月建显示整体退役，
+ * 地支建月代码删除，考据存档 design.md §3.22）。 */
 
 static const gchar *const GZ_STEMS[] =
 {
@@ -102,35 +103,28 @@ static const gchar *const GZ_BRANCHES[] =
 static gchar *
 compose_lunar_detail (const CalTradDate *ld, GDateTime *day)
 {
-    gchar zodiac[16], gy[16], gm[8];
+    gchar zodiac[16], gy[16];
     gint didx;
 
     cal_lunar_zodiac (ld->year, zodiac, sizeof zodiac);
     cal_lunar_ganzhi_year (ld->year, gy, sizeof gy);
 
-    /* 地支建月（批次 D/E，2026-11-14 用户定稿）：月支按农历月序固定
-     * 对应（正月建寅……十一月建子、十二月建丑），闰月沿用所闰月；
-     * 显示只有月建（建X）无月干月柱——五虎遁计算随之废止。月支与
-     * 干支纪年/纪日同为贯穿各代、不因改朝换代而中断的连续传统 */
-    g_snprintf (gm, sizeof gm, "%s", GZ_BRANCHES[(ld->month + 1) % 12]);
-
     /* JDN = unix 天数 + 2440588（1970-01-01 的整数 JDN），(JDN+49)%60
      * 为日干支序（甲子=0；1949-10-01 甲子日与 lunar_python 多锚点校准） */
     didx = ((gint) (g_date_time_to_unix (day) / 86400) + 2440588 + 49) % 60;
 
-    /* 新格式（批次 H/I 调整，2026-11-14 用户定稿）：
-     * {历法显示名}・{干支年}（{生肖}）年，{月名}（大/小）建{月建}，{日名}（{日干支}）
-     * 例（zh）：中国农历・丙午（马）年，十月（大）建亥，初六（壬辰）。
+    /* 格式（批次 H/I 调整，2026-11-14 用户定稿；建X 段 2026-11-30
+     * 移除——批次 F2）：
+     * {历法显示名}・{干支年}（{生肖}）年，{月名}（大/小），{日名}（{日干支}）
+     * 例（zh）：中国农历・丙午（马）年，十月（大），初六（壬辰）。
      * 前缀 = 历法显示名（语言相关，msgid = 英文显示名 "Chinese Lunar"，
-     * 与设置下拉同串）；历法内容按中文显示（语言无关）。月大小与建月
-     * 之间无逗号。月大小来自 CalTradDate.month_days；农历月数序以冬至
-     * 所在月为冬月（十一月）确定 */
-    return g_strdup_printf ("%s・%s（%s）年，%s（%s）建%s，%s（%s%s）", _ ("Chinese Lunar"),
+     * 与设置下拉同串）；历法内容按中文显示（语言无关）。月大小来自
+     * CalTradDate.month_days */
+    return g_strdup_printf ("%s・%s（%s）年，%s（%s），%s（%s%s）", _ ("Chinese Lunar"),
                             gy, zodiac,
                             cal_lunar_month_name (ld->month,
                                                   ld->leap_month),
                             ld->month_days == 30 ? "大" : "小",
-                            gm,
                             cal_lunar_day_name (ld->day),
                             GZ_STEMS[didx % 10], GZ_BRANCHES[didx % 12]);
 }
