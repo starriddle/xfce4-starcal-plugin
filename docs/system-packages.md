@@ -105,7 +105,7 @@ libpng-tools  libxfce4util-dev  bzip2-doc
 - **变更**：传统历法不再使用 ICU——icu-backend（运行时 dlopen 探测后端）、
   ICU 年表生成器（tools/gen-lunar-table.c）、相关测试与 meson
   partial_dependency 全部移除；农历年表改由 tools/gen-lunar-table.py
-  （寿星算法，lunar-python）离线生成。
+  （寿星算法，tyme4py）离线生成。
 - **开发依赖**：`icu-dev` 不再被构建引用（此前为 ICU 头文件/链接所需）。
   已安装的 icu-dev/libicu 系统包**保留不动**（不主动卸载；其他系统组件
   可能依赖），仅构建不再引用。

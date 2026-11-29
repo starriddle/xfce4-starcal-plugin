@@ -46,7 +46,7 @@ cp data-extra/festivals/chinese-*.conf ~/.config/xfce4-starcal-plugin/festivals/
 
 数据来源说明：
 
-- **内置农历年表 / 寿星节气数据**（`tools/gen-lunar-table.py` 生成）：基于 [lunar-python](https://github.com/6tail/lunar-python)（MIT 许可证）实现、算法源自"寿星万年历"，生成物随本项目同许可分发
+- **内置农历年表 / 寿星节气数据**（`tools/gen-lunar-table.py`、`tools/gen-solar-terms.py --tyme` 生成）：基于 [tyme4py](https://github.com/6tail/tyme4py)（MIT 许可证，寿星天文历法内核，"Lunar 升级版"）实现、算法源自"寿星万年历"（许剑伟 sxwnl），覆盖 763–2056（三库共识窗口），生成物随本项目同许可分发
 - **HKO 节气数据**（2019–2028，`chinese-solar-term-hko`）：整理自香港天文台网站公开资料
 - **法定假日数据**（2026/2027）：自行整理
 
