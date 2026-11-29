@@ -9,3 +9,4 @@ build.*/
 *.pot
 *.desktop
 po/*.po~
+__pycache__/
