@@ -1,7 +1,9 @@
 # C 源码中的可翻译字符串（xgettext 提取）。
-# 注：data/starcal.desktop.in 的 msgid（Name/Comment）由 i18n.merge_file
-# （msgfmt --desktop）直接从 po 合并，meson 的 pot 脚本不支持
-# [type: desktop/] 前缀，故桌面文件 msgid 在 zh_CN.po 中手工维护。
+# 桌面文件模板不加 [type: …/] 前缀直接列出即可：xgettext（gettext 1.0）
+# 按 .desktop 扩展名自动以 Desktop 语言解析，Name/Comment msgid 进 pot，
+# msgmerge 不会把它们清理成 #~；安装产物由 i18n.merge_file
+# （msgfmt --desktop）从 po 合并出 Name[zh_CN]/Comment[zh_CN] 等键。
+data/starcal.desktop.in
 panel-plugin/settings-dialog.c
 panel-plugin/format-row.c
 panel-plugin/settings-store.c

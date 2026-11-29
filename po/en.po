@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: xfce4-starcal-plugin 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 01:44+0800\n"
+"POT-Creation-Date: 2026-11-30 03:59+0800\n"
 "PO-Revision-Date: 2026-11-14 00:00+0800\n"
 "Last-Translator: chen\n"
 "Language-Team: English\n"
@@ -14,6 +14,14 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: data/starcal.desktop.in:3 panel-plugin/settings-dialog.c:1302
+msgid "StarCal"
+msgstr ""
+
+#: data/starcal.desktop.in:4
+msgid "StarCal panel plugin with traditional calendars and world clock"
+msgstr ""
 
 #: panel-plugin/settings-dialog.c:194
 #, c-format
@@ -46,7 +54,7 @@ msgstr ""
 msgid "Left"
 msgstr ""
 
-#: panel-plugin/settings-dialog.c:1176 features/traditional/traditional.c:767
+#: panel-plugin/settings-dialog.c:1176 features/traditional/traditional.c:793
 #: features/worldclock/worldclock-settings.c:725
 msgid "Enabled"
 msgstr ""
@@ -61,10 +69,6 @@ msgstr ""
 
 #: panel-plugin/settings-dialog.c:1207
 msgid "Popup font:"
-msgstr ""
-
-#: panel-plugin/settings-dialog.c:1302
-msgid "StarCal"
 msgstr ""
 
 #: panel-plugin/settings-dialog.c:1308
@@ -184,23 +188,23 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-#: features/traditional/traditional.c:661
+#: features/traditional/traditional.c:683
 msgid "Chinese Lunar"
 msgstr "Chinese Lunar"
 
-#: features/traditional/traditional.c:662
+#: features/traditional/traditional.c:684
 msgid "Shouxing Lunar"
 msgstr "Shouxing Lunar"
 
-#: features/traditional/traditional.c:723
+#: features/traditional/traditional.c:749
 msgid "Traditional calendar:"
 msgstr ""
 
-#: features/traditional/traditional.c:772
+#: features/traditional/traditional.c:798
 msgid "Category"
 msgstr ""
 
-#: features/traditional/traditional.c:860
+#: features/traditional/traditional.c:886
 msgid "Traditional Calendar"
 msgstr ""
 
