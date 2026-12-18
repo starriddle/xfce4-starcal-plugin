@@ -2,6 +2,8 @@
 
 > 本文档由项目维护，**每次系统级安装/卸载都必须在此追加记录**，保证随时可回退。
 > 状态标记：`已安装`（附日期）；卸载后标记 `已回退`（附日期），记录不删除。
+>
+> **机器区分（2026-12-18）**：2026-11-04 的记录来自**原安装机**；2026-12-18 19:42 的开发依赖补装发生在**另一台电脑**（新开发环境），**原安装机环境未做任何改动**。两机记录分别注明，互不覆盖。
 
 ## 记录政策
 
@@ -17,7 +19,9 @@
 
 ## ① 开发依赖（构建时需要）
 
-**状态：已安装（2026-11-04）**
+**状态：已安装（2026-11-04，原安装机；该机环境未变动）**
+
+> 另一台电脑（2026-12-18）：已补装 6 个缺失开发依赖（6 项显式 + 70 项自动带入 = 76 包，见变更历史与 ③ 节补装清单），不改变本节原安装机记录。
 
 | 包名 | 用途 | 安装版本 | 状态 |
 |------|------|---------|------|
@@ -51,7 +55,9 @@ sudo apt autoremove -y
 
 ## ③ 自动带入的依赖（安装事务中的传递依赖）
 
-**状态：已记录（2026-11-04）**——共 **84** 包（事务2 带入 83 + 事务1 带入 bzip2-doc），均带 automatic 标记。来源与核对：安装前 simulate 快照（89 项 Inst，剔除 6 个显式命名包）+ `/var/log/apt/history.log` 实际事务核对。
+**状态：已记录（2026-11-04）**——当时共 **84** 包（事务2 带入 83 + 事务1 带入 bzip2-doc），均带 automatic 标记。来源与核对：安装前 simulate 快照（89 项 Inst，剔除 6 个显式命名包）+ `/var/log/apt/history.log` 实际事务核对。
+
+> **另一台电脑（非原安装机）2026-12-18 补装说明**：该机初始状态对照原 84 包清单为 18 包已安装、66 包缺失；手动补装 6 个缺失开发依赖时，apt 自动带入 **70** 包 = 原清单缺失的 66 包 + 当前依赖链新增 4 包（`libpcre2-posix3`、`python3-setuptools`、`python3-jaraco.text`、`python3-zipp`）。该次显式 6 包 + 自动 70 包 = **76 包**（详见下方变更历史与该机 2026-12-18 详细清单）。原安装机 2026-11-04 的环境与 84 包记录保持不变。
 
 <details><summary>完整包名列表（84 个，点开查看）</summary>
 
@@ -77,6 +83,29 @@ libpng-tools  libxfce4util-dev  bzip2-doc
 ```
 
 </details>
+
+### 另一台电脑（非原安装机）2026-12-18 补装自动带入清单（70 包）
+
+```text
+libglycin-2-dev  libblkid-dev  libglib2.0-dev-bin  libxfce4util-dev
+libglx-dev  libegl-dev  libatk-bridge2.0-dev  libgles-dev
+libgdk-pixbuf2.0-bin  libxcomposite-dev  libmount-dev
+libgtk-layer-shell-dev  libglib2.0-dev  libxres-dev  libxrandr-dev
+girepository-tools  libxfixes-dev  libfribidi-dev  libxtst-dev
+libatspi2.0-dev  libepoxy-dev  libxinerama-dev  libgio-2.0-dev-bin
+libglvnd-dev  libxi-dev  libgles1  libegl1-mesa-dev  liblcms2-dev
+libpcre2-posix3  libxcb-shm0-dev  gir1.2-freedesktop-dev
+gir1.2-gtklayershell-0.1  gir1.2-glib-2.0-dev  native-architecture
+libdatrie-dev  libharfbuzz-cairo0  libatk1.0-dev  wayland-protocols
+libgdk-pixbuf-2.0-dev  libgio-2.0-dev  pango1.0-tools  libxcursor-dev
+libsepol-dev  libxcb-render0-dev  libxdamage-dev  gir1.2-gly-2
+libselinux-dev  libgraphite2-dev  libicu-dev  libglvnd-core-dev  libgl-dev
+libsysprof-capture-4-dev  libseccomp-dev  libxkbcommon-dev  libdbus-1-dev
+libwayland-bin  libwayland-dev  libopengl-dev  libcairo2-dev
+python3-setuptools  python3-jaraco.text  libpcre2-dev  libpixman-1-dev
+libharfbuzz-dev  libpango1.0-dev  gir1.2-libxfce4panel-2.0
+libsystemd-dev  libthai-dev  python3-zipp  icu-devtools
+```
 
 **回退说明**：① 卸载后执行 `sudo apt autoremove -y`，③ 中包自动清理。⚠️ 注意：其中 `bzip2 / dpkg-dev / build-essential` 原为手动安装，本次被自动回装为 auto——建议先执行 `sudo apt-mark manual bzip2 dpkg-dev build-essential` 保住，再 autoremove。另有 4 个原系统包被连带移除（见变更历史），恢复命令亦见该节。
 
@@ -114,3 +143,11 @@ libpng-tools  libxfce4util-dev  bzip2-doc
 - **运行时依赖**：无变化（原 ICU 后端本就是运行时可选 dlopen，插件
   二进制从未直链 ICU——批次 G 后 ldd 复核零 ICU 引用）。
 - **回退**：如需恢复 ICU 历法支持，回退批次 G 提交即可（git revert）。
+
+
+### 2026-12-18 19:42 ｜ 另一台电脑：开发依赖补装（6 项显式 + 70 项自动带入 = 76 包）
+- **机器说明**：本次安装发生在**另一台电脑**（新开发环境），**不是 2026-11-04 的原安装机**；原安装机环境未做任何改动，原 ①/②/③ 记录继续有效。
+- **命令**：`sudo apt install meson ninja-build libgtk-3-dev libxfce4panel-2.0-dev libxfce4ui-2-dev libxfconf-0-dev`
+- **结果**：显式安装 6 包（meson 1.10.1-1ubuntu2、ninja-build 1.13.2-1、libgtk-3-dev 3.24.52-0ubuntu1、libxfce4panel-2.0-dev 4.20.8-1、libxfce4ui-2-dev 4.20.2-2、libxfconf-0-dev 4.20.0-2）；apt 自动带入 70 包（该机清单见上方 ③ 节）；本次事务合计安装 **76 包**。该机原有 ③ 清单缺失 66 包 + 当前依赖链新增 4 包（`libpcre2-posix3`、`python3-setuptools`、`python3-jaraco.text`、`python3-zipp`）= 自动带入 70 包。
+- **该机复核（2026-12-18）**：该机 ① 8 包（6 显式 + libbz2-dev + gettext）与 ② 5 个运行库均 installed；该机 `libbz2-dev`/`libbz2-1.0` 版本为 `1.0.8-6ubuntu0.26.10.1`（该机 2026-12-17 系统升级；原安装机记录 `1.0.8-6build2` 未变）。
+- **回退**：在该机上按 ① 节回退命令可卸载显式 6 包 + libbz2-dev；③ 自动依赖随 `sudo apt autoremove -y` 清理（使用前确认没有其他手动包依赖它们）。

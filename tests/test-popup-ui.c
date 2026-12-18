@@ -508,7 +508,7 @@ test_lunar_detail_format (void)
         /* 锚点经寿星（tyme4py，批次 F2 基底）核对农历字段与月大小，
          * 格式按批次 H（2026-11-14）+ 批次 F2（2026-11-30 建{月建}段
          * 移除）：{历法显示名}・干支年（生肖）年，月名（大/小），日名
-         * （日干支）。批次 F3 双后端：中国农历（CAS，1900–2026）取
+         * （日干支）。批次 F3 双后端：中国农历（CAS，1821–2027）取
          * 2026-11-14（用户示例）等 4 例；寿星农历（shouxing-lunar，
          * 763–2056）取 2027-02-04（立春日不随立春切换，丙午腊月）与
          * 2035-11-19（超出节气数据范围仍全段显示，零数据依赖） */
@@ -559,8 +559,8 @@ test_lunar_detail_format (void)
         g_date_time_unref (day);
     }
 
-    /* 批次 F3：寿星农历（shouxing-lunar，763–2056）——超出 CAS 覆盖的
-     * 年份（2027-02-04 立春日、2035-11-19） */
+    /* 批次 F3：寿星农历（shouxing-lunar，763–2056）——独立于 CAS 的
+     * 立春日锚点（2027-02-04）与超出 CAS 覆盖年份（2035-11-19） */
     {
         struct { gint y, m, d; const gchar *want; } sx_cases[] = {
             { 2027,  2,  4, "寿星农历・丙午（马）年，腊月（小），廿八（甲寅）" },
@@ -661,6 +661,22 @@ test_format_row (void)
     g_assert_cmpstr (gtk_entry_get_text (GTK_ENTRY (entry)), ==,
                      cal_settings_store_get_default_format ());
     g_assert_false (gtk_widget_get_sensitive (entry));
+
+    /* 节日格式校验：%O 旧历书日期合法（默认串含旧历书条件组零报错）；
+     * 年月日时分秒独立标签暂不开放（%H 应报无法识别） */
+    {
+        gchar *err = cal_settings_store_festival_format_error (
+            "%F・%N%l [%l%T%r]%r%l（旧历书 %l%O%r）%r");
+
+        g_assert_null (err);
+        g_free (err);
+        err = cal_settings_store_festival_format_error ("%N %T %O");
+        g_assert_null (err);
+        g_free (err);
+        err = cal_settings_store_festival_format_error ("%N %H");
+        g_assert_nonnull (err);
+        g_free (err);
+    }
 
     /* 模拟点击"自定义"（combo changed → 写 mode 键 → notify 回填） */
     gtk_combo_box_set_active_id (GTK_COMBO_BOX (combo), "custom");

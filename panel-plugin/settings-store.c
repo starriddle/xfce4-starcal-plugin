@@ -54,10 +54,11 @@ static const gchar *DEFAULT_TOOLTIP_FORMAT = "%c";
 static const gchar *DEFAULT_MONTH_LABEL_FORMAT = "%Y %B";
 /* 日期详情公历行默认 = 批次 I 终稿 "%x %A"（2026-11-21 日期详情板块） */
 static const gchar *DEFAULT_DATE_FORMAT = "%x %A";
-/* 节日行默认 = 原固定形态（2026-11-21 节日格式实装 + 条件组改版：标签
- * %F/%N/%S/%T + %l/%r 条件组——%N = 名称、%S = 简称回退名称、%T 本体
- * 无括号、条件组控制时间附注显隐） */
-static const gchar *DEFAULT_FESTIVAL_FORMAT = "%F・%N%l [%l%T%r]%r";
+/* 节日行默认 = 原固定形态 + 旧历书日期条件附注（2026-11-21 节日格式
+ * 实装 + 条件组改版；2026-12-18 新增 %O 旧历书日期 MM-DD 标签；旧历书
+ * 条件组仅 CAS 节气有注记时显示） */
+static const gchar *DEFAULT_FESTIVAL_FORMAT =
+    "%F・%N%l [%l%T%r]%r%l（旧历书 %l%O%r）%r";
 static const gchar *DEFAULT_WORLDCLOCK_TIME_FORMAT = "%R";
 
 struct _CalSettingsStore
@@ -1079,8 +1080,8 @@ festival_format_find_token (const gchar *from, gchar kind)
     return NULL;
 }
 
-/* 段2 白名单校验（渲染展开标签集 = %F/%N/%S/%T，"%%" 字面量）：返回
- * 首个不可识别标签的报错文案（已翻译），无错 NULL */
+/* 段2 白名单校验（渲染展开标签集 = %F/%N/%S/%T/%O，"%%" 字面量）：
+ * 返回首个不可识别标签的报错文案（已翻译），无错 NULL */
 static gchar *
 festival_format_flat_error (const gchar *seg)
 {
@@ -1100,7 +1101,8 @@ festival_format_flat_error (const gchar *seg)
             p += 2;
             continue;
         }
-        if (p[1] == 'F' || p[1] == 'N' || p[1] == 'S' || p[1] == 'T')
+        if (p[1] == 'F' || p[1] == 'N' || p[1] == 'S' || p[1] == 'T'
+            || p[1] == 'O')
         {
             p += 2;
             continue;
@@ -1146,6 +1148,7 @@ cal_settings_store_festival_format_error (const gchar *fmt)
         case 'N':
         case 'S':
         case 'T':
+        case 'O':
             p += 2;
             continue;
         case 'l':

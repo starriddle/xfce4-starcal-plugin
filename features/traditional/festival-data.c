@@ -74,6 +74,9 @@ festival_item_copy (const CalFestivalItem *src)
     dst->hour = src->hour;
     dst->minute = src->minute;
     dst->second = src->second;
+    dst->has_old_date = src->has_old_date;
+    dst->old_month = src->old_month;
+    dst->old_day = src->old_day;
     dst->is_custom = src->is_custom;
     return dst;
 }
@@ -290,7 +293,7 @@ static const BuiltinTermName builtin_term_names[] = {
 
 /* 内置类别描述（年度范围；类别列/名称（描述）样式用） */
 static const gchar *const BUILTIN_SX_DESC = "763-2056";
-static const gchar *const BUILTIN_CAS_DESC = "1900-2026";
+static const gchar *const BUILTIN_CAS_DESC = "1821-2027";
 
 /* locale 择名：zh 系 locale → 中文名，否则英文名（与 conf 的
  * name/name[zh_CN] 双键 + g_key_file_get_locale_string 语义一致——
@@ -329,6 +332,8 @@ expand_solar_term_table (GPtrArray *items, const guint32 *table,
             gint hour = ((v >> 5) & 0x1F);
             gint minute = ((v >> 10) & 0x3F);
             gint second = ((v >> 16) & 0x3F);
+            gint old_month = ((v >> 22) & 0xF);
+            gint old_day = ((v >> 26) & 0x1F);
             CalFestivalItem *item = g_slice_new0 (CalFestivalItem);
             const gchar *disp = builtin_locale_name (tn);
 
@@ -347,6 +352,13 @@ expand_solar_term_table (GPtrArray *items, const guint32 *table,
             item->hour = hour;
             item->minute = minute;
             item->second = second;
+            if (old_month >= 1 && old_month <= 12
+                && old_day >= 1 && old_day <= 31)
+            {
+                item->has_old_date = TRUE;
+                item->old_month = old_month;
+                item->old_day = old_day;
+            }
             item->desc = g_strdup (term_desc);
             g_ptr_array_add (items, item);
         }
@@ -1922,9 +1934,10 @@ festival_format_find_token (const gchar *from, gchar kind)
  * %N = 节日名称（locale 已解析，文件无对应语言键时解析层回退默认值）、
  * %S = 节日简称（加载期缺省回退 name，恒非空——2026-11-21 用户定夺：
  * 简称/名称拆为两标签）、%T = 节日时间（无时刻 = 空；有时刻固定
- * %H:%M[:SS]，"如没有秒则不显示"——本体无括号无前导空格，显隐由
- * %l/%r 条件组控制）；未知标签原样保留（含 %L/%l/%r——不支持嵌套条件
- * 组），%% = 字面百分号 */
+ * HH:MM[:SS]，"如没有秒则不显示"——本体无括号无前导空格，显隐由
+ * %l/%r 条件组控制）、%O = 旧历书日期 MM-DD（如 05-21；无注记 =
+ * 空）；
+ * 未知标签原样保留（含 %L/%l/%r——不支持嵌套条件组），%% = 字面百分号 */
 static void
 festival_format_expand_flat (GString                *out,
                              const gchar            *start,
@@ -1978,6 +1991,11 @@ festival_format_expand_flat (GString                *out,
                                             item->hour, item->minute);
             }
             break;
+        case 'O':
+            if (item->has_old_date)
+                g_string_append_printf (out, "%02d-%02d",
+                                        item->old_month, item->old_day);
+            break;
         default:
             g_string_append_c (out, '%');
             g_string_append_c (out, tag);
@@ -1991,12 +2009,13 @@ festival_format_expand_flat (GString                *out,
  * design.md §3.21）：条件组 = 四标记链 %l→%l→%r→%r（顺序配对：自 %l
  * 起找其后首个 %l，再找其后首个 %r，再找其后首个 %r，四者齐备才是
  * 完整一组，其后重新配对）——%l①与%l②之间 = 段1（原样展示不解析）、
- * %l②与%r①之间 = 段2（标签展开：放 %T 等）、%r①与%r②之间 = 段3
- * （原样展示不解析）；段2 展开非空 → 段1+段2+段3 按位全显（标记本身
- * 不显示），空 → 整组不显示。裸标记使段1/段3 可含任意字符（含括号）。
- * 配对失败/未知标签由设置界面校验报错（红框+tooltip）并经 store 生效
- * getter 回退默认格式；渲染防御性原样保留。默认格式 =
- * "%F・%N%l [%l%T%r]%r"（原固定形态）。返回值调用方 g_free。 */
+ * %l②与%r①之间 = 段2（标签展开：放 %T/%O 等）、
+ * %r①与%r②之间 = 段3（原样展示不解析）；段2 展开非空 → 段1+段2+
+ * 段3 按位全显（标记本身不显示），空 → 整组不显示。裸标记使段1/段3
+ * 可含任意字符（含括号）。配对失败/未知标签由设置界面校验报错
+ * （红框+tooltip）并经 store 生效 getter 回退默认格式；渲染防御性
+ * 原样保留。默认格式 = "%F・%N%l [%l%T%r]%r%l（旧历书 %l%O%r）%r"
+ * （原固定形态 + 旧历书日期条件附注）。返回值调用方 g_free。 */
 gchar *
 cal_festival_data_format_line (const gchar           *category,
                                const CalFestivalItem *item,
@@ -2086,6 +2105,11 @@ cal_festival_data_format_line (const gchar           *category,
                         g_string_append_printf (out, "%02d:%02d",
                                                 item->hour, item->minute);
                 }
+                break;
+            case 'O':
+                if (item->has_old_date)
+                    g_string_append_printf (out, "%02d-%02d",
+                                            item->old_month, item->old_day);
                 break;
             default:
                 g_string_append_c (out, '%');

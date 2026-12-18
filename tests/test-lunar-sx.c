@@ -261,26 +261,40 @@ main (void)
         g_date_time_unref (dt);
     }
 
-    /* 批次 F3：中国农历（chinese-lunar，CAS 官方年表 1900–2026）锚点 */
+    /* 批次 F3：中国农历（chinese-lunar，CAS 官方年表 1821–2027）锚点 */
     {
         CalTradBackend *cas = (CalTradBackend *) cal_trad_backend_chinese_lunar ();
 
+        expect_on (cas, 1821, 2, 3, 1821, 1, 1, FALSE,
+                   "CAS 1821 正月初一（表首）");
         expect_on (cas, 1900, 1, 31, 1900, 1, 1, FALSE,
-                   "CAS 1900 正月初一（表首）");
+                   "CAS 1900 正月初一");
         expect_on (cas, 2026, 2, 17, 2026, 1, 1, FALSE, "CAS 2026 春节");
         expect_on (cas, 2026, 12, 31, 2026, 11, 23, FALSE, "CAS 2026 年末（冬月廿三）");
         /* 农历完整年口径：农历 2026 腊月延伸至 2027-02-05（春节 2027 前一日） */
         expect_on (cas, 2027, 1, 1, 2026, 11, 24, FALSE, "CAS 2027 年首（农历 2026 冬月廿四）");
-        expect_on (cas, 2027, 2, 5, 2026, 12, 29, FALSE, "CAS 农历 2026 腊月廿九（表尾）");
-        /* 范围外：表 = 农历完整年 1900–2026（公历 ..2027-02-05） */
+        expect_on (cas, 2027, 2, 5, 2026, 12, 29, FALSE, "CAS 农历 2026 腊月廿九");
+        expect_on (cas, 2027, 2, 6, 2027, 1, 1, FALSE, "CAS 2027 春节");
+        expect_on (cas, 2027, 12, 31, 2027, 12, 4, FALSE, "CAS 2027 年末（腊月初四）");
+        expect_on (cas, 2028, 1, 25, 2027, 12, 29, FALSE,
+                   "CAS 农历 2027 腊月廿九（表尾）");
+        /* 范围外：表 = 农历完整年 1821–2027（公历 1821-02-03..2028-01-25） */
         {
-            GDateTime *dt = g_date_time_new_local (2027, 2, 6, 12, 0, 0);
+            GDateTime *dt = g_date_time_new_local (1821, 2, 2, 12, 0, 0);
             CalTradDate out = { 0, };
 
             if (cas->convert (cas, dt, &out))
             {
                 failures++;
-                g_printerr ("CAS 范围外(2027-02-06 春节)应返回 FALSE\n");
+                g_printerr ("CAS 范围外(1821-02-02 表首前)应返回 FALSE\n");
+            }
+            g_date_time_unref (dt);
+
+            dt = g_date_time_new_local (2028, 1, 26, 12, 0, 0);
+            if (cas->convert (cas, dt, &out))
+            {
+                failures++;
+                g_printerr ("CAS 范围外(2028-01-26 春节)应返回 FALSE\n");
             }
             g_date_time_unref (dt);
         }

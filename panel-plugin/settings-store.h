@@ -50,11 +50,12 @@ G_DECLARE_FINAL_TYPE (CalSettingsStore, cal_settings_store, CAL, SETTINGS_STORE,
  *                                     格式标签待设计，渲染暂不消费）
  * /calendar-format-mode string default 历法格式来源
  * /festival-format     string  ""     日期详情节日格式自定义值（默认
- *                                     "%F・%N%l [%l%T%r]%r"；标签 %F 类别名/
- *                                     %N 名称/%S 简称回退 %N/%T 时间（本体
- *                                     无括号）/%l+%r 成对条件组（裸标记四
- *                                     标记链，段1/段3 原样、段2 展开），校验
- *                                     报错见 festival_format_error）
+ *                                     "%F・%N%l [%l%T%r]%r%l（旧历书 %l%O%r）%r"；
+ *                                     标签 %F 类别名/%N 名称/%S 简称回退 %N/
+ *                                     %T 时间（本体无括号）/%O 旧历书 MM-DD/
+ *                                     %l+%r 成对条件组（裸标记四标记链，段1/
+ *                                     段3 原样、段2 展开），校验报错见
+ *                                     festival_format_error）
  * /festival-format-mode string default 节日格式来源
  * /weather-source      string  open-meteo 天气源 id（open-meteo|wttr-in；
  *                                     天气功能未实现，设置先行）
@@ -204,8 +205,8 @@ cal_settings_store_find_time_tag (const gchar *format);
 const gchar *
 cal_settings_store_get_default_date_format (void);
 
-/* 节日格式有效值（默认 "%F・%N%l [%l%T%r]%r" = 原固定形态；标签 %F/%N
- * /%S/%T + %l/%r 条件组） */
+/* 节日格式有效值（默认 "%F・%N%l [%l%T%r]%r%l（旧历书 %l%O%r）%r" =
+ * 原固定形态 + 旧历书日期条件附注；标签 %F/%N/%S/%T/%O + %l/%r 条件组） */
 
 const gchar *
 cal_settings_store_get_effective_festival_format (CalSettingsStore *store);

@@ -317,7 +317,7 @@ test_categories (CalFestivalData *data)
             else if (g_strcmp0 (cat->type_id, "chinese-solar-term-cas") == 0)
             {
                 has_cas = TRUE;
-                g_assert_cmpstr (cat->desc, ==, "1900-2026");
+                g_assert_cmpstr (cat->desc, ==, "1821-2027");
             }
         }
         g_assert_true (has_sx && has_cas);

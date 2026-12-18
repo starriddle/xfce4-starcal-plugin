@@ -51,6 +51,8 @@ typedef struct
     gboolean has_second;   /* second 键存在（显示 HH:MM:SS；否则 HH:MM） */
     gint   hour, minute, second;  /* has_time 时的时/分/秒（minute/second
                             * 键缺省补 0；仅 hour 键亦合法） */
+    gboolean has_old_date; /* 旧历书日期注记（CAS 节气脚注；无注记 FALSE） */
+    gint   old_month, old_day;    /* has_old_date 时的旧历书月/日 */
     gboolean is_custom;    /* custom.conf 条目 */
     gchar *desc;           /* 可选条目描述（locale 键 desc/desc[zh_CN]） */
 } CalFestivalItem;
@@ -123,12 +125,14 @@ cal_festival_data_has_custom (CalFestivalData *data);
 /*
  * 节日信息单行格式化（2026-11-21 节日格式实装 + 条件组改版，design.md
  * §3.21）：标签 %F 类别显示名 / %N 节日名称（locale 解析，无对应语言
- * 键回退默认值）/ %S 节日简称（缺省回退 %N）/ %T 节日时间（无时刻 = 空；有时刻固定 %H:%M[:SS]，
- * 本体无括号无前导空格）/ %l+%r 成对条件组（各紧跟一对小括号，内容
- * 原样展示不解析；内区展开非空 → 左+内区+右全显，空 → 全组不显示；
- * 顺序配对、未配对/畸形原样保留、不支持嵌套）；未知标签原样保留，
- * %% = 字面百分号。默认格式 = "%F・%S%l( (%T)%r)"（原固定形态）。
- * 返回值调用方 g_free。
+ * 键回退默认值）/ %S 节日简称（缺省回退 %N）/ %T 节日时间（无时刻 =
+ * 空；有时刻固定 HH:MM[:SS]，本体无括号无前导空格）/ %O 旧历书日期
+ * MM-DD（如 05-21；仅 has_old_date 非空）；%l+%r 成对条件组（裸标记四
+ * 标记链，段1/段3 原样
+ * 展示不解析、段2 展开；展开非空 → 段1+展开+段3 全显，空 → 全组
+ * 不显示；顺序配对、未配对/畸形原样保留、不支持嵌套）；未知标签原样
+ * 保留，%% = 字面百分号。默认格式 = "%F・%N%l [%l%T%r]%r%l（旧历书
+ * %l%O%r）%r"（原固定形态 + 旧历书日期条件附注）。返回值调用方 g_free。
  */
 gchar *
 cal_festival_data_format_line (const gchar         *category,

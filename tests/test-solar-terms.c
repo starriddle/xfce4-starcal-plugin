@@ -18,12 +18,15 @@ typedef struct
     gint hour, minute;
 } SolarAnchor;
 
-/* 官方锚点（香港天文台 24SolarTerms_2021/2026.xml，逐分钟） */
+/* 官方锚点（CAS 官方日历，逐分钟；含 1821 表首与 2027 表末） */
 static const SolarAnchor ANCHORS[] = {
+    { 1821,  1,  5, "小寒", 21, 57 },
     { 2021,  1,  5, "小寒", 11, 23 },
     { 2026,  2,  4, "立春",  4,  2 },
     { 2026,  4,  5, "清明",  2, 40 },
     { 2026, 12, 22, "冬至",  4, 50 },
+    { 2027,  2,  4, "立春",  9, 46 },
+    { 2027, 12, 22, "冬至", 10, 42 },
 };
 
 /* 寿星锚点（chinese-solar-term-sx.conf，秒级；2024 小雪为与官方
@@ -41,6 +44,27 @@ static const SolarSxAnchor SX_ANCHORS[] = {
 };
 
 static gboolean locale_is_zh = FALSE;
+
+/* 日命中里找中国节气（CAS）条目；无则 NULL（item 归 data 所有） */
+static CalFestivalItem *
+cas_item_on (CalFestivalData *data, gint y, gint m, gint d)
+{
+    GDateTime *day = g_date_time_new_local (y, m, d, 12, 0, 0);
+    GPtrArray *hits = cal_festival_data_get_hits (data, day, NULL);
+    CalFestivalItem *out = NULL;
+    guint i;
+
+    for (i = 0; i < hits->len && out == NULL; i++)
+    {
+        CalFestivalItem *item = g_ptr_array_index (hits, i);
+
+        if (g_strcmp0 (item->type_id, "chinese-solar-term-cas") == 0)
+            out = item;
+    }
+    g_ptr_array_unref (hits);
+    g_date_time_unref (day);
+    return out;
+}
 
 int
 main (void)
@@ -291,9 +315,80 @@ main (void)
         g_date_time_unref (day);
     }
 
+    /* 旧历书日期注记（CAS 脚注 33 处）：字段解码 + 新格式标签 +
+     * 条件组显隐 + 1844 标记错位按注记正文归芒种 + 跨行注记 */
+    {
+        CalFestivalItem *item;
+
+        /* 1826 小满：现代 05-22 00:01，旧历书 05-21 */
+        item = cas_item_on (data, 1826, 5, 22);
+        g_assert_nonnull (item);
+        g_assert_true (item->has_time && !item->has_second);
+        g_assert_true (item->has_old_date);
+        g_assert_cmpint (item->old_month, ==, 5);
+        g_assert_cmpint (item->old_day, ==, 21);
+        {
+            gchar *line = cal_festival_data_format_line (
+                "T", item, "%T|%O");
+
+            g_assert_cmpstr (line, ==, "00:01|05-21");
+            g_free (line);
+            line = cal_festival_data_format_line (
+                "T", item, "x%l（旧历书 %l%O%r）%r");
+            g_assert_cmpstr (line, ==, "x（旧历书 05-21）");
+            g_free (line);
+
+            /* 带秒条目：%T 仍按既有语义带 SS（移除独立秒标签） */
+            {
+                CalFestivalItem fake = *item;
+
+                fake.has_second = TRUE;
+                fake.second = 8;
+                line = cal_festival_data_format_line (
+                    "T", &fake, "%T");
+                g_assert_cmpstr (line, ==, "00:01:08");
+                g_free (line);
+            }
+        }
+
+        /* 1844：PDF 标记打在小满但注记正文为芒种 → 归 1844 芒种 06-06，
+         * 小满无注记 */
+        item = cas_item_on (data, 1844, 6, 5);
+        g_assert_nonnull (item);
+        g_assert_true (item->has_old_date);
+        g_assert_cmpint (item->old_month, ==, 6);
+        g_assert_cmpint (item->old_day, ==, 6);
+        item = cas_item_on (data, 1844, 5, 21);
+        g_assert_nonnull (item);
+        g_assert_false (item->has_old_date);
+
+        /* 跨行脚注标记（1824 立秋旧历 08-08） */
+        item = cas_item_on (data, 1824, 8, 7);
+        g_assert_nonnull (item);
+        g_assert_true (item->has_old_date);
+        g_assert_cmpint (item->old_month, ==, 8);
+        g_assert_cmpint (item->old_day, ==, 8);
+
+        /* 无注记条目：旧历书标签为空 → 条件组整组隐藏 */
+        item = cas_item_on (data, 2026, 4, 5);
+        g_assert_nonnull (item);
+        g_assert_false (item->has_old_date);
+        {
+            gchar *line = cal_festival_data_format_line (
+                "T", item, "%T|%O");
+
+            g_assert_cmpstr (line, ==, "02:40|");
+            g_free (line);
+            line = cal_festival_data_format_line (
+                "T", item, "x%l（%l%O%r）%r");
+            g_assert_cmpstr (line, ==, "x");
+            g_free (line);
+        }
+    }
+
     g_object_unref (data);
     g_free (usr_dir);
-    g_print ("OK: 节气数据测试通过（双源：HKO 锚点 4/寿星锚点 2+边界 2/计数各 24/间隔/副行/行格式，locale %s）\n",
+    g_print ("OK: 节气数据测试通过（双源：中国节气锚点 7/寿星锚点 2+边界 2/计数各 24/间隔/副行/旧历书注记/行格式，locale %s）\n",
              locale_is_zh ? "zh_CN" : "C");
     return 0;
 }

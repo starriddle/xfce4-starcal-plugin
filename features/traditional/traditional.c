@@ -680,7 +680,7 @@ calendar_combo_refresh (TradRowState *state)
          * 兜底下 gettext 不生效，msgid 直接显示；历法键只作 id/存储值），
          * 各语言给母语显示名；与详情前缀同串。desc = 描述（年度范围），
          * 下拉按"名称（描述）"样式显示（批次 F3 用户定夺） */
-        { "chinese-lunar", N_ ("Chinese Lunar"), "1900-2026" },
+        { "chinese-lunar", N_ ("Chinese Lunar"), "1821-2027" },
         { "shouxing-lunar", N_ ("Shouxing Lunar"), "763-2056" },
     };
     gint i, active = -1;
