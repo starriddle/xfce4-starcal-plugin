@@ -4,7 +4,7 @@
 
 > 设计上参考了 xfce4-panel 内置 clock 插件的定时/悬浮提示思路（未移植其代码）。
 
-- 文档：[docs/plan.md](docs/plan.md)（实施计划）｜[docs/requirements.md](docs/requirements.md)（需求）｜[docs/design.md](docs/design.md)（设计）｜[docs/system-packages.md](docs/system-packages.md)（依赖记录）
+- 文档：[使用手册](docs/user-manual.md)｜[docs/plan.md](docs/plan.md)（实施计划）｜[docs/requirements.md](docs/requirements.md)（需求）｜[docs/design.md](docs/design.md)（设计）｜[docs/system-packages.md](docs/system-packages.md)（依赖记录）
 - 平台：Xfce 4.20+（GTK3），依赖版本严格 pin `>= 4.20.0`
 
 ## 构建（开发期安装到用户目录，免 root）
