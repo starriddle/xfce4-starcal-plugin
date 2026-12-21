@@ -59,6 +59,11 @@ static const gchar *DEFAULT_DATE_FORMAT = "%x %A";
  * 条件组仅 CAS 节气有注记时显示） */
 static const gchar *DEFAULT_FESTIVAL_FORMAT =
     "%F・%N%l [%l%T%r]%r%l（旧历书 %l%O%r）%r";
+/* 传统历法行默认（2026-12-21 用户定稿，仅农历类历法适用）：%C 历法名/
+ * %Y 干支年/%y 生肖/%M 月名（不含"月"）/%m 月大小/%d 日名/%D 日干支；
+ * 2026-12-21 调整：段间逗号改空格、全角括号改英文半角括号 */
+static const gchar *DEFAULT_CALENDAR_FORMAT =
+    "%C・%Y(%y)年 %M月(%m) %d(%D)";
 static const gchar *DEFAULT_WORLDCLOCK_TIME_FORMAT = "%R";
 
 struct _CalSettingsStore
@@ -1207,6 +1212,80 @@ const gchar *
 cal_settings_store_get_default_festival_format (void)
 {
     return DEFAULT_FESTIVAL_FORMAT;
+}
+
+/* 历法格式校验（2026-12-21 用户需求，形态同节日格式行）：农历类标签
+ * 白名单 = %C 历法名/%Y 干支年/%y 生肖/%M 月名/%m 月大小/%d 日名/%D
+ * 日干支（"%%" 转义）；返回首个错误的已翻译提示文案或 NULL（无错）。
+ * 渲染端经 get_effective_calendar_format 同步回退默认格式 */
+gchar *
+cal_settings_store_calendar_format_error (const gchar *fmt)
+{
+    const gchar *p = fmt;
+
+    if (fmt == NULL)
+        return NULL;
+    while (*p != '\0')
+    {
+        if (*p != '%')
+        {
+            p++;
+            continue;
+        }
+        if (p[1] == '\0')
+            break;                          /* 尾部孤立 %：字面量不报错 */
+        if (p[1] == '%')
+        {
+            p += 2;
+            continue;
+        }
+        switch (p[1])
+        {
+        case 'C':
+        case 'Y':
+        case 'y':
+        case 'M':
+        case 'm':
+        case 'd':
+        case 'D':
+            p += 2;
+            continue;
+        default:
+            {
+                gchar tagbuf[3] = { '%', p[1], '\0' };
+
+                return g_strdup_printf (_ ("%s is not a recognized tag"),
+                                        tagbuf);
+            }
+        }
+    }
+    return NULL;
+}
+
+const gchar *
+cal_settings_store_get_effective_calendar_format (CalSettingsStore *store)
+{
+    const gchar *fmt;
+    gchar *err;
+
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store),
+                          DEFAULT_CALENDAR_FORMAT);
+    fmt = effective_of (store->calendar_format_mode,
+                        store->calendar_format,
+                        DEFAULT_CALENDAR_FORMAT);
+    err = cal_settings_store_calendar_format_error (fmt);
+    if (err != NULL)
+    {
+        g_free (err);
+        return DEFAULT_CALENDAR_FORMAT;     /* 无法识别标签：回退默认渲染 */
+    }
+    return fmt;
+}
+
+const gchar *
+cal_settings_store_get_default_calendar_format (void)
+{
+    return DEFAULT_CALENDAR_FORMAT;
 }
 
 /* ── 天气板块（2026-11-21）：天气功能未实现，设置先行持久化 ────── */

@@ -645,6 +645,33 @@ cal_settings_dialog_festival_format_validate (GtkEditable *editable,
     }
 }
 
+/* 历法格式校验（2026-12-21 用户需求，形态同节日格式行）：农历类标签
+ * 白名单外的标签 → 红框 + tooltip 报错（文案出自 store 校验助手）；
+ * 渲染端经 store 生效 getter 同步回退默认格式 */
+static void
+cal_settings_dialog_calendar_format_validate (GtkEditable *editable,
+                                              gpointer user_data)
+{
+    GtkWidget *entry = GTK_WIDGET (editable);
+    GtkStyleContext *ctx = gtk_widget_get_style_context (entry);
+    gchar *err = cal_settings_store_calendar_format_error (
+        gtk_entry_get_text (GTK_ENTRY (entry)));
+
+    (void) user_data;
+
+    if (err == NULL)
+    {
+        gtk_style_context_remove_class (ctx, GTK_STYLE_CLASS_ERROR);
+        gtk_widget_set_tooltip_text (entry, NULL);
+    }
+    else
+    {
+        gtk_style_context_add_class (ctx, GTK_STYLE_CLASS_ERROR);
+        gtk_widget_set_tooltip_text (entry, err);
+        g_free (err);
+    }
+}
+
 /* 年月格式校验（2026-11-21 用户需求，形态同日期格式行）：自定义格式
  * 含非年月标签时提示首个非法标签——红框+tooltip，渲染端经 store 生效
  * getter 同步回退默认格式 */
@@ -1472,9 +1499,9 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
     /* ⑤ 日期详情（2026-11-21 新增）：弹窗 date-detail 模块三格式行——
      * 日期格式生效（默认 = 公历行现行 "%x %A"；自定义含时间类标签 =
      * 不可用：红框+tooltip 实时提示该标签，渲染回退默认——扫描助手
-     * find_time_tag 内置于 store 生效 getter，两处共用）；历法/节日
-     * 格式为占位（各自格式标签待设计，设置暂不参与渲染——默认/自定义
-     * 均显示当前效果） */
+     * find_time_tag 内置于 store 生效 getter，两处共用）；历法格式
+     * 2026-12-21 实装（农历类标签白名单 %C/%Y/%y/%M/%m/%d/%D，仅中国
+     * 农历/寿星农历适用）；节日格式已实装 */
     {
         GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Date details"));
         GtkWidget *spacer = gtk_label_new (NULL);
@@ -1497,11 +1524,22 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
         /* 构建态主动校验一次（store notify 仅变化时触发，既有教训） */
         cal_settings_dialog_date_format_validate (GTK_EDITABLE (entry), NULL);
     }
-    /* 历法格式：占位行（格式标签待设计），默认/自定义均不参与渲染，
-     * 默认格式串空 */
-    cal_format_mode_row_attach (dialog->store, _ ("Calendar format:"),
-                                "calendar-format", "calendar-format-mode",
-                                "", GTK_GRID (grid), 18, NULL);
+    /* 历法格式：2026-12-21 实装——默认态显示默认格式串；无法识别标签
+     * → 红框+tooltip 报错（渲染回退默认串），仅农历类历法消费 */
+    {
+        GtkWidget *entry;
+
+        cal_format_mode_row_attach (dialog->store, _ ("Calendar format:"),
+                                    "calendar-format", "calendar-format-mode",
+                                    cal_settings_store_get_default_calendar_format (),
+                                    GTK_GRID (grid), 18, &entry);
+        g_signal_connect (G_OBJECT (entry), "changed",
+                          G_CALLBACK (cal_settings_dialog_calendar_format_validate),
+                          NULL);
+        /* 构建态主动校验一次（store notify 仅变化时触发，既有教训） */
+        cal_settings_dialog_calendar_format_validate (GTK_EDITABLE (entry),
+                                                      NULL);
+    }
     /* 节日格式：已实装——默认态显示默认格式串（参照日期格式行）；
      * 配对失败/无法识别标签 → 红框+tooltip 报错（渲染回退默认串） */
     {

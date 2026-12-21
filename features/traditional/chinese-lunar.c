@@ -272,6 +272,20 @@ cal_lunar_month_name (gint month, gboolean leap)
     return buf;
 }
 
+/* 月名（不含"月"字：正/二/…/冬/腊，闰月加"闰"前缀如 闰六）——
+ * 日历格式 %M 用（2026-12-21 用户需求：默认格式 "%M月" 自带"月"字），
+ * 静态缓冲，单线程 */
+const gchar *
+cal_lunar_month_short_name (gint month, gboolean leap)
+{
+    static gchar buf[16];
+
+    g_return_val_if_fail (month >= 1 && month <= 12, "");
+    g_snprintf (buf, sizeof buf, "%s%s", leap ? "闰" : "",
+                MONTH_NAMES[month - 1]);
+    return buf;
+}
+
 const gchar *
 cal_lunar_day_name (gint day)
 {

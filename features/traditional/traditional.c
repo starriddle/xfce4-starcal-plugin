@@ -79,13 +79,17 @@ enabled_order_from_store (CalSettingsStore *store)
 
 /* ── 文本构建 ─────────────────────────────────────────────────── */
 
-/* 农历类（chinese-lunar）详情组合（阶段 6 U-4 + 阶段 7 批次 E
- * 格式改版，design.md §3.22）：
- * `{历法显示名}・{干支年}（{生肖}）年，{月名}（大/小），{日名}（{日干支}）`
- * （前缀 = 历法显示名，语言相关：gettext msgid "Chinese Lunar"——msgid
- * 即英文显示名，C locale 兜底（en 走 C.UTF-8，gettext 不生效）直接显示
- * 英文，zh=中国农历；历法内容按中文显示，语言无关。2026-11-21 显示
- * 修正：原以历法键 "chinese-lunar" 为 msgid，英文兜底时裸键直出）
+/* 农历类（chinese-lunar / shouxing-lunar）详情组合（阶段 6 U-4 +
+ * 阶段 7 批次 E，design.md §3.22）：2026-12-21 起改为按"历法格式"
+ * （设置界面-日期详情-历法格式，/calendar-format）展开，默认
+ * `%C・%Y(%y)年 %M月(%m) %d(%D)` =
+ * `{历法显示名}・{干支年}({生肖})年 {月名}({大/小}) {日名}({日干支})`
+ * ——前缀 %C = 历法显示名，语言相关：gettext msgid "Chinese Lunar"——
+ * msgid 即英文显示名，C locale 兜底（en 走 C.UTF-8，gettext 不生效）
+ * 直接显示英文，zh=中国农历；历法内容按中文显示，语言无关。
+ * 标签：%C 历法名 / %Y 干支年 / %y 生肖 / %M 月名（不含"月"，含闰前缀
+ * 如 闰六）/ %m 月大小（大/小）/ %d 日名（十三）/ %D 日干支；"%%" =
+ * 字面百分号。该格式仅农历类历法适用（非农历历法走各自 format_detail）。
  * ——干支日 = (JDN+49) mod 60（1949-10-01 甲子日等 4 锚点校准）；
  * 月大小 = CalTradDate.month_days；年段 = 农历年干支（正月初一界，
  * 与生肖一致）。
@@ -103,11 +107,13 @@ static const gchar *const GZ_BRANCHES[] =
 };
 
 static gchar *
-compose_lunar_detail (const gchar *display_msgid,
+compose_lunar_detail (const gchar *display_msgid, const gchar *format,
                       const CalTradDate *ld, GDateTime *day)
 {
-    gchar zodiac[16], gy[16];
+    GString *out = g_string_new (NULL);
+    gchar zodiac[16], gy[16], gday[16];
     gint didx;
+    const gchar *p = format;
 
     cal_lunar_zodiac (ld->year, zodiac, sizeof zodiac);
     cal_lunar_ganzhi_year (ld->year, gy, sizeof gy);
@@ -115,21 +121,61 @@ compose_lunar_detail (const gchar *display_msgid,
     /* JDN = unix 天数 + 2440588（1970-01-01 的整数 JDN），(JDN+49)%60
      * 为日干支序（甲子=0；1949-10-01 甲子日与 lunar_python 多锚点校准） */
     didx = ((gint) (g_date_time_to_unix (day) / 86400) + 2440588 + 49) % 60;
+    g_snprintf (gday, sizeof gday, "%s%s",
+                GZ_STEMS[didx % 10], GZ_BRANCHES[didx % 12]);
 
-    /* 格式（批次 H/I 调整，2026-11-14 用户定稿；建X 段 2026-11-30
-     * 移除——批次 F2）：
-     * {历法显示名}・{干支年}（{生肖}）年，{月名}（大/小），{日名}（{日干支}）
-     * 例（zh）：中国农历・丙午（马）年，十月（大），初六（壬辰）。
-     * 前缀 = 历法显示名（语言相关，msgid = 英文显示名 "Chinese Lunar"，
-     * 与设置下拉同串）；历法内容按中文显示（语言无关）。月大小来自
-     * CalTradDate.month_days */
-    return g_strdup_printf ("%s・%s（%s）年，%s（%s），%s（%s%s）", _ (display_msgid),
-                            gy, zodiac,
-                            cal_lunar_month_name (ld->month,
-                                                  ld->leap_month),
-                            ld->month_days == 30 ? "大" : "小",
-                            cal_lunar_day_name (ld->day),
-                            GZ_STEMS[didx % 10], GZ_BRANCHES[didx % 12]);
+    for (; *p != '\0'; p++)
+    {
+        if (*p != '%')
+        {
+            g_string_append_c (out, *p);
+            continue;
+        }
+        if (p[1] == '\0')
+        {
+            g_string_append_c (out, '%');   /* 尾部孤立 %：字面量 */
+            break;
+        }
+        if (p[1] == '%')
+        {
+            g_string_append_c (out, '%');   /* "%%" = 字面百分号 */
+            p++;
+            continue;
+        }
+        switch (p[1])
+        {
+        case 'C':
+            g_string_append (out, _ (display_msgid));
+            break;
+        case 'Y':
+            g_string_append (out, gy);
+            break;
+        case 'y':
+            g_string_append (out, zodiac);
+            break;
+        case 'M':
+            g_string_append (out, cal_lunar_month_short_name (ld->month,
+                                                              ld->leap_month));
+            break;
+        case 'm':
+            g_string_append (out, ld->month_days == 30 ? "大" : "小");
+            break;
+        case 'd':
+            g_string_append (out, cal_lunar_day_name (ld->day));
+            break;
+        case 'D':
+            g_string_append (out, gday);
+            break;
+        default:
+            /* 未知标签防御性原样保留（设置界面校验报错 + 生效 getter
+             * 回退默认格式，正常路径不会到达） */
+            g_string_append_c (out, '%');
+            g_string_append_c (out, p[1]);
+            break;
+        }
+        p++;                                /* 消费标签字符 */
+    }
+    return g_string_free (out, FALSE);
 }
 
 /* 农历类后端判定（详情组合适用面：中国农历/寿星农历——批次 F3 双
@@ -171,7 +217,14 @@ build_detail_text (CalSettingsStore *store, GDateTime *selected)
     else if (backend->convert (backend, selected, &ld))
     {
         if (backend_is_lunar_type (backend))
-            detail = compose_lunar_detail (backend->display_msgid, &ld, selected);
+        {
+            const gchar *fmt = (store != NULL)
+                ? cal_settings_store_get_effective_calendar_format (store)
+                : cal_settings_store_get_default_calendar_format ();
+
+            detail = compose_lunar_detail (backend->display_msgid, fmt, &ld,
+                                           selected);
+        }
         else
             detail = backend->format_detail (backend, &ld);
     }

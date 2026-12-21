@@ -512,10 +512,10 @@ test_lunar_detail_format (void)
          * 2026-11-14（用户示例）等 4 例；寿星农历（shouxing-lunar，
          * 763–2056）取 2027-02-04（立春日不随立春切换，丙午腊月）与
          * 2035-11-19（超出节气数据范围仍全段显示，零数据依赖） */
-        { 2026, 11, 14, "中国农历・丙午（马）年，十月（大），初六（壬辰）" },
-        { 2026, 11, 19, "中国农历・丙午（马）年，十月（大），十一（丁酉）" },
-        { 2026,  4,  5, "中国农历・丙午（马）年，二月（小），十八（己酉）" },
-        { 2025,  8, 10, "中国农历・乙巳（蛇）年，闰六月（小），十七（辛亥）" },
+        { 2026, 11, 14, "中国农历・丙午(马)年 十月(大) 初六(壬辰)" },
+        { 2026, 11, 19, "中国农历・丙午(马)年 十月(大) 十一(丁酉)" },
+        { 2026,  4,  5, "中国农历・丙午(马)年 二月(小) 十八(己酉)" },
+        { 2025,  8, 10, "中国农历・乙巳(蛇)年 闰六月(小) 十七(辛亥)" },
     };
     /* 批次 I：未启用 / 超出支持范围 → build_detail_text 返回 NULL
      * （date-detail 隐藏农历行，不显示"—"/"超出支持范围"/空行） */
@@ -563,8 +563,8 @@ test_lunar_detail_format (void)
      * 立春日锚点（2027-02-04）与超出 CAS 覆盖年份（2035-11-19） */
     {
         struct { gint y, m, d; const gchar *want; } sx_cases[] = {
-            { 2027,  2,  4, "寿星农历・丙午（马）年，腊月（小），廿八（甲寅）" },
-            { 2035, 11, 19, "寿星农历・乙卯（兔）年，十月（大），二十（甲申）" },
+            { 2027,  2,  4, "寿星农历・丙午(马)年 腊月(小) 廿八(甲寅)" },
+            { 2035, 11, 19, "寿星农历・乙卯(兔)年 十月(大) 二十(甲申)" },
         };
         CalSettingsStore *sx_store = g_object_new (CAL_TYPE_SETTINGS_STORE,
                                                    NULL);
@@ -582,6 +582,72 @@ test_lunar_detail_format (void)
             g_date_time_unref (day);
         }
         g_object_unref (sx_store);
+    }
+
+    /* 历法格式（2026-12-21）：标签 %C/%Y/%y/%M/%m/%d/%D + 默认/自定义
+     * 双态 + 校验/回退（仅农历类历法消费；默认格式 = 原固定形态） */
+    {
+        const gchar *custom = "%C|%Y|%y|%M|%m|%d|%D";
+        struct { gint y, m, d; const gchar *want; } fmt_cases[] = {
+            { 2026, 11, 14, "中国农历|丙午|马|十|大|初六|壬辰" },
+            { 2025,  8, 10, "中国农历|乙巳|蛇|闰六|小|十七|辛亥" },
+        };
+        GDateTime *day;
+        gchar *text, *err;
+
+        g_assert_cmpstr (cal_settings_store_get_default_calendar_format (),
+                         ==, "%C・%Y(%y)年 %M月(%m) %d(%D)");
+        err = cal_settings_store_calendar_format_error (
+            cal_settings_store_get_default_calendar_format ());
+        g_assert_null (err);
+        g_free (err);
+        err = cal_settings_store_calendar_format_error ("%C %Y %y %M %m %d %D");
+        g_assert_null (err);
+        g_free (err);
+        err = cal_settings_store_calendar_format_error ("%C %H");
+        g_assert_nonnull (err);
+        g_free (err);
+        err = cal_settings_store_calendar_format_error ("%M %l");
+        g_assert_nonnull (err);
+        g_free (err);
+
+        /* 非法自定义值：生效 getter 与渲染均回退默认格式 */
+        g_object_set (store, "calendar-format-mode", "custom",
+                      "calendar-format", "%C %H", NULL);
+        g_assert_cmpstr (cal_settings_store_get_effective_calendar_format (store),
+                         ==,
+                         cal_settings_store_get_default_calendar_format ());
+        day = g_date_time_new_local (2026, 11, 14, 12, 0, 0);
+        text = cal_traditional_build_detail_text (store, day);
+        g_assert_cmpstr (text, ==,
+                         "中国农历・丙午(马)年 十月(大) 初六(壬辰)");
+        g_free (text);
+        g_date_time_unref (day);
+
+        /* 合法自定义值：立即按新格式渲染（含闰月） */
+        g_object_set (store, "calendar-format", custom, NULL);
+        g_assert_cmpstr (cal_settings_store_get_effective_calendar_format (store),
+                         ==, custom);
+        for (i = 0; i < G_N_ELEMENTS (fmt_cases); i++)
+        {
+            day = g_date_time_new_local (fmt_cases[i].y, fmt_cases[i].m,
+                                         fmt_cases[i].d, 12, 0, 0);
+            text = cal_traditional_build_detail_text (store, day);
+            g_assert_cmpstr (text, ==, fmt_cases[i].want);
+            g_free (text);
+            g_date_time_unref (day);
+        }
+
+        /* %C 随历法后端取显示名（寿星农历同格式） */
+        g_object_set (store, "traditional-calendar", "shouxing-lunar",
+                      "calendar-format", "%C|%Y|%y|%M|%m|%d|%D", NULL);
+        day = g_date_time_new_local (2027, 2, 4, 12, 0, 0);
+        text = cal_traditional_build_detail_text (store, day);
+        g_assert_cmpstr (text, ==, "寿星农历|丙午|马|腊|小|廿八|甲寅");
+        g_free (text);
+        g_date_time_unref (day);
+        g_object_set (store, "traditional-calendar", "chinese-lunar",
+                      "calendar-format-mode", "default", NULL);
     }
 
     /* 月建显示已随批次 F2 整体退役（2026-11-30 用户定夺）；

@@ -178,6 +178,31 @@ date_detail_on_festival_format_changed (GObject *store, GParamSpec *pspec,
                              w->selected);
 }
 
+/* 历法格式变更（2026-12-21 用户需求）：农历行即时重渲（弹窗开着逐键
+ * 可见；关闭时部件存活重开即新格式），仅农历类历法消费该格式 */
+static void
+date_detail_on_calendar_format_changed (GObject *store, GParamSpec *pspec,
+                                        gpointer user_data)
+{
+    DateDetailWidgets *w = g_object_get_data (G_OBJECT (user_data),
+                                              "cal-date-detail");
+    gchar *trad_line;
+
+    (void) pspec;
+    if (w->selected == NULL)
+        return;
+    trad_line = cal_traditional_build_detail_text (CAL_SETTINGS_STORE (store),
+                                                   w->selected);
+    if (trad_line != NULL && *trad_line != '\0')
+    {
+        gtk_label_set_text (GTK_LABEL (w->traditional), trad_line);
+        gtk_widget_show (w->traditional);
+    }
+    else
+        gtk_widget_hide (w->traditional);
+    g_free (trad_line);
+}
+
 static GtkWidget *
 date_detail_create (CalSettingsStore *store)
 {
@@ -211,6 +236,13 @@ date_detail_create (CalSettingsStore *store)
         g_signal_connect_object (G_OBJECT (store),
                                  "notify::festival-format-mode",
                                  G_CALLBACK (date_detail_on_festival_format_changed),
+                                 box, 0);
+        g_signal_connect_object (G_OBJECT (store), "notify::calendar-format",
+                                 G_CALLBACK (date_detail_on_calendar_format_changed),
+                                 box, 0);
+        g_signal_connect_object (G_OBJECT (store),
+                                 "notify::calendar-format-mode",
+                                 G_CALLBACK (date_detail_on_calendar_format_changed),
                                  box, 0);
     }
     return box;

@@ -39,6 +39,10 @@ cal_lunar_zodiac (gint year, gchar *buf, gsize n);
 const gchar *
 cal_lunar_month_name (gint month, gboolean leap);
 
+/* 月名（不含"月"字："闰六"；静态缓冲，单线程），日历格式 %M 用 */
+const gchar *
+cal_lunar_month_short_name (gint month, gboolean leap);
+
 const gchar *
 cal_lunar_day_name (gint day);
 

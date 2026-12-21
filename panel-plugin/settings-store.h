@@ -46,8 +46,12 @@ G_DECLARE_FINAL_TYPE (CalSettingsStore, cal_settings_store, CAL, SETTINGS_STORE,
  * /date-format         string  ""     日期详情公历行格式自定义值（默认 "%x %A"；
  *                                     时间类标签不适用，未校验）
  * /date-format-mode    string  default 日期格式来源
- * /calendar-format     string  ""     日期详情传统历法格式自定义值（占位——
- *                                     格式标签待设计，渲染暂不消费）
+ * /calendar-format     string  ""     日期详情农历类传统历法格式自定义值
+ *                                     （默认 "%C・%Y(%y)年 %M月(%m) %d(%D)"；
+ *                                     仅中国农历/寿星农历适用，标签 %C 历法名/
+ *                                     %Y 干支年/%y 生肖/%M 月名（不含"月"）/
+ *                                     %m 月大小/%d 日名/%D 日干支；
+ *                                     校验见 calendar_format_error）
  * /calendar-format-mode string default 历法格式来源
  * /festival-format     string  ""     日期详情节日格式自定义值（默认
  *                                     "%F・%N%l [%l%T%r]%r%l（旧历书 %l%O%r）%r"；
@@ -192,7 +196,7 @@ cal_settings_store_find_month_label_invalid_tag (const gchar *format);
 const gchar *
 cal_settings_store_get_default_month_label_format (void);
 
-/* ── 日期详情板块（2026-11-21）：日期格式生效；历法/节日格式为占位 ── */
+/* ── 日期详情板块（公历/节日格式 2026-11-21；历法格式 2026-12-21）── */
 
 const gchar *
 cal_settings_store_get_effective_date_format (CalSettingsStore *store);
@@ -204,6 +208,20 @@ cal_settings_store_find_time_tag (const gchar *format);
 
 const gchar *
 cal_settings_store_get_default_date_format (void);
+
+/* 历法格式有效值（默认 "%C・%Y(%y)年 %M月(%m) %d(%D)"，仅农历类
+ * 历法中国农历/寿星农历渲染时消费；非农历类历法不适用） */
+
+const gchar *
+cal_settings_store_get_effective_calendar_format (CalSettingsStore *store);
+
+const gchar *
+cal_settings_store_get_default_calendar_format (void);
+
+/* 历法格式校验：返回首个错误的已翻译提示文案（"%s 无法识别"）或 NULL
+ * （无错）——设置界面红框 tooltip 与渲染回退判定共用 */
+gchar *
+cal_settings_store_calendar_format_error (const gchar *fmt);
 
 /* 节日格式有效值（默认 "%F・%N%l [%l%T%r]%r%l（旧历书 %l%O%r）%r" =
  * 原固定形态 + 旧历书日期条件附注；标签 %F/%N/%S/%T/%O + %l/%r 条件组） */
