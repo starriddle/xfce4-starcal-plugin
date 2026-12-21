@@ -273,6 +273,9 @@ cal_calendar_window_connect_store (CalCalendarWindow *window)
     g_signal_connect (G_OBJECT (window->store), "notify::traditional-calendar",
                       G_CALLBACK (cal_calendar_window_on_sources_changed),
                       window);
+    g_signal_connect (G_OBJECT (window->store), "notify::traditional-enabled",
+                      G_CALLBACK (cal_calendar_window_on_sources_changed),
+                      window);
     g_signal_connect (G_OBJECT (window->store), "notify::festival-categories",
                       G_CALLBACK (cal_calendar_window_on_sources_changed),
                       window);
