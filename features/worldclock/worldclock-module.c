@@ -140,7 +140,6 @@ wc_rebuild_rows (CalSettingsStore *store, GtkWidget *grid)
     GPtrArray *entries;
     gint per_row;
     gint slot;                  /* 全局格位（(0,0) = "本地"），行主序 */
-    guint n_cities;             /* 本次启用的城市数（决定是否放空行） */
     guint n_enabled;            /* 双列回退判定：启用城市数 */
     guint i;
     GList *children, *iter;
@@ -182,11 +181,9 @@ wc_rebuild_rows (CalSettingsStore *store, GtkWidget *grid)
         per_row = 1;
     gtk_grid_set_column_spacing (GTK_GRID (grid), per_row > 1 ? 12 : 0);
 
-    /* 城市格从第三行起排（F10 用户定夺：首行只有"本地"，双列版式下
-     * 第一行第二列不插入城市；有城市时第 1 行留空——突出本地时间），
-     * 无城市则无空行 */
-    slot = 2 * per_row;
-    n_cities = 0;
+    /* 城市格紧接本地行从第 2 行起排（2026-12-21 用户调整：本地与城市
+     * 之间不再空一行；双列版式下第 1 行第二列仍不插入城市） */
+    slot = per_row;
     for (i = 0; i < entries->len; i++)
     {
         CalWorldclockEntry *entry = g_ptr_array_index (entries, i);
@@ -215,14 +212,8 @@ wc_rebuild_rows (CalSettingsStore *store, GtkWidget *grid)
         gtk_grid_attach (GTK_GRID (grid), cell, slot % per_row,
                          slot / per_row, 1, 1);
         slot++;
-        n_cities++;
     }
     g_ptr_array_unref (entries);
-
-    /* 有城市时第 1 行放空行隔开（单空格 label = 一行高；无城市无空行） */
-    if (n_cities > 0)
-        gtk_grid_attach (GTK_GRID (grid), gtk_label_new (" "), 0, 1,
-                         per_row, 1);
 
     /* 重建的新行必须自行 show：弹窗关闭只是 hide（窗口与模块复用），
      * 初始 show_all 不会再跑——不 show 则新行不可见（批次 I：设置增删

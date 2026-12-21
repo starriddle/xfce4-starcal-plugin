@@ -63,15 +63,6 @@ fill_festival_lines (CalSettingsStore *store, GtkWidget *lines,
     cats = hits->len > 0
         ? cal_festival_data_get_categories (data) : NULL;
 
-    /* 农历行与节日行之间空一行（批次 H；仅有命中时插入，无命中留白） */
-    if (hits->len > 0)
-    {
-        GtkWidget *spacer = gtk_label_new (" ");
-
-        gtk_widget_set_halign (spacer, GTK_ALIGN_START);
-        gtk_box_pack_start (GTK_BOX (lines), spacer, FALSE, FALSE, 0);
-    }
-
     for (i = 0; i < hits->len; i++)
     {
         CalFestivalItem *item = g_ptr_array_index (hits, i);
@@ -121,14 +112,12 @@ fill_festival_lines (CalSettingsStore *store, GtkWidget *lines,
 /* ── 核心模块：date-detail（右栏首块，2026-11-07 用户调整：
  *    公历详情与传统历法详情合并为"日期详情"；批次 E（2026-11-14）
  *    节日信息板块并入——公历一行、农历一行、当天节日各一行，
- *    festival-info 模块撤销；2026-11-21 用户调整：公历行与农历行间
- *    空一行分隔（仅农历行显示时插入，无农历信息不占空行），与节日
- *    行前的空行一致均为段间分隔） ────────────────────────────── */
+ *    festival-info 模块撤销；2026-12-21 用户调整：公历行、农历行、
+ *    节日行相互之间不再空一行，直接相邻排列） ────────────────────── */
 
 typedef struct
 {
     GtkWidget *gregorian;       /* 行 1：公历 */
-    GtkWidget *trad_spacer;     /* 公历/农历间空行（随农历行显隐） */
     GtkWidget *traditional;     /* 行 2：农历 */
     GtkWidget *festivals;       /* 行 3+：节日命中（GtkBox，动态行） */
     GDateTime *selected;        /* 最近渲染的选中日（日期格式变更即时重渲） */
@@ -198,16 +187,12 @@ date_detail_create (CalSettingsStore *store)
     w->gregorian = gtk_label_new (NULL);
     gtk_widget_set_halign (w->gregorian, GTK_ALIGN_START);
     gtk_label_set_xalign (GTK_LABEL (w->gregorian), 0.0);
-    /* 空行垫片：与节日行前垫片同形（单空格 label，行高一致） */
-    w->trad_spacer = gtk_label_new (" ");
-    gtk_widget_set_halign (w->trad_spacer, GTK_ALIGN_START);
     w->traditional = gtk_label_new (NULL);
     gtk_widget_set_halign (w->traditional, GTK_ALIGN_START);
     gtk_label_set_xalign (GTK_LABEL (w->traditional), 0.0);
     gtk_label_set_line_wrap (GTK_LABEL (w->traditional), TRUE);
     w->festivals = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
     gtk_box_pack_start (GTK_BOX (box), w->gregorian, FALSE, FALSE, 0);
-    gtk_box_pack_start (GTK_BOX (box), w->trad_spacer, FALSE, FALSE, 0);
     gtk_box_pack_start (GTK_BOX (box), w->traditional, FALSE, FALSE, 0);
     gtk_box_pack_start (GTK_BOX (box), w->festivals, FALSE, FALSE, 0);
     g_object_set_data_full (G_OBJECT (box), "cal-date-detail", w,
@@ -246,17 +231,15 @@ date_detail_update (CalSettingsStore *store, GtkWidget *widget,
     date_detail_render_date_line (w, store);
     /* 传统历法行（批次 I，2026-11-14 用户定稿）：仅在启用历法且当日
      * 在数据范围内时显示——未启用/超范围整行隐藏（build_detail_text
-     * 返回 NULL），不显示"—"/"超出支持范围"/空行。2026-11-21 用户
-     * 调整：公历行与农历行之间空一行，垫片随农历行显隐 */
+     * 返回 NULL），不显示"—"/"超出支持范围"/空行；2026-12-21 起公历行
+     * 与农历行之间不空行、直接相邻 */
     if (trad_line != NULL && *trad_line != '\0')
     {
         gtk_label_set_text (GTK_LABEL (w->traditional), trad_line);
-        gtk_widget_show (w->trad_spacer);
         gtk_widget_show (w->traditional);
     }
     else
     {
-        gtk_widget_hide (w->trad_spacer);
         gtk_widget_hide (w->traditional);
     }
     g_free (trad_line);
