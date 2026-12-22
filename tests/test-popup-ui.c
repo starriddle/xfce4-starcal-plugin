@@ -249,6 +249,54 @@ test_build_panel (void)
     g_object_unref (paned);
 }
 
+static void
+drain_events (void)
+{
+    int i;
+
+    /* 让 map/idle 的尺寸协商与窗口重排跑完 */
+    for (i = 0; i < 20; i++)
+    {
+        while (gtk_events_pending ())
+            gtk_main_iteration ();
+        g_usleep (1000);
+    }
+}
+
+/* 两栏等宽回归（2026-12-22）：不能靠首次 map 时补一次性垫片——天气
+ * 异步刷新、日期详情/城市列表变宽后，内容变宽的一栏会单独撑开。
+ * 用 GtkSizeGroup 后，运行期向任一侧追加更宽内容，两栏仍恒等宽。 */
+static void
+test_columns_equal_width (void)
+{
+    GtkWidget *win, *panel, *lbox, *rbox, *extra;
+    gint lw, rw;
+
+    panel = cal_popup_modules_build_panel (NULL, NULL, &lbox, &rbox);
+    win = gtk_window_new (GTK_WINDOW_TOPLEVEL);
+    gtk_window_set_default_size (GTK_WINDOW (win), 360, 320);
+    gtk_container_add (GTK_CONTAINER (win), panel);
+    gtk_widget_show_all (win);
+    drain_events ();
+
+    lw = gtk_widget_get_allocated_width (lbox);
+    rw = gtk_widget_get_allocated_width (rbox);
+    CHECK (lw > 0);
+    CHECK (ABS (lw - rw) <= 1);
+
+    /* 模拟右栏动态内容变宽（天气三行文本拉取完成 / 节日命中行增加） */
+    extra = gtk_label_new (
+        "右栏动态变宽内容 1234567890 right column dynamic content");
+    gtk_box_pack_start (GTK_BOX (rbox), extra, FALSE, FALSE, 0);
+    gtk_widget_show (extra);
+    drain_events ();
+
+    lw = gtk_widget_get_allocated_width (lbox);
+    rw = gtk_widget_get_allocated_width (rbox);
+    CHECK (ABS (lw - rw) <= 1);
+    gtk_widget_destroy (win);
+}
+
 /* 修复批次 W：set_active 广播往返——重复 TRUE/FALSE 各幂等（世界时钟
  * 时钟启停守卫），随面板销毁由 wc_state_free 兜底释放 */
 static void
@@ -932,6 +980,7 @@ main (int argc, char *argv[])
     if (gtk_init_check (&argc, &argv))    /* --show 亦需先初始化显示 */
     {
         test_build_panel ();
+        test_columns_equal_width ();
         test_set_active_roundtrip ();
         test_grid_selection_signal ();
         test_format_row ();

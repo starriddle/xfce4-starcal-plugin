@@ -464,63 +464,13 @@ free_placement (gpointer data, gpointer user_data)
 
 /* 两栏等宽（唯一布局语义，2026-11-07 起分隔条禁拖、不再恢复持久位置）。
  * 阶段 6 U-2 起弃用 GtkPaned（拖拽已禁、分割线风格与栏内不一致、
- * handle 呈现可移动箭头光标）——改 GtkBox(horizontal) + GtkSeparator：
- * 两栏 hexpand 均分 + 内容级垫片等化 natural（ GtkPaned 按比例分配
- * natural 的旧行为由垫片保留：两栏各放 1px 高、宽 = max(两栏 natural)
- * 的透明 pixbuf GtkImage，使 natural 恒相等 → 宽度恰等） */
-static void
-paned_equalize_natural (GtkWidget *lbox, GtkWidget *rbox)
-{
-    GdkPixbuf *pixbuf;
-    gint nl = 0, nr = 0, w;
-
-    gtk_widget_get_preferred_width (lbox, NULL, &nl);
-    gtk_widget_get_preferred_width (rbox, NULL, &nr);
-    w = MAX (nl, nr);
-    if (w <= 0)
-        return;
-
-    pixbuf = gdk_pixbuf_new (GDK_COLORSPACE_RGB, TRUE, 8, w, 1);
-    if (pixbuf == NULL)
-        return;
-    /* 垫片须自行 show（面板整体 show_all 之后才挂进来） */
-    {
-        GtkWidget *img = gtk_image_new_from_pixbuf (pixbuf);
-
-        gtk_box_pack_end (GTK_BOX (lbox), img, FALSE, FALSE, 0);
-        gtk_widget_show (img);
-        img = gtk_image_new_from_pixbuf (pixbuf);
-        gtk_box_pack_end (GTK_BOX (rbox), img, FALSE, FALSE, 0);
-        gtk_widget_show (img);
-    }
-    g_object_unref (pixbuf);
-}
-
-/* build 期子件尚未 show（GtkBox 尺寸只计可见子件，natural 全为 0），
- * 推迟到首次 map 后的 idle 里量宽补垫片（一次性） */
-static gboolean
-paned_equalize_on_idle (gpointer data)
-{
-    GtkWidget *box = data;
-
-    if (!g_object_get_data (G_OBJECT (box), "cal-equalized"))
-    {
-        g_object_set_data (G_OBJECT (box), "cal-equalized",
-                           GINT_TO_POINTER (TRUE));
-        paned_equalize_natural (g_object_get_data (G_OBJECT (box),
-                                                   "cal-left-box"),
-                                g_object_get_data (G_OBJECT (box),
-                                                   "cal-right-box"));
-    }
-    return FALSE;
-}
-
-static void
-paned_equalize_on_map (GtkWidget *box, gpointer user_data)
-{
-    (void) user_data;
-    g_idle_add (paned_equalize_on_idle, box);
-}
+ * handle 呈现可移动箭头光标）——改 GtkBox(horizontal) + GtkSeparator +
+ * GtkSizeGroup：SizeGroup 把两栏的 preferred width 同步为 MAX(两栏
+ * natural)，随后两栏 hexpand 均分剩余宽度 ⇒ 宽度恒等。
+ * 不能用一次性量宽补垫片：垫片只在首次 map 时按当时的 natural 定宽，
+ * 之后天气拉取/日期详情/城市列表等动态内容变宽时，变宽一侧会单独
+ * 撑开，两栏立即不等宽（实测右栏天气刷新后明显更宽）。SizeGroup 随
+ * 内容变化自动重算，无需手动时机。 */
 
 GtkWidget *
 cal_popup_modules_build_panel (CalSettingsStore *store,
@@ -595,6 +545,15 @@ cal_popup_modules_build_panel (CalSettingsStore *store,
     gtk_box_pack_start (GTK_BOX (hbox), rbox, TRUE, TRUE, 0);
     g_object_set_data (G_OBJECT (hbox), "cal-left-box", lbox);
     g_object_set_data (G_OBJECT (hbox), "cal-right-box", rbox);
+    {
+        GtkSizeGroup *columns = gtk_size_group_new (GTK_SIZE_GROUP_HORIZONTAL);
+
+        gtk_size_group_add_widget (columns, lbox);
+        gtk_size_group_add_widget (columns, rbox);
+        /* group 生命周期随面板：两栏部件析构后自动解除 */
+        g_object_set_data_full (G_OBJECT (hbox), "cal-column-size-group",
+                                columns, g_object_unref);
+    }
 
     /* 内边距：内容区与窗口边框/中缝保持呼吸感（约一个全角字符宽；
      * 边缘 8px，中缝两侧各 8px 共 16px） */
@@ -654,10 +613,6 @@ cal_popup_modules_build_panel (CalSettingsStore *store,
     }
     g_ptr_array_foreach (placements, free_placement, NULL);
     g_ptr_array_unref (placements);
-
-    /* 两栏等宽：子件 show 后（首次 map）量宽补垫片 */
-    g_signal_connect (hbox, "map",
-                      G_CALLBACK (paned_equalize_on_map), NULL);
 
     if (left_box != NULL)
         *left_box = lbox;

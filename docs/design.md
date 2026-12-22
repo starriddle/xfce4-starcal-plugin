@@ -110,9 +110,12 @@ xfce4-starcal-plugin/
     Wayland 移动为 no-op，定位由面板规则接管，局限已记录）。
     注：`gdk_window_move_to_rect` 原生锚定在本插件窗口上实测无效
     （批次 N-2 用户验证仍左对齐），已弃用。
-  - 栏容器用 `GtkPaned`（~~分隔条可拖调宽度，位置按实例持久化~~
+  - 栏容器已弃用 `GtkPaned`，改 `GtkBox(horizontal)` + `GtkSeparator`
+    （~~分隔条可拖调宽度，位置按实例持久化~~
     **2026-11-07 用户调整：分隔条禁拖、两栏恒等宽**，paned-position
-    持久化随之废弃不再恢复；后期设计完善后如需恢复再开放）。
+    持久化随之废弃不再恢复；后期设计完善后如需恢复再开放）。两栏经
+    `GtkSizeGroup` 同步 preferred width，内容动态变宽（天气异步刷新、
+    节日命中行增减等）时仍恒等宽。
 - 模块位置可自定义（设置对话框"日历布局"区块调整，见 §3.19）；弹窗内拖拽列为后续增强。
 - 定位：对照面板内置时钟插件 `clock.c` 的弹窗做法——由 `XfcePanelPlugin` 的几何计算锚点，屏幕边缘自动翻转。
 - 关闭：grab 失焦（点击外部）、`Esc` 键、再次点击部件。
@@ -609,7 +612,7 @@ enable = false
 - **复选框语义（用户确认 2026-11-08：仅弹窗模块层）**：未勾选 = 弹窗不构建该模块、不刷新（world-clock 不建时钟）；对应设置区块保留可编辑；网格副行、节日数据加载等由各自设置控制，不受布局复选框影响。
 - **占位模块（已退役，2026-11-21）**：原未实现模块占位置灰机制随天气模块注册退役（`CalPopupModule.default_enabled=FALSE` 取代——未列入布局串时默认不出现、勾选后按默认位置出现；见 §3.26 天气板块）。
 - **前向兼容双向成立**：布局串中不存在的 module_id 被忽略（模块未注册时）；未出现在布局串中的已注册模块追加到其 `default_column/default_order` 位置——用户不调整也能看到新模块。
-- **弹窗构建**：左右两个 GtkBox 装入 GtkPaned；按布局解析结果把**已勾选**模块 `create()` 的 widget 依序装箱；网格选中日/翻月 → 广播各模块 `update()`。
+- **弹窗构建**：左右两个 GtkBox + GtkSeparator 装入外层 GtkBox(horizontal)；按布局解析结果把**已勾选**模块 `create()` 的 widget 依序装箱；网格选中日/翻月 → 广播各模块 `update()`。两栏经 GtkSizeGroup 恒等宽。
 - **调整 UI（v2）**（设置对话框"日历布局"区块）：左/右两个模块列表，每行 = **显示复选框 + 模块显示名**；四按钮 上移/下移/左移/右移（换栏），实时写 xfconf；**弹窗内直接拖拽**列为后续增强。
 - ~~分隔条位置按实例持久化~~（2026-11-07 起禁拖废弃，两栏恒等宽；
   `paned-position` 设置键保留但不再读取）。
@@ -699,8 +702,9 @@ enable = false
 
 **U-2 弹窗分割线统一 + 去除拖拽光标**
 - 根治方案：**弃用 GtkPaned**——弹窗改 `GtkBox(horizontal)`：
-  左栏 + GtkSeparator + 右栏，两栏各 hexpand 均分（保留现有
-  natural 垫片机制等宽）。分割线两处同为 GtkSeparator 细线，风格
+  左栏 + GtkSeparator + 右栏，两栏各 hexpand 均分，并由 GtkSizeGroup
+  同步两栏 preferred width（取代旧的一次性 natural 垫片，动态内容变宽
+  自动重算）。分割线两处同为 GtkSeparator 细线，风格
   天然统一；无 handle 即无箭头光标（拖拽本已禁用，组件级移除）。
   `paned-position` 键随之彻底废弃。
 
