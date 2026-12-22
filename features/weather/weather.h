@@ -52,6 +52,7 @@ typedef struct
     gchar *updated;         /* 如 "12:35" */
     gchar *forecast_weather;/* 预报天气（城市来自 dingzhi；乡镇无 = NULL） */
     gchar *forecast_wind;   /* 预报风向风力（城市来自 dingzhi；乡镇无 = NULL） */
+    gboolean is_fallback;   /* TRUE = 乡镇空数据回退上级区县所得 */
     CalWeatherKind kind;
 } CalWeatherData;
 

@@ -254,6 +254,16 @@ test_town_parse (void)
     g_assert_null (data->temp_high);
     cal_weather_data_free (data);
 
+    /* forecast_default 为空对象（如上海斜土路街道页面）→ 解析失败，
+     * 由拉取层回退父级区县数据 */
+    data = NULL;
+    g_assert_false (cal_weather_parse_town (
+        "<script>var forecast_1h = []; var forecast_default = {};</script>",
+        "斜土路街道", &data, &error));
+    g_assert_nonnull (error);
+    g_assert_null (data);
+    g_clear_error (&error);
+
     data = NULL;
     g_assert_false (cal_weather_parse_town ("<html>empty</html>", NULL,
                                             &data, &error));

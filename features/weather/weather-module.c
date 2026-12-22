@@ -5,7 +5,8 @@
  * 右栏 R:2（默认不出现，需在弹窗布局勾选）。weather-source 为
  * weather-com-cn 时拉取天气：城市/区县实况取 sk_2d、预报取 dingzhi，
  * 乡镇取乡镇页面内嵌 forecast_default（无独立预报天气/风向风力）；展示三行：
- *   位置（更新时间）（位置来自设置城市信息：乡镇・城市・省份，无乡镇则 城市・省份）
+ *   位置（更新时间）（位置来自设置城市信息：乡镇・城市・省份，无乡镇则 城市・省份；
+ *     乡镇空数据回退上级区县时显示实际上级城市信息）
  *   天气实况：{天气}・{当前温度}・湿度{湿度%}・{风向风力}
  *   天气预报：{天气}・{最高温度} ~ {最低温度}・{风向风力}
  *
@@ -115,11 +116,57 @@ weather_append_part (GString *out, const gchar *part)
     g_string_append (out, part);
 }
 
+/* 回退时取实际位置：设置串（如 "斜土路街道 · 徐汇 · 上海"）中从实际
+ * 上级城市名对应的段起拼接（→ "徐汇・上海"）；找不到则只用接口位置名 */
+static gchar *
+weather_format_fallback_location (const gchar *settings_city,
+                                  const gchar *api_location)
+{
+    gchar **parts;
+    guint n, i, start = 0;
+    gboolean found = FALSE;
+    GString *out;
+
+    if (api_location == NULL || *api_location == '\0')
+        return weather_format_location (settings_city);
+    parts = (settings_city != NULL)
+        ? g_strsplit (settings_city, " · ", -1) : NULL;
+    n = parts != NULL ? g_strv_length (parts) : 0;
+    for (i = 0; i < n; i++)
+    {
+        if (g_strcmp0 (parts[i], api_location) == 0)
+        {
+            start = i;
+            found = TRUE;
+            break;
+        }
+    }
+    if (!found)
+    {
+        g_strfreev (parts);
+        return g_strdup (api_location);
+    }
+    out = g_string_new (parts[start]);
+    for (i = start + 1; i < n; i++)
+    {
+        if (parts[i][0] != '\0' && g_strcmp0 (parts[i], parts[i - 1]) != 0)
+            g_string_append_printf (out, "・%s", parts[i]);
+    }
+    g_strfreev (parts);
+    return g_string_free (out, FALSE);
+}
+
 static gchar *
 weather_format_line1 (const CalWeatherData *data, const gchar *fallback_city)
 {
-    gchar *location = weather_format_location (fallback_city);
+    gchar *location;
 
+    if (data != NULL && data->is_fallback
+        && data->location != NULL && *data->location != '\0')
+        location = weather_format_fallback_location (fallback_city,
+                                                     data->location);
+    else
+        location = weather_format_location (fallback_city);
     if (data != NULL && data->updated != NULL && *data->updated != '\0')
     {
         gchar *with_time = g_strdup_printf ("%s（%s）", location,

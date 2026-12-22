@@ -998,6 +998,15 @@ cal_weather_parse_town (const gchar *html, const gchar *fallback_name,
     if (time_str != NULL && *time_str != '\0')
         data->updated = g_strdup (time_str);
     jval_free (root);
+    if (data->weather == NULL && data->temperature == NULL
+        && data->temp_high == NULL && data->temp_low == NULL)
+    {
+        /* 部分街道/乡镇页面 forecast_default 为空对象（{}），视为无数据 */
+        cal_weather_data_free (data);
+        g_set_error (error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA,
+                     "Empty town weather data");
+        return FALSE;
+    }
     *out = data;
     return TRUE;
 }
@@ -1108,6 +1117,42 @@ cal_weather_search_finish (GAsyncResult *result, GError **error)
     return g_task_propagate_pointer (G_TASK (result), error);
 }
 
+/* 拉取 9 位城市/区县数据：sk_2d 实况 + dingzhi 预报 */
+static gboolean
+fetch_city_data (const gchar *id, const gchar *fallback_name,
+                 GCancellable *cancellable, CalWeatherData **out,
+                 GError **error)
+{
+    gint64 now_ms = g_get_real_time () / 1000;
+    gchar *sk_url = cal_weather_city_sk_url (id, now_ms);
+    gchar *sk_body = cal_weather_http_get_sync (sk_url, CAL_WEATHER_REFERER,
+                                                cancellable, error);
+    gchar *dz_url, *dz_body;
+    GError *dz_error = NULL;
+    gboolean ok;
+
+    g_free (sk_url);
+    if (sk_body == NULL)
+        return FALSE;
+    dz_url = cal_weather_city_dingzhi_url (id, now_ms);
+    dz_body = cal_weather_http_get_sync (dz_url, CAL_WEATHER_REFERER,
+                                         cancellable, &dz_error);
+    g_free (dz_url);
+    g_clear_error (&dz_error);
+    if (g_cancellable_is_cancelled (cancellable))
+    {
+        g_free (sk_body);
+        g_free (dz_body);
+        g_set_error (error, G_IO_ERROR, G_IO_ERROR_CANCELLED, "Cancelled");
+        return FALSE;
+    }
+    ok = cal_weather_parse_city (sk_body, dz_body, id, fallback_name,
+                                 out, error);
+    g_free (sk_body);
+    g_free (dz_body);
+    return ok;
+}
+
 static void
 fetch_task_thread (GTask *task, gpointer source_object, gpointer task_data,
                    GCancellable *cancellable)
@@ -1133,37 +1178,30 @@ fetch_task_thread (GTask *task, gpointer source_object, gpointer task_data,
                                          &error);
             g_free (body);
         }
+        /* 部分街道页面 forecast_default 为空：回退到上级区县（12 位 ID
+         * 前 9 位即父级 9 位城市/区县 ID）的 sk_2d + dingzhi 数据 */
+        if (!ok && !g_cancellable_is_cancelled (cancellable)
+            && ft->id != NULL && strlen (ft->id) == 12)
+        {
+            gchar *parent = g_strndup (ft->id, 9);
+
+            if (cal_weather_id_kind (parent) == CAL_WEATHER_KIND_CITY)
+            {
+                g_clear_error (&error);
+                cal_weather_data_free (data);
+                data = NULL;
+                ok = fetch_city_data (parent, ft->fallback_name, cancellable,
+                                      &data, &error);
+                if (ok && data != NULL)
+                    data->is_fallback = TRUE;
+            }
+            g_free (parent);
+        }
     }
     else if (kind == CAL_WEATHER_KIND_CITY)
     {
-        gint64 now_ms = g_get_real_time () / 1000;
-        gchar *sk_url = cal_weather_city_sk_url (ft->id, now_ms);
-        gchar *sk_body = cal_weather_http_get_sync (sk_url, CAL_WEATHER_REFERER,
-                                                    cancellable, &error);
-
-        g_free (sk_url);
-        if (sk_body != NULL)
-        {
-            gchar *dz_url = cal_weather_city_dingzhi_url (ft->id, now_ms);
-            GError *dz_error = NULL;
-            gchar *dz_body = cal_weather_http_get_sync (
-                dz_url, CAL_WEATHER_REFERER, cancellable, &dz_error);
-
-            g_free (dz_url);
-            g_clear_error (&dz_error);
-            if (g_cancellable_is_cancelled (cancellable))
-            {
-                g_free (sk_body);
-                g_free (dz_body);
-                g_task_return_new_error (task, G_IO_ERROR,
-                                         G_IO_ERROR_CANCELLED, "Cancelled");
-                return;
-            }
-            ok = cal_weather_parse_city (sk_body, dz_body, ft->id,
-                                         ft->fallback_name, &data, &error);
-            g_free (sk_body);
-            g_free (dz_body);
-        }
+        ok = fetch_city_data (ft->id, ft->fallback_name, cancellable,
+                              &data, &error);
     }
     else
     {
