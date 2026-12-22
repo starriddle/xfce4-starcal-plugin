@@ -20,6 +20,7 @@
 #include "config.h"
 
 #include "features/feature-provider.h"
+#include "features/weather/weather.h"
 #include "panel-plugin/popup-modules.h"
 #include "panel-plugin/format-row.h"
 
@@ -728,7 +729,7 @@ cal_settings_dialog_date_format_validate (GtkEditable *editable,
     }
 }
 
-/* 天气板块 handler（2026-11-21）：天气功能未实现，设置仅持久化 */
+/* 天气板块 handler（2026-12-22：weather.com.cn 实装） */
 static void
 cal_settings_dialog_weather_source_changed (GtkComboBox *combo,
                                             CalSettingsDialog *dialog)
@@ -739,14 +740,334 @@ cal_settings_dialog_weather_source_changed (GtkComboBox *combo,
         g_object_set (G_OBJECT (dialog->store), "weather-source", id, NULL);
 }
 
-static void
-cal_settings_dialog_weather_city_changed (GtkEditable *entry,
-                                          gpointer user_data)
-{
-    CalSettingsDialog *dialog = user_data;
+/* ── 天气城市候选搜索（toy1，防抖 600ms + 会话缓存）─────────────── */
+/* 状态挂 city_combo 的 g_object data，随部件销毁释放；异步回调持
+ * combo 引用，destroy 时置 destroyed 并取消在途请求。 */
 
-    g_object_set (G_OBJECT (dialog->store), "weather-city",
-                  gtk_entry_get_text (GTK_ENTRY (entry)), NULL);
+#define WEATHER_CITY_SEARCH_DEBOUNCE_MS 600
+
+typedef struct
+{
+    GtkWidget *combo;
+    GtkEntry *entry;
+    CalSettingsStore *store;    /* 借自 dialog，dialog 生命周期内有效 */
+    guint debounce_id;
+    guint generation;
+    GCancellable *cancellable;
+    gboolean populating;        /* 程序性回填候选列表，抑制反向写入 */
+    gboolean destroyed;
+    GHashTable *cache;          /* query -> GPtrArray(CalWeatherLocation*) */
+} WeatherCitySearch;
+
+typedef struct
+{
+    GObject *combo;             /* 引用，保 state 存活至回调结束 */
+    guint generation;
+    gchar *query;
+} WeatherCitySearchCtx;
+
+static void
+weather_city_search_ctx_free (WeatherCitySearchCtx *ctx)
+{
+    if (ctx == NULL)
+        return;
+    g_clear_object (&ctx->combo);
+    g_free (ctx->query);
+    g_free (ctx);
+}
+
+static void
+weather_city_search_fill (WeatherCitySearch *state, GPtrArray *results)
+{
+    GtkComboBoxText *combo = GTK_COMBO_BOX_TEXT (state->combo);
+    guint i;
+
+    state->populating = TRUE;
+    gtk_combo_box_text_remove_all (combo);
+    for (i = 0; i < results->len; i++)
+    {
+        CalWeatherLocation *loc = g_ptr_array_index (results, i);
+        gchar *display = cal_weather_location_display (loc);
+
+        gtk_combo_box_text_append (combo, loc->id, display);
+        g_free (display);
+    }
+    state->populating = FALSE;
+}
+
+static void weather_city_search_popup_if_focused (WeatherCitySearch *state);
+
+static void
+weather_city_search_done (GObject *source, GAsyncResult *result,
+                          gpointer user_data)
+{
+    WeatherCitySearchCtx *ctx = user_data;
+    GtkWidget *combo = GTK_WIDGET (ctx->combo);
+    WeatherCitySearch *state = g_object_get_data (G_OBJECT (combo),
+                                                  "cal-weather-city-search");
+    GError *error = NULL;
+    GPtrArray *results;
+
+    (void) source;
+    results = cal_weather_search_finish (result, &error);
+    if (state == NULL || state->destroyed
+        || ctx->generation != state->generation)
+    {
+        if (results != NULL)
+            g_ptr_array_unref (results);
+        g_clear_error (&error);
+        weather_city_search_ctx_free (ctx);
+        return;
+    }
+    g_clear_error (&error);
+    g_clear_object (&state->cancellable);
+    if (results == NULL)
+    {
+        weather_city_search_ctx_free (ctx);
+        return;
+    }
+    if (results->len == 0)
+    {
+        /* 空结果可能是 toy1 限流返回 "()"，不缓存以便稍后重试 */
+        weather_city_search_fill (state, results);
+        g_ptr_array_unref (results);
+        weather_city_search_ctx_free (ctx);
+        return;
+    }
+    g_hash_table_replace (state->cache, g_strdup (ctx->query), results);
+    results = g_hash_table_lookup (state->cache, ctx->query);
+    weather_city_search_fill (state, results);
+    weather_city_search_popup_if_focused (state);
+    weather_city_search_ctx_free (ctx);
+}
+
+static void
+weather_city_search_popup_if_focused (WeatherCitySearch *state)
+{
+    if (gtk_widget_has_focus (GTK_WIDGET (state->entry))
+        && gtk_widget_get_realized (state->combo))
+        gtk_combo_box_popup (GTK_COMBO_BOX (state->combo));
+}
+
+/* 发起一次异步检索（接管 query 所有权） */
+static void
+weather_city_search_launch (WeatherCitySearch *state, gchar *query)
+{
+    WeatherCitySearchCtx *ctx;
+
+    if (state->debounce_id != 0)
+    {
+        g_source_remove (state->debounce_id);
+        state->debounce_id = 0;
+    }
+    if (state->cancellable != NULL)
+    {
+        g_cancellable_cancel (state->cancellable);
+        g_clear_object (&state->cancellable);
+    }
+    state->generation++;
+    state->cancellable = g_cancellable_new ();
+    ctx = g_new0 (WeatherCitySearchCtx, 1);
+    ctx->combo = g_object_ref (G_OBJECT (state->combo));
+    ctx->generation = state->generation;
+    ctx->query = query;
+    cal_weather_search_async (ctx->query, state->cancellable,
+                              weather_city_search_done, ctx);
+}
+
+static gboolean
+weather_city_search_timeout (gpointer user_data)
+{
+    WeatherCitySearch *state = user_data;
+    const gchar *text;
+    gchar *query;
+    GPtrArray *cached;
+
+    state->debounce_id = 0;
+    if (state->destroyed)
+        return G_SOURCE_REMOVE;
+    text = gtk_entry_get_text (state->entry);
+    query = g_strdup (text != NULL ? text : "");
+    g_strstrip (query);
+    if (*query == '\0')
+    {
+        g_free (query);
+        return G_SOURCE_REMOVE;
+    }
+    cached = g_hash_table_lookup (state->cache, query);
+    if (cached != NULL)
+    {
+        weather_city_search_fill (state, cached);
+        weather_city_search_popup_if_focused (state);
+        g_free (query);
+        return G_SOURCE_REMOVE;
+    }
+    weather_city_search_launch (state, query);
+    return G_SOURCE_REMOVE;
+}
+
+/* 回车：立即检索当前文本并弹出候选下拉（缓存在先时同步弹出） */
+static void
+weather_city_search_activate (GtkEntry *entry, gpointer user_data)
+{
+    WeatherCitySearch *state = user_data;
+    const gchar *text;
+    gchar *query;
+    GPtrArray *cached;
+
+    (void) entry;
+    if (state->destroyed)
+        return;
+    text = gtk_entry_get_text (state->entry);
+    query = g_strdup (text != NULL ? text : "");
+    g_strstrip (query);
+    if (*query == '\0')
+    {
+        g_free (query);
+        return;
+    }
+    cached = g_hash_table_lookup (state->cache, query);
+    if (cached != NULL)
+    {
+        if (state->debounce_id != 0)
+        {
+            g_source_remove (state->debounce_id);
+            state->debounce_id = 0;
+        }
+        weather_city_search_fill (state, cached);
+        weather_city_search_popup_if_focused (state);
+        g_free (query);
+        return;
+    }
+    weather_city_search_launch (state, query);
+}
+
+static void
+weather_city_cancel_pending (WeatherCitySearch *state)
+{
+    if (state->debounce_id != 0)
+    {
+        g_source_remove (state->debounce_id);
+        state->debounce_id = 0;
+    }
+    if (state->cancellable != NULL)
+    {
+        g_cancellable_cancel (state->cancellable);
+        g_clear_object (&state->cancellable);
+    }
+    state->generation++;
+}
+
+static void
+weather_city_entry_changed (GtkEditable *editable, gpointer user_data)
+{
+    WeatherCitySearch *state = user_data;
+    const gchar *text;
+    const gchar *active_id;
+    gboolean selection = FALSE;
+
+    (void) editable;
+    if (state->destroyed || state->populating)
+        return;
+    text = gtk_entry_get_text (state->entry);
+    active_id = gtk_combo_box_get_active_id (GTK_COMBO_BOX (state->combo));
+    if (active_id != NULL)
+    {
+        gchar *active_text = gtk_combo_box_text_get_active_text (
+            GTK_COMBO_BOX_TEXT (state->combo));
+
+        if (g_strcmp0 (active_text, text) == 0)
+            selection = TRUE;
+        g_free (active_text);
+    }
+    if (selection)
+        return;                 /* 点选候选：由 combo changed 写入名称+ID */
+    if (active_id != NULL)
+    {
+        /* 手动编辑后清掉旧选中项（重选同一候选仍能触发 changed） */
+        state->populating = TRUE;
+        gtk_combo_box_set_active (GTK_COMBO_BOX (state->combo), -1);
+        state->populating = FALSE;
+    }
+    g_object_set (G_OBJECT (state->store), "weather-city",
+                  text != NULL ? text : "", "weather-city-id", "", NULL);
+    weather_city_cancel_pending (state);
+    if (text != NULL)
+    {
+        gchar *trimmed = g_strdup (text);
+
+        g_strstrip (trimmed);
+        if (*trimmed != '\0')
+            state->debounce_id = g_timeout_add (
+                WEATHER_CITY_SEARCH_DEBOUNCE_MS,
+                weather_city_search_timeout, state);
+        g_free (trimmed);
+    }
+}
+
+static void
+weather_city_combo_changed (GtkComboBox *combo, gpointer user_data)
+{
+    WeatherCitySearch *state = user_data;
+    const gchar *id;
+    gchar *text;
+
+    if (state->destroyed || state->populating)
+        return;
+    id = gtk_combo_box_get_active_id (combo);
+    if (id == NULL)
+        return;
+    weather_city_cancel_pending (state);
+    text = gtk_combo_box_text_get_active_text (GTK_COMBO_BOX_TEXT (combo));
+    g_object_set (G_OBJECT (state->store), "weather-city",
+                  text != NULL ? text : "", "weather-city-id", id, NULL);
+    g_free (text);
+}
+
+static void
+weather_city_search_destroyed (GtkWidget *widget, gpointer user_data)
+{
+    WeatherCitySearch *state = user_data;
+
+    (void) widget;
+    state->destroyed = TRUE;
+    weather_city_cancel_pending (state);
+}
+
+static void
+weather_city_search_free (gpointer data)
+{
+    WeatherCitySearch *state = data;
+
+    weather_city_cancel_pending (state);
+    g_hash_table_unref (state->cache);
+    g_slice_free (WeatherCitySearch, state);
+}
+
+static void
+weather_city_search_init (GtkWidget *combo, GtkWidget *entry,
+                          CalSettingsStore *store)
+{
+    WeatherCitySearch *state = g_slice_new0 (WeatherCitySearch);
+    const gchar *initial = cal_settings_store_get_weather_city (store);
+
+    state->combo = combo;
+    state->entry = GTK_ENTRY (entry);
+    state->store = store;
+    state->cache = g_hash_table_new_full (
+        g_str_hash, g_str_equal, g_free, (GDestroyNotify) g_ptr_array_unref);
+    g_object_set_data_full (G_OBJECT (combo), "cal-weather-city-search",
+                            state, weather_city_search_free);
+    g_signal_connect (G_OBJECT (combo), "destroy",
+                      G_CALLBACK (weather_city_search_destroyed), state);
+    /* 初始文本先回填再接线，避免触发搜索/清空 ID */
+    gtk_entry_set_text (GTK_ENTRY (entry), initial != NULL ? initial : "");
+    g_signal_connect (G_OBJECT (entry), "changed",
+                      G_CALLBACK (weather_city_entry_changed), state);
+    g_signal_connect (G_OBJECT (entry), "activate",
+                      G_CALLBACK (weather_city_search_activate), state);
+    g_signal_connect (G_OBJECT (combo), "changed",
+                      G_CALLBACK (weather_city_combo_changed), state);
 }
 
 /* 年月标签格式改版为 format-row 双态（验收调整批次 F3/F4：默认 "%Y %B"，
@@ -755,8 +1076,8 @@ cal_settings_dialog_weather_city_changed (GtkEditable *entry,
 /* ── 弹窗布局区块（阶段 10：双列表合并单树 + 4 段组序，design.md §3.19）── */
 /* 段序 = 左栏启用 → 右栏启用 → 左栏停用 → 右栏停用（启用为主分组、栏别
  * 次级；用户定夺：启用模块优先关注）；停用模块保留栏别（重新启用回到
- * 原栏）；天气模块已实装（2026-11-21：默认不勾选不出现在弹窗，勾选后
- * 显示占位文本，实况渲染待天气功能实现）。 */
+ * 原栏）；天气模块（2026-12-22 weather.com.cn 实装）默认不勾选不出现在
+ * 弹窗，勾选后按设置拉取并显示天气。 */
 
 static void cal_settings_dialog_layout_commit (CalLayoutState *state);
 static void cal_settings_dialog_layout_buttons_update (CalLayoutState *state);
@@ -1572,10 +1893,10 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
             gtk_grid_attach (GTK_GRID (grid), block, 0, 22, 4, 1);
     }
 
-    /* ⑦ 天气（2026-11-21 新增）：天气功能未实现，设置先行持久化——
-     * 天气源 = 预置公开源下拉（Open-Meteo/wttr.in，id 持久化，用户定
-     * 夺）；城市 = 可输入下拉框（自由输入无候选，后续接天气源地理编
-     * 码再加候选与校验）；两者暂不参与任何渲染 */
+    /* ⑦ 天气（2026-12-22 weather.com.cn 实装）——天气源 = 下拉（中国
+     * 天气网默认，移除 CMA；Open-Meteo/wttr.in 保留作后续实现占位）；
+     * 城市 = 可输入下拉框，输入防抖调 toy1 搜索候选，点选保存名称与
+     * 9/12 位位置 ID。 */
     {
         GtkWidget *hdr = cal_settings_dialog_section_header (_ ("Weather"));
         GtkWidget *spacer = gtk_label_new (NULL);
@@ -1590,14 +1911,16 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
         gtk_grid_attach (GTK_GRID (grid), spacer, 0, 23, 4, 1);
         gtk_grid_attach (GTK_GRID (grid), hdr, 0, 24, 4, 1);
 
-        /* 天气源：col 1 文案 + col 2-3 下拉（预置公开源，id 持久化；
-         * CMA = 中国气象局，用户定夺列首位并作默认） */
+        /* 天气源：col 1 文案 + col 2-3 下拉（id 持久化；中国天气网作
+         * 默认，Open-Meteo/wttr.in 保留为后续天气源实现占位） */
         gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (source_combo),
-                                   "cma", "CMA");
+                                   CAL_WEATHER_SOURCE_DEFAULT,
+                                   _ ("China Weather Network"));
         gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (source_combo),
-                                   "open-meteo", "Open-Meteo");
+                                   CAL_WEATHER_SOURCE_OPEN_METEO,
+                                   "Open-Meteo");
         gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (source_combo),
-                                   "wttr-in", "wttr.in");
+                                   CAL_WEATHER_SOURCE_WTTR, "wttr.in");
         if (!gtk_combo_box_set_active_id (
                 GTK_COMBO_BOX (source_combo),
                 cal_settings_store_get_weather_source (dialog->store)))
@@ -1610,13 +1933,9 @@ cal_settings_dialog_new (XfcePanelPlugin *plugin,
         gtk_widget_set_hexpand (source_combo, TRUE);
         gtk_grid_attach (GTK_GRID (grid), source_combo, 2, 25, 2, 1);
 
-        /* 城市：可输入下拉框（has_entry，暂无候选），文本即时持久化 */
+        /* 城市：可输入下拉框（has_entry）；候选由 toy1 检索填充 */
         city_entry = gtk_bin_get_child (GTK_BIN (city_combo));
-        gtk_entry_set_text (GTK_ENTRY (city_entry),
-                            cal_settings_store_get_weather_city (dialog->store));
-        g_signal_connect (G_OBJECT (city_entry), "changed",
-                          G_CALLBACK (cal_settings_dialog_weather_city_changed),
-                          dialog);
+        weather_city_search_init (city_combo, city_entry, dialog->store);
         gtk_widget_set_halign (city_label, GTK_ALIGN_START);
         gtk_grid_attach (GTK_GRID (grid), city_label, 1, 26, 1, 1);
         gtk_widget_set_hexpand (city_combo, TRUE);

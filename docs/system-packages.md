@@ -52,6 +52,10 @@ sudo apt autoremove -y
 | libxfce4ui-2-0 | libxfce4ui-2-dev | 系统已有 | 4.20.2-2 |
 | libxfconf-0-3 | libxfconf-0-dev | 系统已有 | 4.20.0-2 |
 | libbz2-1.0 | libbz2-dev | 系统已有（本次对齐降级，见变更历史） | 1.0.8-6build2（auto） |
+| glib-networking | （无独立开发包，Debian 包名同） | 系统已有（GIO TLS 后端；2026-12-22 天气功能 weather.com.cn HTTPS 需要） | 2.90.0-2 |
+
+
+> **2026-12-22 天气功能追加说明**：不新增开发包/系统安装。HTTPS 请求经既有 `gio-2.0` + `glib-networking`（GIO 内置 TLS）实现；上表 `glib-networking` 为本机系统已有运行时（`dpkg-query` 核对版本 2.90.0-2），未改动包标记或安装状态。
 
 ## ③ 自动带入的依赖（安装事务中的传递依赖）
 

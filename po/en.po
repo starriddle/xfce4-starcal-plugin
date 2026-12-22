@@ -264,3 +264,22 @@ msgstr ""
 #: features/worldclock/worldclock-settings.c:803
 msgid "Clock format:"
 msgstr ""
+#: panel-plugin/settings-dialog.c
+msgid "China Weather Network"
+msgstr ""
+
+#: features/weather/weather-module.c
+msgid "This weather source is not implemented yet"
+msgstr ""
+
+#: features/weather/weather-module.c
+msgid "Set a city in settings"
+msgstr ""
+
+#: features/weather/weather-module.c
+msgid "Loading weather…"
+msgstr ""
+
+#: features/weather/weather-module.c
+msgid "Unable to fetch weather"
+msgstr ""

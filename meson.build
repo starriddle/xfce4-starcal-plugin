@@ -19,8 +19,9 @@ xfconf_dep = dependency('libxfconf-0', version: '>= 4.20.0')
 # （批次 G：ICU 全面移除——年表改由 tools/gen-lunar-table.py 从寿星算法生成，
 # 运行时与传统历法不再有任何 ICU 依赖）
 glib_dep = dependency('glib-2.0')
+gio_dep = dependency('gio-2.0')
 
-plugin_deps = [gtk_dep, panel_dep, ui_dep, xfconf_dep]
+plugin_deps = [gtk_dep, panel_dep, ui_dep, xfconf_dep, gio_dep]
 
 prefix = get_option('prefix')
 plugin_libdir = join_paths(prefix, get_option('libdir'), 'xfce4', 'panel', 'plugins')
@@ -89,6 +90,9 @@ plugin_sources = files(
     'features/worldclock/worldclock.c',
     'features/worldclock/worldclock-module.c',
     'features/worldclock/worldclock-settings.c',
+    'features/weather/weather.c',
+    'features/weather/weather-http.c',
+    'features/weather/weather-module.c',
 )
 
 shared_module(
@@ -155,6 +159,9 @@ test_popup_ui = executable(
         'features/worldclock/worldclock.c',
         'features/worldclock/worldclock-module.c',
         'features/worldclock/worldclock-settings.c',
+        'features/weather/weather.c',
+        'features/weather/weather-http.c',
+        'features/weather/weather-module.c',
     ],
     include_directories: inc,
     dependencies: plugin_deps + [glib_dep],
@@ -178,6 +185,20 @@ test_worldclock = executable(
     install: false,
 )
 test('worldclock', test_worldclock)
+
+# 天气数据层与 HTTP 解析离线单测（weather.com.cn；不联网）
+test_weather = executable(
+    'test-weather',
+    [
+        'tests/test-weather.c',
+        'features/weather/weather.c',
+        'features/weather/weather-http.c',
+    ],
+    include_directories: inc,
+    dependencies: [glib_dep, gio_dep],
+    install: false,
+)
+test('weather', test_weather)
 
 # 节气数据测试（阶段 5 批次 A）：官方数据文件锚点/计数/间隔/副行
 test_solar_terms = executable(

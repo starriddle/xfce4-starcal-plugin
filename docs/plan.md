@@ -516,6 +516,15 @@ A（mv+测试拆分+env 接缝）/术语统一/批次 C（默认停用语义）/
 - [x] 人工验收（docs/manual-test-checklist-stage10.md〔**已冻结**〕）：全部通过
 - 验证清单：docs/manual-test-checklist-stage10.md〔**已冻结**〕
 
+### 天气功能（2026-12-22 weather.com.cn 实装）
+
+- [x] 数据层 `features/weather/weather-http.{h,c}`（GIO 内置 TLS，零新依赖；零警告）
+- [x] 数据层 `features/weather/weather.{h,c}`（toy1 检索 + 9 位城市 sk_2d/dingzhi + 12 位乡镇页面 forecast_default；离线单测 test-weather 7 用例）
+- [x] 弹窗模块 `features/weather/weather-module.{h,c}`（feature provider 注册；两行展示/状态文案/15 分钟缓存刷新/显隐取消与迟滞保护）
+- [x] 设置：天气源移除 CMA、加入中国天气网默认（open-meteo/wttr-in 占位保留）；城市搜索候选下拉（防抖 600ms + 会话缓存 + 9/12 位 ID 持久化 `/weather-city-id`）
+- [x] 文档与翻译：design.md 天气板块/§3.6/§3.19、user-manual.md §8 与速查表、system-packages.md glib-networking 运行时依赖、po/POTFILES + zh_CN/en
+- [x] 构建零警告 + meson test 6/6（新增 weather 套件；popup-ui 补天气模块用例）
+
 ## 5. 验证清单
 
 > **人工验证清单命名约定（2026-11-07）**：每个阶段一份

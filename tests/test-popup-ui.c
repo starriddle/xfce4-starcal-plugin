@@ -825,6 +825,55 @@ test_week_number_column (void)
     g_object_unref (store);
 }
 
+/* 天气模块（2026-12-22）：注册/provider 默认不出现；store 默认源/新
+ * 键；空城市与未实现源不触发网络、set_active 幂等 */
+static void
+test_weather_module (void)
+{
+    CalSettingsStore *store;
+    GtkWidget *paned, *lbox, *rbox;
+    const CalPopupModule * const *mods;
+    gsize n = 0, i;
+    gboolean found = FALSE;
+
+    mods = cal_popup_modules_get_registered (&n);
+    for (i = 0; i < n; i++)
+        if (mods[i] != NULL && g_strcmp0 (mods[i]->module_id, "weather") == 0)
+        {
+            found = TRUE;
+            CHECK (mods[i]->default_enabled == FALSE);
+        }
+    CHECK (found);
+
+    store = g_object_new (CAL_TYPE_SETTINGS_STORE, NULL);
+    CHECK (g_strcmp0 (cal_settings_store_get_weather_source (store),
+                      "weather-com-cn") == 0);
+    CHECK (g_strcmp0 (cal_settings_store_get_weather_city (store), "") == 0);
+    CHECK (g_strcmp0 (cal_settings_store_get_weather_city_id (store), "") == 0);
+    g_object_set (store, "weather-city", "乌镇镇 · 桐乡 · 浙江",
+                  "weather-city-id", "101210304010", NULL);
+    CHECK (g_strcmp0 (cal_settings_store_get_weather_city_id (store),
+                      "101210304010") == 0);
+
+    /* 预留未实现源：弹窗显示占位，不触发网络 */
+    g_object_set (store, "weather-source", "open-meteo",
+                  "weather-city", "", "weather-city-id", "", NULL);
+    paned = cal_popup_modules_build_panel (store, "R|weather|1", &lbox, &rbox);
+    CHECK (column_module_count (GTK_BOX (rbox)) >= 1);
+    cal_popup_modules_set_active_all (paned, TRUE);
+    cal_popup_modules_set_active_all (paned, TRUE);
+    cal_popup_modules_set_active_all (paned, FALSE);
+    g_object_unref (paned);
+
+    /* 中国天气网 + 空城市：未设置城市分支，不联网 */
+    g_object_set (store, "weather-source", "weather-com-cn", NULL);
+    paned = cal_popup_modules_build_panel (store, "R|weather|1", &lbox, &rbox);
+    cal_popup_modules_set_active_all (paned, TRUE);
+    cal_popup_modules_set_active_all (paned, FALSE);
+    g_object_unref (paned);
+    g_object_unref (store);
+}
+
 int
 main (int argc, char *argv[])
 {
@@ -890,6 +939,7 @@ main (int argc, char *argv[])
         test_traditional_settings_block ();
         test_traditional_calendar_row ();
         test_lunar_detail_format ();
+        test_weather_module ();
 
         if (show)
         {

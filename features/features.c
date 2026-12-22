@@ -8,12 +8,13 @@
 #include "feature-provider.h"
 #include "features/traditional/traditional.h"
 #include "features/worldclock/worldclock-module.h"
+#include "features/weather/weather-module.h"
 
 const CalFeature * const *
 cal_features_get_all (gsize *n)
 {
-    /* 阶段 3 批次 B 注册 traditional；阶段 4 批次 B 追加 worldclock。
-     * 数组 NULL 结尾，尾部空位供后续功能（天气/日程等）追加 */
+    /* 阶段 3 批次 B 注册 traditional；阶段 4 批次 B 追加 worldclock；
+     * 2026-12-22 追加 weather（弹窗天气模块）。数组 NULL 结尾 */
     static const CalFeature *features[] = { NULL, NULL, NULL };
     static gsize initialized = 0;
 
@@ -21,10 +22,11 @@ cal_features_get_all (gsize *n)
     {
         features[0] = cal_feature_traditional ();
         features[1] = cal_feature_worldclock ();
+        features[2] = cal_feature_weather ();
         g_once_init_leave (&initialized, 1);
     }
 
     if (n != NULL)
-        *n = 2;
+        *n = 3;
     return features;
 }

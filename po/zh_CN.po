@@ -264,3 +264,22 @@ msgstr "每行城市数："
 #: features/worldclock/worldclock-settings.c:803
 msgid "Clock format:"
 msgstr "时钟格式："
+#: panel-plugin/settings-dialog.c
+msgid "China Weather Network"
+msgstr "中国天气网"
+
+#: features/weather/weather-module.c
+msgid "This weather source is not implemented yet"
+msgstr "该天气源尚未实现"
+
+#: features/weather/weather-module.c
+msgid "Set a city in settings"
+msgstr "请在设置中选择城市"
+
+#: features/weather/weather-module.c
+msgid "Loading weather…"
+msgstr "正在获取天气…"
+
+#: features/weather/weather-module.c
+msgid "Unable to fetch weather"
+msgstr "天气获取失败"

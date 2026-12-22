@@ -102,7 +102,7 @@ xfce4-starcal-plugin/
 ### 3.5 弹窗日历（calendar-window）——两栏模块化面板
 - 窗口：`GtkWindow`（popup 式），内容为**左右两栏、栏内上下堆叠的模块面板**（用户要求，见 §3.19）：
   - **左栏默认**：月历模块（6×7 网格，§3.14）；
-  - **右栏默认**（自上而下，2026-11-08 用户定稿）：世界时间（§3.20）→ 日期详情（公历+星期 / 传统历法，合并模块 date-detail）→ 节日信息 → （未实现占位：天气……）。
+  - **右栏默认**（自上而下，2026-11-08 用户定稿）：世界时间（§3.20）→ 日期详情（公历+星期 / 传统历法 / 节日命中行，合并模块 date-detail）；天气模块（R:2）默认不出现，需在弹窗布局勾选（§3.26）。
   - 弹窗定位（2026-11-07 批次 O 定稿）：手工计算——以面板
     `xfce_panel_plugin_position_widget` 结果为基线，水平中点对齐按钮中点
     并夹取屏幕边界；`popup_window()` 返回后同步定位（首次弹出无闪位），
@@ -142,9 +142,9 @@ struct _CalFeature
 };
 ```
 - **模块来源**：核心贡献 2 个（`month-grid` 左 0、`date-detail` 右 1——2026-11-07 批次 I 由 gregorian-detail+traditional-detail 合并）；阶段 4 worldclock 贡献 `world-clock`（右 0，§3.20）；traditional 原贡献 `festival-info`（右 2）——**阶段 7 批次 E（2026-11-14）撤销并并入 date-detail**（节日命中行），框架保留多模块扩展位。
-- 注册表：`features/features.c`（阶段 3 注册 traditional，阶段 4 追加 worldclock）。
+- 注册表：`features/features.c`（阶段 3 注册 traditional，阶段 4 追加 worldclock，2026-12-22 追加 weather）。
 - 核心只认接口：弹窗按布局把各模块 widget 装入左右两栏；网格选中日/翻月变化 → 依次调用各模块 `update`。
-- 新功能 = 新增子目录实现接口（含模块表）+ 注册一行，不修改核心；**未来天气/日程等即新 provider + 新 module_id**。
+- 新功能 = 新增子目录实现接口（含模块表）+ 注册一行，不修改核心；**天气为首个按此模式接入的 provider + 新 module_id（§3.26）**，后续日程等同理。
 
 ### 3.7 设置存储（xfconf）
 - **Channel（2026-11-08 起迁移，用户确认）**：面板标准频道 `xfce4-panel`（内置插件同款，clock.c 经 `panel_properties_bind` 亦写此频道）——store 以 `xfconf_channel_new_with_property_base ("xfce4-panel", xfce_panel_plugin_get_property_base (plugin))` 绑定 `/plugins/plugin-N/` 子树。**迁移动机 = 用户需求"从面板移除日历后清除对应实例配置，重新添加使用默认设置"**：面板移除插件时对自身频道 `/plugins/plugin-N` 递归 reset（`panel-application.c` `panel_application_plugin_delete_config`，含字符串数组）并删 rc 文件——专属频道 `xfce4-calendar-plugin` 不在面板清理范围（弃用；存量配置不迁移，用户重新自定义一次，与新增实例行为一致）。面板正常退出/重启不走此路径，设置照常保留（阶段 1–3 手测已实证）。
@@ -169,7 +169,7 @@ struct _CalFeature
   - **"传统历法"区块（provider 贡献）**：**单个下拉合并开关与选择**（用户要求）——批次 G（2026-11-14）起历法仅"农历（内置）"一项（ICU 后端移除，多历法扩展位保留）；
   - **节日选择列表**：类别顺序上移/下移，实时写 xfconf（农历日名兜底项不进列表）；
   - **"周起始"**：周一/周日下拉（2026-11-21 收窄为周日/周一两项）。
-- 阶段 4 追加：**"世界时间"区块（provider 贡献，§3.20）**——三列列表（名称/IANA 时区/UTC 偏移量）+ 符号按钮（添加 +、删除 −、上移 ↑、下移 ↓）+ 添加对话框（名称 / 区域+城市双下拉：手输仅筛选、点选候选确定 / UTC 只读行）；**"日历布局"区块改造（§3.19 v2）**——每行加显示复选框（未勾选 = 弹窗不构建该模块、不刷新），未实现模块（天气）占位置灰不可勾选。
+- 阶段 4 追加：**"世界时间"区块（provider 贡献，§3.20）**——三列列表（名称/IANA 时区/UTC 偏移量）+ 符号按钮（添加 +、删除 −、上移 ↑、下移 ↓）+ 添加对话框（名称 / 区域+城市双下拉：手输仅筛选、点选候选确定 / UTC 只读行）；**"日历布局"区块改造（§3.19 v2）**——每行加显示复选框（未勾选 = 弹窗不构建该模块、不刷新），未实现模块（天气）占位置灰不可勾选（历史机制，2026-11-21 已退役——天气转为正常可勾选模块）。
 - 所有控件改动立即写入 SettingsStore（即时生效），对话框无独立确定/取消回滚语义（与面板插件惯例一致）。
 - **生命周期（方案 A：关闭即销毁，用户确认）**：所有者把指针槽位（`&plugin->dialog`）交给对话框对象；GTK 任意销毁路径（关闭按钮/标题栏 ×/所有者主动 destroy）统一汇入 destroy 回调——**先回置 `*owner = NULL` 再释放自身**，顺序与单次释放由单点回调保证。所有者侧 free_data 仅经 `cal_settings_dialog_free` → `gtk_widget_destroy` 触发同一回调。
 
@@ -607,13 +607,13 @@ enable = false
 ### 3.19 弹窗两栏布局框架（阶段 3；用户要求）
 - **布局模型（阶段 4 升级 v2，2026-11-08）**：每个模块一项布局记录 `{module_id, column, order, enabled}`；持久化为 xfconf 字符串 `popup-layout`，编码 `L:<order>:<module_id>:<0|1>,...`（末位 = 显示开关；**严格四段式——2026-11-14 批次 W3 用户定夺去除旧三段式兼容：非法片段警告并忽略（片段级，合法片段照常生效），被拒片段的模块按默认位置追加，全部片段被拒 = 空布局 = 全模块默认布局，未发布无迁移负担**。**片段合法性 5 条件**（popup-modules.c 解析处，任一不满足即警告忽略该片段）：①冒号切分恰好 4 段（切分上限 4，多余冒号留在第 4 段）②第 1 段 = 单字符 `L`/`R` ③第 3 段模块 id 非空 ④第 4 段 = 单字符 `0`/`1` ⑤第 2 段 = 纯十进制整数且 0–999。**注意**：片段内空格即非法（如 `" L:…"` 第 1 段两字符）；模块 id 是否已注册**不在解析层校验**——格式合法但 id 未注册的片段静默放行、构建层忽略（前向兼容：老配置中的未来模块 id 升级后自动激活）），按 order 排序渲染（同 order 冲突时布局串内已列模块优先）；**未勾选模块保留原位置**（`:0`），重新勾选恢复原位。
 - **复选框语义（用户确认 2026-11-08：仅弹窗模块层）**：未勾选 = 弹窗不构建该模块、不刷新（world-clock 不建时钟）；对应设置区块保留可编辑；网格副行、节日数据加载等由各自设置控制，不受布局复选框影响。
-- **占位模块（未实现）**：布局列表静态追加未实现模块（当前仅 `weather`/天气信息）——**置灰、复选框不可勾选、不可移动、不写入布局串**；将来该模块注册后自动转为正常行（追加到 default 位置）。
+- **占位模块（已退役，2026-11-21）**：原未实现模块占位置灰机制随天气模块注册退役（`CalPopupModule.default_enabled=FALSE` 取代——未列入布局串时默认不出现、勾选后按默认位置出现；见 §3.26 天气板块）。
 - **前向兼容双向成立**：布局串中不存在的 module_id 被忽略（模块未注册时）；未出现在布局串中的已注册模块追加到其 `default_column/default_order` 位置——用户不调整也能看到新模块。
 - **弹窗构建**：左右两个 GtkBox 装入 GtkPaned；按布局解析结果把**已勾选**模块 `create()` 的 widget 依序装箱；网格选中日/翻月 → 广播各模块 `update()`。
 - **调整 UI（v2）**（设置对话框"日历布局"区块）：左/右两个模块列表，每行 = **显示复选框 + 模块显示名**；四按钮 上移/下移/左移/右移（换栏），实时写 xfconf；**弹窗内直接拖拽**列为后续增强。
 - ~~分隔条位置按实例持久化~~（2026-11-07 起禁拖废弃，两栏恒等宽；
   `paned-position` 设置键保留但不再读取）。
-- 默认布局（批次 E 更新，2026-11-14）：`L:0:month-grid`；`R:0:world-clock, R:1:date-detail`（festival-info 板块并入 date-detail 后撤销；占位 weather 置灰显示在右栏列表末尾）。
+- 默认布局（批次 E 更新，2026-11-14）：`L:0:month-grid`；`R:0:world-clock, R:1:date-detail`（festival-info 板块并入 date-detail 后撤销；天气模块默认不启用（`default_enabled=FALSE`），勾选后显示于右栏 R:2）。
 - **date-detail 模块**（核心，右栏第 2 块）：公历行 + 农历行 + **节日命中行（批次 E 并入，原 festival-info 板块撤销）**——公历行 `{%x} {%A}`（无前缀，批次 I 终稿）、农历行 `{历法显示名}・干支年（生肖）年，月名（大/小），日名（日干支）`（§3.22 U-4/批次 E/H；**建X 段 2026-11-29 用户定夺移除，批次 F2**；2026-12-21 起按历法格式模板渲染，默认格式见 §3.23）、节日行 = 当天命中的所有类型条目逐行列出（节日选择列表同样生效，无命中留白）；**不含当下时间**（2026-11-07 批次 I 合并而来，时间展示移交 §3.20 世界时间模块）。
 - **festival-info 模块**（traditional，右栏，原 `special-days`）：选中日命中的所有类别条目逐行列出（带类别标注），无命中显示"—"。
 
@@ -843,7 +843,7 @@ enable = false
 
 **节日板块更名（2026-11-21 用户定夺）**："节日选择" → "节日"（msgid "Festival selection" → "Festival"，zh 节日；板块内容不变）。
 
-**天气板块（2026-11-21 新增，置于节日之后）**：天气功能未实现，设置先行持久化。**下拉框滚轮语义（2026-11-21 用户定夺，全对话框统一）**：悬浮下拉框滚轮不再切换选项（GtkComboBox 默认行为）而是滚动设置页——scroll-event 实例处理器先于类闭包拦截并驱动祖先滚动窗纵向步进（下拉列表打开时走弹出窗口不受影响），装配完成后深度遍历为全部下拉框接线（`/weather-source`/`/weather-city` 暂无消费方）。**弹窗 weather 模块已实装（同日）**：注册为常规模块（右栏 R:2，title msgid "Weather" 与板块标题同串），内容暂为占位文本（实况拉取与渲染待天气功能实现，届时消费天气源/城市设置）；**默认不出现在弹窗**——`CalPopupModule` 新增 `default_enabled` 字段（未列入布局串时的初始启用态：常规模块 TRUE 按默认栏别出现、天气 FALSE 需在布局列表勾选），布局列表占位行机制（置灰不可选不落盘）整体退役，天气以可勾选正常行出现。两行同统一网格列语义（col 1 文案 / col 2-3 控件）：**天气源**（`/weather-source`，下拉预置公开源 CMA（id `cma`，中国气象局，**列首位并作默认**，2026-11-21 用户定夺）/ Open-Meteo（id `open-meteo`）/ wttr.in（id `wttr-in`），id 持久化，源列表后续实现天气功能时增删）；**城市**（`/weather-city`，可输入下拉框 `gtk_combo_box_text_new_with_entry`，**自由输入无候选**——天气城市无系统现成表，后续接天气源地理编码再加候选与校验，用户定夺）。
+**天气板块（2026-12-22 weather.com.cn 实装，置于节日之后）**：**下拉框滚轮语义（2026-11-21 用户定夺，全对话框统一）**：悬浮下拉框滚轮不再切换选项（GtkComboBox 默认行为）而是滚动设置页——scroll-event 实例处理器先于类闭包拦截并驱动祖先滚动窗纵向步进（下拉列表打开时走弹出窗口不受影响），装配完成后深度遍历为全部下拉框接线（含天气源/城市下拉）。**天气源**（`/weather-source`）：下拉 = 中国天气网（id `weather-com-cn`，默认，msgid `China Weather Network` / zh 中国天气网；2026-12-22 用户定夺移除 CMA）/ Open-Meteo（`open-meteo`）/ wttr.in（`wttr-in`）——后两者保留作后续天气源实现占位，选中时弹窗天气模块显示“该天气源尚未实现”；存量未知/旧值 `cma` 回退 weather.com.cn。**城市**（`/weather-city` + `/weather-city-id`）：可输入下拉框；输入防抖 600ms 异步调 toy1 搜索并填充候选（显示“名称 · 上级 · 省份”，会话内缓存；回车立即检索并弹出候选下拉），点选候选写入城市显示串与 9/12 位数字 ID；手动编辑清空 ID 并重新防抖检索；拉取时 ID 为空则按城市文本检索（精确同名优先，否则首个合法 9/12 位候选）。**接口（2026-12-22 实测）**：9 位城市/区县 → `https://d1.weather.com.cn/sk_2d/<id>.html?_=<ms>`（实况：温度/天气/风向风力/湿度）+ `https://d1.weather.com.cn/dingzhi/<id>.html?_=<ms>`（当日高低温/风回退），两接口需浏览器 User-Agent + `Referer: https://www.weather.com.cn/`；12 位乡镇 → `https://forecast.weather.com.cn/town/weather1dn/<id>.shtml` 页面内嵌 `forecast_default`（当前温度/天气/风/湿度/最高最低温；位置名取最后一个 `.areaSelect` 叶子），无需特殊请求头；检索 `https://toy1.weather.com.cn/search?cityname=<urlencoded>&callback=success_jsonpCallback&_=<ms>`（UTF-8 百分号编码，请求需带 `Referer: https://www.weather.com.cn/`；缺 Referer、缺回调/时间戳或查询串未编码时 toy1 常返回空 `()`/`callback()`，故 weather-http 以 `G_URI_FLAGS_ENCODED_QUERY` 保留编码、检索带回调与缓存破坏参数并缓存候选；返回 JSONP 风格 `callback([{"ref":"id~...~name~...~parent~...~province"}])`，过滤 `...A` 景区等非 9/12 位纯数字 ID，位置为城市时乡镇字段以城市名填充故显示串按名/上级/省份去重）。**HTTP**：`features/weather/weather-http.c` 基于既有 `gio-2.0` + `glib-networking`（GIO 内置 TLS，零新依赖；运行时依赖 glib-networking）实现同步 GET（浏览器 UA、可选 Referer、15s 超时、最多 3 次重定向、Content-Length/chunked、4MB 上限、不压缩）；`weather.c` 用 GTask 工作线程异步包装，不阻塞主循环、无常驻轮询线程。**弹窗 weather 模块**（`features/weather/weather-module.c`，feature provider 注册；`module_id="weather"`、title msgid "Weather"、右栏 R:2、`default_enabled=FALSE` 需在布局列表勾选）：三行显示：`位置（更新时间）`（位置按设置城市信息：乡镇・城市・省份，无乡镇则 城市・省份，候选中点分隔 ` · ` 展示时转 `・`；更新时间取 sk_2d/forecast_default 的 time 字段）/ `天气实况：{天气}・{当前温度}・湿度{湿度%}・{风向风力}`（城市实况取自 sk_2d，乡镇取自 forecast_default）/ `天气预报：{天气}・{最高温度} ~ {最低温度}・{风向风力}`（城市预报取自 dingzhi；乡镇取自 forecast_default，无预报天气与预报风向风力字段故仅显示高低温范围）；状态文案 = 未设置城市 / 该天气源尚未实现 / 正在获取天气… / 天气获取失败；`set_active(TRUE)` 启动 15 分钟刷新定时器并按 15 分钟缓存过期策略拉取，`set_active(FALSE)` 取消在途请求/移除定时器/保留缓存；源/城市/城市 ID 变化清缓存并刷新；异步回调持内容部件引用并以代数 + destroyed 标志丢弃过期/销毁结果。旧占位实现与 `popup-modules.c` 内硬编码天气模块已移除。
 
 **弹窗字体（`/popup-font` + `/popup-font-enabled`）**：设置行在弹窗布局板块第一行（未勾选 = 系统默认字体和大小）。应用 = 每实例 `GtkCssProvider` 挂弹窗窗口自身 StyleContext（后代级联、多实例互不干扰；未启用载入空规则整体回退主题）：`#calendar-popup` = 基准字体/字号（family/size/style/weight 按需，非默认才写 style/weight）；`.cal-big` = 基准 **+2**（年月标签、今日按钮，calendar-grid 加类，未启用时无匹配规则 = 主题默认）；`.cal-sub` = 基准 **−2**（特异性压过静态表 80% 规则）。字号取 Pango 描述串（点数 → pt、绝对尺寸 → px）。没有特别说明的弹窗文本一律基准字号（含选择器 popover 等后代）。
 

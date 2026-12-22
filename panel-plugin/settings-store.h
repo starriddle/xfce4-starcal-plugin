@@ -61,9 +61,12 @@ G_DECLARE_FINAL_TYPE (CalSettingsStore, cal_settings_store, CAL, SETTINGS_STORE,
  *                                     段3 原样、段2 展开），校验报错见
  *                                     festival_format_error）
  * /festival-format-mode string default 节日格式来源
- * /weather-source      string  open-meteo 天气源 id（open-meteo|wttr-in；
- *                                     天气功能未实现，设置先行）
- * /weather-city        string  ""     天气城市自由文本（可输入下拉框，无候选）
+ * /weather-source      string  weather-com-cn 天气源 id（weather-com-cn
+ *                                     中国天气网，默认；open-meteo/wttr-in
+ *                                     为预留选项暂未实现）
+ * /weather-city        string  ""     天气城市文本（候选显示串或自由输入）
+ * /weather-city-id     string  ""     已选/解析出的 9/12 位位置 ID（空 =
+ *                                     拉取时按城市文本检索解析）
  * /worldclock-cities   string  ""     世界时钟城市（统一编码：`名称|时区|1/0`
  *                                     元素 \n 分隔；启用组在前、停用组在后）
  * /worldclock-per-row  int     1      世界时钟每行城市数 1|2
@@ -238,13 +241,16 @@ cal_settings_store_get_default_festival_format (void);
 gchar *
 cal_settings_store_festival_format_error (const gchar *fmt);
 
-/* ── 天气板块（2026-11-21）：天气功能未实现，设置先行持久化 ────── */
+/* ── 天气板块（2026-12-22：weather.com.cn 实装） ───────────────── */
 
 const gchar *
 cal_settings_store_get_weather_source (CalSettingsStore *store);
 
 const gchar *
 cal_settings_store_get_weather_city (CalSettingsStore *store);
+
+const gchar *
+cal_settings_store_get_weather_city_id (CalSettingsStore *store);
 
 /* ── 节日选择（统一编码，design.md §3.15） ─────────────────────── */
 

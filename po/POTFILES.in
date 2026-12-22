@@ -14,3 +14,4 @@ features/traditional/chinese-lunar.c
 features/traditional/traditional.c
 features/worldclock/worldclock-module.c
 features/worldclock/worldclock-settings.c
+features/weather/weather-module.c

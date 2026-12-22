@@ -5,6 +5,8 @@
 
 #include "settings-store.h"
 
+#include "features/weather/weather.h"
+
 #include <string.h>
 
 #include <glib/gi18n.h>
@@ -36,6 +38,7 @@
 #define XFCONF_PROP_FESTIVAL_FORMAT_MODE "/festival-format-mode"
 #define XFCONF_PROP_WEATHER_SOURCE   "/weather-source"
 #define XFCONF_PROP_WEATHER_CITY     "/weather-city"
+#define XFCONF_PROP_WEATHER_CITY_ID  "/weather-city-id"
 #define XFCONF_PROP_PANEL_FONT        "/panel-font"
 #define XFCONF_PROP_PANEL_FONT_ENABLED "/panel-font-enabled"
 #define XFCONF_PROP_POPUP_FONT        "/popup-font"
@@ -91,8 +94,9 @@ struct _CalSettingsStore
     gchar *calendar_format_mode;        /* "default" | "custom" */
     gchar *festival_format;     /* 日期详情节日格式自定义值（占位同上） */
     gchar *festival_format_mode;        /* "default" | "custom" */
-    gchar *weather_source;      /* 天气源 id（天气功能未实现，设置先行） */
-    gchar *weather_city;        /* 天气城市自由文本（可输入下拉框） */
+    gchar *weather_source;      /* 天气源 id（weather-com-cn|open-meteo|wttr-in） */
+    gchar *weather_city;        /* 天气城市文本（候选显示串或自由输入） */
+    gchar *weather_city_id;     /* 已选/解析出的 9/12 位位置 ID（空 = 待解析） */
     gchar *worldclock_cities;   /* 世界时钟城市串（统一编码，见 .h 总表；
                                  * 单字符串模式：字符串数组路径触发 xfconfd
                                  * "Got G_TYPE_STRV" 缺陷已弃用） */
@@ -143,6 +147,7 @@ enum
     PROP_FESTIVAL_FORMAT_MODE,
     PROP_WEATHER_SOURCE,
     PROP_WEATHER_CITY,
+    PROP_WEATHER_CITY_ID,
     N_PROPS
 };
 
@@ -166,6 +171,9 @@ cal_settings_store_finalize (GObject *object)
     g_clear_pointer (&store->worldclock_cities, g_free);
     g_clear_pointer (&store->panel_font, g_free);
     g_clear_pointer (&store->popup_font, g_free);
+    g_clear_pointer (&store->weather_source, g_free);
+    g_clear_pointer (&store->weather_city, g_free);
+    g_clear_pointer (&store->weather_city_id, g_free);
     g_clear_object (&store->channel);
 
     G_OBJECT_CLASS (cal_settings_store_parent_class)->finalize (object);
@@ -279,6 +287,10 @@ cal_settings_store_get_property (GObject *object,
 
         case PROP_WEATHER_CITY:
             g_value_set_string (value, store->weather_city);
+            break;
+
+        case PROP_WEATHER_CITY_ID:
+            g_value_set_string (value, store->weather_city_id);
             break;
 
         case PROP_PANEL_FONT:
@@ -447,6 +459,11 @@ cal_settings_store_set_property (GObject *object,
             store->weather_city = g_value_dup_string (value);
             break;
 
+        case PROP_WEATHER_CITY_ID:
+            g_clear_pointer (&store->weather_city_id, g_free);
+            store->weather_city_id = g_value_dup_string (value);
+            break;
+
         case PROP_PANEL_FONT:
             g_clear_pointer (&store->panel_font, g_free);
             store->panel_font = g_value_dup_string (value);
@@ -561,10 +578,14 @@ cal_settings_store_class_init (CalSettingsStoreClass *klass)
         g_param_spec_string ("festival-format-mode", NULL, NULL, MODE_DEFAULT,
                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
     cal_settings_store_props[PROP_WEATHER_SOURCE] =
-        g_param_spec_string ("weather-source", NULL, NULL, "cma",
+        g_param_spec_string ("weather-source", NULL, NULL,
+                             CAL_WEATHER_SOURCE_DEFAULT,
                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
     cal_settings_store_props[PROP_WEATHER_CITY] =
         g_param_spec_string ("weather-city", NULL, NULL, "",
+                             G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    cal_settings_store_props[PROP_WEATHER_CITY_ID] =
+        g_param_spec_string ("weather-city-id", NULL, NULL, "",
                              G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
     cal_settings_store_props[PROP_PANEL_FONT] =
         g_param_spec_string ("panel-font", NULL, NULL, "",
@@ -612,8 +633,9 @@ cal_settings_store_init (CalSettingsStore *store)
     store->calendar_format_mode = g_strdup (MODE_DEFAULT);
     store->festival_format = g_strdup ("");
     store->festival_format_mode = g_strdup (MODE_DEFAULT);
-    store->weather_source = g_strdup ("cma");
+    store->weather_source = g_strdup (CAL_WEATHER_SOURCE_DEFAULT);
     store->weather_city = g_strdup ("");
+    store->weather_city_id = g_strdup ("");
     store->worldclock_cities = g_strdup ("");
     store->worldclock_per_row = 1;
     store->worldclock_time_format = g_strdup ("");
@@ -715,6 +737,8 @@ cal_settings_store_new (XfcePanelPlugin *plugin)
                             G_TYPE_STRING, G_OBJECT (store), "weather-source");
     xfconf_g_property_bind (store->channel, XFCONF_PROP_WEATHER_CITY,
                             G_TYPE_STRING, G_OBJECT (store), "weather-city");
+    xfconf_g_property_bind (store->channel, XFCONF_PROP_WEATHER_CITY_ID,
+                            G_TYPE_STRING, G_OBJECT (store), "weather-city-id");
     xfconf_g_property_bind (store->channel, XFCONF_PROP_PANEL_FONT,
                             G_TYPE_STRING, G_OBJECT (store), "panel-font");
     xfconf_g_property_bind (store->channel, XFCONF_PROP_PANEL_FONT_ENABLED,
@@ -1288,12 +1312,13 @@ cal_settings_store_get_default_calendar_format (void)
     return DEFAULT_CALENDAR_FORMAT;
 }
 
-/* ── 天气板块（2026-11-21）：天气功能未实现，设置先行持久化 ────── */
+/* ── 天气板块（weather.com.cn 实装，2026-12-22） ───────────────── */
 
 const gchar *
 cal_settings_store_get_weather_source (CalSettingsStore *store)
 {
-    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), "cma");
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store),
+                          CAL_WEATHER_SOURCE_DEFAULT);
     return store->weather_source;
 }
 
@@ -1302,6 +1327,13 @@ cal_settings_store_get_weather_city (CalSettingsStore *store)
 {
     g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), "");
     return store->weather_city;
+}
+
+const gchar *
+cal_settings_store_get_weather_city_id (CalSettingsStore *store)
+{
+    g_return_val_if_fail (CAL_IS_SETTINGS_STORE (store), "");
+    return store->weather_city_id;
 }
 
 /* ── 节日选择（统一编码） ─────────────────────────────────────── */

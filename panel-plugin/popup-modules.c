@@ -292,51 +292,13 @@ static const CalPopupModule date_detail_module =
     TRUE,                   /* 常规模块：默认布局出现 */
 };
 
-/* ── 天气模块（2026-11-21 实装：布局列表勾选后显示于弹窗）──────────
- *    内容暂为占位文本（实况拉取与渲染待天气功能实现）；weather-source/
- *    weather-city 设置已持久化待消费。默认不出现（default_enabled
- *    FALSE——内置默认布局不含天气，勾选后才构建） */
-
-static GtkWidget *
-weather_create (CalSettingsStore *store)
-{
-    GtkWidget *label = gtk_label_new (_ ("Weather"));
-
-    (void) store;
-    gtk_widget_set_halign (label, GTK_ALIGN_START);
-    gtk_label_set_xalign (GTK_LABEL (label), 0.0);
-    return label;
-}
-
-static void
-weather_update (CalSettingsStore *store, GtkWidget *widget,
-                GDateTime *selected)
-{
-    /* 占位：实况拉取与渲染待天气功能实现（store 中的天气源/城市设置
-     * 届时在此消费） */
-    (void) store;
-    (void) widget;
-    (void) selected;
-}
-
-static const CalPopupModule weather_module =
-{
-    "weather",
-    N_ ("Weather"),             /* 与设置天气板块标题同串 */
-    "right", 2,                 /* 默认布局 R:2（world-clock R:0、date-detail R:1 之后） */
-    weather_create,
-    weather_update,
-    NULL,                       /* 无显隐联动需求（占位无周期刷新） */
-    FALSE,                      /* 默认不出现：布局列表勾选后才显示 */
-};
-
 /* ── 注册表 ─────────────────────────────────────────────────────── */
 
 const CalPopupModule * const *
 cal_popup_modules_get_registered (gsize *n)
 {
-    /* 核心 2 个 + 各 feature 贡献（traditional 1 个 = festival-info；
-     * 阶段 4 worldclock 在此追加其贡献的模块集）。NULL 结尾 */
+    /* 核心 2 个 + 各 feature 贡献（worldclock 贡献 world-clock、
+     * weather 贡献 weather，均在 features/features.c 注册）。NULL 结尾 */
     static const CalPopupModule *modules[8];
     static gsize module_count = 0;
     static gsize initialized = 0;
@@ -363,7 +325,6 @@ cal_popup_modules_get_registered (gsize *n)
                         && count < G_N_ELEMENTS (modules) - 1; j++)
                 modules[count++] = &feature_modules[j];
         }
-        modules[count++] = &weather_module;                   /* 右 2（默认不出现） */
         modules[count] = NULL;
         module_count = count;
         g_once_init_leave (&initialized, 1);
