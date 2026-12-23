@@ -47,6 +47,7 @@ xfce4-starcal-plugin/
 ├── core/                        # 与面板无关的核心工具
 │   ├── clock.{c,h}              #   时间源：tick 定时器 + "tick" 信号
 │   ├── format.{c,h}             #   格式引擎：预设定义、strftime 渲染
+│   ├── log.{c,h}                #   持久日志（~/.cache/xfce4-starcal-plugin.log）
 │   └── timezones.{c,h}          #   IANA 时区枚举（阶段 4 使用）
 ├── features/                    # 可插拔功能（阶段 3 起）
 │   ├── feature-provider.h       #   统一接口定义 + 注册表
@@ -926,6 +927,12 @@ enable = false
   计算值，configure 事件按高度变化去重落盘。TreeView 大小随条目数量与
   内容自适应（自然高 = 全部行、自然宽 = 列内容），**最小高 = 对应右侧按钮堆叠高**（各按钮自然高之和 + 间距；
   按钮/节日/布局三块分别 4/2/3 按钮——空列表不塌缩）；外层滚动改双向按需（横纵均 AUTOMATIC，正常恒不出现）。
+
+**持久日志（2026-12-23 用户要求，`core/log.{c,h}`）**
+- 插件启动时在 `calendar_construct` 最早处调用 `cal_log_init()`：为本插件日志域（`G_LOG_DOMAIN=xfce4-starcal-plugin`）安装 GLib 日志处理器，所有插件日志写入 `~/.cache/xfce4-starcal-plugin.log`（缓存目录经 `g_get_user_cache_dir()`，遵循 `XDG_CACHE_HOME`），并继续交给 GLib 默认处理器保留原有 stderr/journal 行为。
+- 行格式 `YYYY-MM-DD HH:MM:SS [LEVEL] message`；级别映射 `g_debug→DEBUG`、`g_info`/`g_message→INFO`、`g_warning→WARNING`、`g_critical`/`g_error→ERROR`；消息内换行替换为空格，每条日志严格一行。
+- 默认记录 `INFO` 及以上；环境变量 `starcal_debug` 在 `cal_log_init()` 首次调用时读取一次（非空且非 `0`/`false`/`off`/`no` 即开启 `DEBUG`），之后不再读取，修改需重启面板/插件。
+- 天气请求日志按“实际请求对象”在数据层逐条输出，不再在 finish 汇总（避免乡镇回退后把上级区县的 403 误记到原乡镇 ID）：成功 INFO；失败 ERROR（含请求地址、`GError` 错误域/错误码/错误信息；HTTP 非 2xx 的错误信息附带状态码与响应体摘要）；乡镇页面解析为空/失败时 WARNING 并注明将回退上级区县，回退后的上级区县作为独立请求单独记录；请求取消记 INFO。HTTP 传输层 `cal_weather_http_get_sync` 只用 DEBUG 记录每次 GET 起止，默认级别不重复输出。
 
 ## 4. 构建与安装
 

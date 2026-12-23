@@ -452,9 +452,25 @@ out:
     return ok;
 }
 
-gchar *
-cal_weather_http_get_sync (const gchar *url, const gchar *referer,
-                           GCancellable *cancellable, GError **error)
+static gchar *
+weather_http_body_excerpt (const gchar *body)
+{
+    gchar *excerpt;
+    gchar *p;
+
+    if (body == NULL || *body == '\0')
+        return g_strdup ("（空响应体）");
+    excerpt = g_strndup (body, 512);
+    for (p = excerpt; *p != '\0'; p++)
+        if (*p == '\r' || *p == '\n' || *p == '\t')
+            *p = ' ';
+    g_strchomp (excerpt);
+    return excerpt;
+}
+
+static gchar *
+weather_http_get_sync_internal (const gchar *url, const gchar *referer,
+                                GCancellable *cancellable, GError **error)
 {
     gchar *current;
     guint redirects;
@@ -508,9 +524,12 @@ cal_weather_http_get_sync (const gchar *url, const gchar *referer,
 
         if (response.status < 200 || response.status >= 300)
         {
+            gchar *excerpt = weather_http_body_excerpt (response.body);
+
             g_set_error (error, G_IO_ERROR, G_IO_ERROR_FAILED,
-                         "HTTP request failed with status %d",
-                         response.status);
+                         "HTTP request failed with status %d; response: %s",
+                         response.status, excerpt);
+            g_free (excerpt);
             cal_weather_http_response_clear (&response);
             g_free (current);
             return NULL;
@@ -528,4 +547,48 @@ cal_weather_http_get_sync (const gchar *url, const gchar *referer,
 
     g_free (current);
     return NULL;
+}
+
+static gchar *
+weather_http_error_detail (const GError *error)
+{
+    const gchar *domain;
+
+    if (error == NULL)
+        return g_strdup ("无返回错误信息");
+    domain = error->domain != 0 ? g_quark_to_string (error->domain) : NULL;
+    return g_strdup_printf ("错误域=%s，代码=%d，信息=%s",
+                            domain != NULL ? domain : "unknown",
+                            error->code,
+                            error->message != NULL ? error->message
+                                                   : "（空）");
+}
+
+gchar *
+cal_weather_http_get_sync (const gchar *url, const gchar *referer,
+                           GCancellable *cancellable, GError **error)
+{
+    gchar *body;
+
+    g_return_val_if_fail (url != NULL, NULL);
+    g_debug ("天气 HTTP 请求开始：GET %s", url);
+    body = weather_http_get_sync_internal (url, referer, cancellable, error);
+    if (body != NULL)
+    {
+        g_debug ("天气 HTTP 请求成功：GET %s，响应 %zu 字节",
+                 url, strlen (body));
+    }
+    else
+    {
+        const GError *gerror = error != NULL ? *error : NULL;
+        gchar *detail = weather_http_error_detail (gerror);
+
+        if (gerror != NULL
+            && g_error_matches (gerror, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+            g_debug ("天气 HTTP 请求已取消：GET %s，%s", url, detail);
+        else
+            g_debug ("天气 HTTP 请求失败：GET %s，%s", url, detail);
+        g_free (detail);
+    }
+    return body;
 }

@@ -19,6 +19,7 @@
 #include "settings-dialog.h"
 #include "settings-store.h"
 #include "core/i18n.h"
+#include "core/log.h"
 #include "features/traditional/festival-data.h"
 #include "features/traditional/traditional.h"
 
@@ -144,6 +145,10 @@ calendar_construct (XfcePanelPlugin *panel_plugin)
 {
     CalendarPlugin *plugin;
     GError *error = NULL;
+
+    /* 持久日志：先于任何可能产生日志的初始化；starcal_debug 仅此处
+     * 首次读取一次（进程内幂等） */
+    cal_log_init ();
 
     /* 国际化（wrapper 进程内幂等） */
     xfce_textdomain (GETTEXT_PACKAGE, LOCALEDIR, "UTF-8");

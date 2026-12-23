@@ -83,6 +83,7 @@ plugin_sources = files(
     'core/format.c',
     'core/clock.c',
     'core/i18n.c',
+    'core/log.c',
     'features/features.c',
     'features/traditional/chinese-lunar.c',
     'features/traditional/festival-data.c',
@@ -215,6 +216,19 @@ test_solar_terms = executable(
 test('solar-terms', test_solar_terms,
      env: ['FESTIVAL_EXTRA_DIR=' + join_paths(meson.project_source_root(),
                                               'data-extra', 'festivals')])
+
+# 持久日志：默认 info 以上 / starcal_debug 开启 debug（各起独立进程，
+# 因为环境变量只在首次 cal_log_init 时读取一次）
+test_log = executable(
+    'test-log',
+    ['tests/test-log.c', 'core/log.c'],
+    include_directories: inc,
+    dependencies: [glib_dep],
+    install: false,
+)
+test('log-default', test_log)
+test('log-debug', test_log, args: ['debug'],
+     env: ['starcal_debug=1'])
 
 # 翻译定义见 po/meson.build
 subdir('po')

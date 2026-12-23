@@ -40,6 +40,22 @@ cp data-extra/festivals/chinese-*.conf ~/.config/xfce4-starcal-plugin/festivals/
 内置数据仅保留国际纪念日（international-days）与用户目录初始化模板；
 用户目录同名文件覆盖系统级，`custom.conf` 自定义条目不受影响。
 
+## 日志
+
+插件运行日志持久化到 `~/.cache/xfce4-starcal-plugin.log`（设置了
+`XDG_CACHE_HOME` 时为 `$XDG_CACHE_HOME/xfce4-starcal-plugin.log`），每行
+格式为 `YYYY-MM-DD HH:MM:SS [LEVEL] message`，级别包括 `DEBUG`、`INFO`、
+`WARNING`、`ERROR`。
+
+- 默认记录 `INFO` 及以上级别；设置环境变量 `starcal_debug=1`（非空且非
+  `0` / `false` / `off` / `no` 的任意值）后额外记录 `DEBUG`。
+- `starcal_debug` 只在插件启动时读取一次；修改后需重启面板（或重新加载
+  插件）才生效。
+- 每次天气城市检索与天气拉取都会按“实际请求对象”写一行：成功记 `INFO`；
+  失败记 `ERROR`，包含请求地址、错误域、错误码与错误信息，HTTP 非 2xx 还会
+  附带返回响应体摘要。乡镇页面解析为空时记 `WARNING` 并注明将回退上级区县，
+  回退后的上级请求单独记一行，不会把上级的错误归到原乡镇请求上。
+
 ## 许可证
 
 本项目以 [GPL-2.0-or-later](COPYING)（GNU 通用公共许可证第 2 版或更新版本）发布。

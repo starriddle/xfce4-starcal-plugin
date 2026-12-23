@@ -1011,6 +1011,57 @@ cal_weather_parse_town (const gchar *html, const gchar *fallback_name,
     return TRUE;
 }
 
+/* ── 日志辅助 ───────────────────────────────────────────────────── */
+
+static gchar *
+weather_error_detail (const GError *error)
+{
+    const gchar *domain;
+
+    if (error == NULL)
+        return g_strdup ("无返回错误信息");
+    domain = error->domain != 0 ? g_quark_to_string (error->domain) : NULL;
+    return g_strdup_printf ("错误域=%s，代码=%d，信息=%s",
+                            domain != NULL ? domain : "unknown",
+                            error->code,
+                            error->message != NULL ? error->message
+                                                   : "（空）");
+}
+
+static gchar *
+weather_body_excerpt (const gchar *body)
+{
+    gchar *excerpt;
+    gchar *p;
+
+    if (body == NULL || *body == '\0')
+        return g_strdup ("（空响应体）");
+    excerpt = g_strndup (body, 512);
+    for (p = excerpt; *p != '\0'; p++)
+        if (*p == '\r' || *p == '\n' || *p == '\t')
+            *p = ' ';
+    g_strchomp (excerpt);
+    return excerpt;
+}
+
+/* 设置串形如 "周浦镇 · 浦东新区 · 上海"（乡镇・城市・省份）；回退上级
+ * 区县时取城市段作为日志/兜底显示名，避免把原乡镇名误标到上级请求上 */
+static gchar *
+weather_parent_display_name (const gchar *city)
+{
+    gchar **parts;
+    guint n;
+    gchar *name;
+
+    if (city == NULL || *city == '\0')
+        return g_strdup ("");
+    parts = g_strsplit (city, " · ", -1);
+    n = g_strv_length (parts);
+    name = g_strdup (n >= 3 ? parts[n - 2] : city);
+    g_strfreev (parts);
+    return name;
+}
+
 /* ── 异步检索/拉取（GTask 工作线程）────────────────────────────── */
 
 typedef struct
@@ -1055,32 +1106,67 @@ search_task_thread (GTask *task, gpointer source_object, gpointer task_data,
     GError *error = NULL;
     gchar *url, *body;
     GPtrArray *results;
+    const gchar *query = st->query != NULL ? st->query : "";
 
     (void) source_object;
     url = cal_weather_search_url (st->query);
     body = cal_weather_http_get_sync (url, CAL_WEATHER_REFERER, cancellable,
                                       &error);
-    g_free (url);
     if (body == NULL)
     {
+        gchar *detail = weather_error_detail (error);
+
+        if (error != NULL
+            && g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+            g_info ("天气城市检索已取消：query=\"%s\"，请求地址=%s，%s",
+                    query, url, detail);
+        else
+            g_critical ("天气城市检索失败：query=\"%s\"，请求地址=%s，%s",
+                        query, url, detail);
+        g_free (detail);
+        g_free (url);
         g_task_return_error (task, error);
         return;
     }
     if (g_cancellable_is_cancelled (cancellable))
     {
+        g_info ("天气城市检索已取消：query=\"%s\"，请求地址=%s",
+                query, url);
         g_free (body);
+        g_free (url);
         g_task_return_new_error (task, G_IO_ERROR, G_IO_ERROR_CANCELLED,
                                  "Cancelled");
         return;
     }
     results = cal_weather_parse_search (body);
-    g_free (body);
     if (results == NULL)
     {
+        gchar *excerpt = weather_body_excerpt (body);
+
+        g_critical ("天气城市检索失败：query=\"%s\"，请求地址=%s，解析失败"
+                    "（响应内容：%s）", query, url, excerpt);
+        g_free (excerpt);
+        g_free (body);
+        g_free (url);
         g_task_return_new_error (task, G_IO_ERROR, G_IO_ERROR_INVALID_DATA,
                                  "Malformed weather search response");
         return;
     }
+    if (results->len == 0)
+    {
+        gchar *excerpt = weather_body_excerpt (body);
+
+        g_warning ("天气城市检索无结果：query=\"%s\"，请求地址=%s，返回 0 个"
+                   "候选（响应内容：%s）", query, url, excerpt);
+        g_free (excerpt);
+    }
+    else
+    {
+        g_info ("天气城市检索成功：query=\"%s\"，请求地址=%s，返回 %u 个候选",
+                query, url, results->len);
+    }
+    g_free (body);
+    g_free (url);
     g_task_return_pointer (task, results,
                            (GDestroyNotify) g_ptr_array_unref);
 }
@@ -1094,6 +1180,8 @@ cal_weather_search_async (const gchar *query,
     GTask *task;
     WeatherSearchTask *st;
 
+    g_debug ("天气城市检索开始：query=\"%s\"",
+             query != NULL ? query : "");
     task = g_task_new (NULL, cancellable, callback, user_data);
     g_task_set_source_tag (task, (gpointer) cal_weather_search_async);
     st = g_new0 (WeatherSearchTask, 1);
@@ -1127,29 +1215,82 @@ fetch_city_data (const gchar *id, const gchar *fallback_name,
     gchar *sk_url = cal_weather_city_sk_url (id, now_ms);
     gchar *sk_body = cal_weather_http_get_sync (sk_url, CAL_WEATHER_REFERER,
                                                 cancellable, error);
-    gchar *dz_url, *dz_body;
+    gchar *dz_url = NULL, *dz_body = NULL;
     GError *dz_error = NULL;
-    gboolean ok;
+    gboolean ok = FALSE;
+    const gchar *sid = id != NULL ? id : "";
+    const gchar *name = fallback_name != NULL ? fallback_name : "";
+    gchar *detail;
 
-    g_free (sk_url);
     if (sk_body == NULL)
+    {
+        detail = weather_error_detail (error != NULL ? *error : NULL);
+        if (error != NULL && *error != NULL
+            && g_error_matches (*error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+            g_info ("天气请求已取消：id=%s，名称=\"%s\"，请求地址=%s，%s",
+                    sid, name, sk_url, detail);
+        else
+            g_critical ("天气请求失败：id=%s，名称=\"%s\"，请求地址=%s，%s",
+                        sid, name, sk_url, detail);
+        g_free (detail);
+        g_free (sk_url);
         return FALSE;
+    }
     dz_url = cal_weather_city_dingzhi_url (id, now_ms);
     dz_body = cal_weather_http_get_sync (dz_url, CAL_WEATHER_REFERER,
                                          cancellable, &dz_error);
-    g_free (dz_url);
+    if (dz_body == NULL && dz_error != NULL
+        && !g_error_matches (dz_error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+    {
+        detail = weather_error_detail (dz_error);
+        g_warning ("天气预报接口请求失败（已忽略，继续使用实况数据）：id=%s，"
+                   "名称=\"%s\"，请求地址=%s，%s",
+                   sid, name, dz_url, detail);
+        g_free (detail);
+    }
     g_clear_error (&dz_error);
     if (g_cancellable_is_cancelled (cancellable))
     {
+        g_info ("天气请求已取消：id=%s，名称=\"%s\"，实况地址=%s，预报地址=%s",
+                sid, name, sk_url, dz_url);
         g_free (sk_body);
         g_free (dz_body);
+        g_free (sk_url);
+        g_free (dz_url);
         g_set_error (error, G_IO_ERROR, G_IO_ERROR_CANCELLED, "Cancelled");
         return FALSE;
     }
     ok = cal_weather_parse_city (sk_body, dz_body, id, fallback_name,
                                  out, error);
+    if (ok)
+    {
+        CalWeatherData *city = out != NULL ? *out : NULL;
+
+        g_info ("天气请求成功：id=%s，名称=\"%s\"，实况地址=%s，预报地址=%s，"
+                "位置=\"%s\"，天气=\"%s\"，温度=\"%s\"，更新时间=\"%s\"",
+                sid, name, sk_url, dz_url,
+                city != NULL && city->location != NULL
+                    ? city->location : "",
+                city != NULL && city->weather != NULL ? city->weather : "",
+                city != NULL && city->temperature != NULL
+                    ? city->temperature : "",
+                city != NULL && city->updated != NULL ? city->updated : "");
+    }
+    else
+    {
+        gchar *excerpt = weather_body_excerpt (sk_body);
+
+        detail = weather_error_detail (error != NULL ? *error : NULL);
+        g_critical ("天气请求失败：id=%s，名称=\"%s\"，实况地址=%s，预报地址=%s，"
+                    "解析失败：%s（响应内容：%s）",
+                    sid, name, sk_url, dz_url, detail, excerpt);
+        g_free (detail);
+        g_free (excerpt);
+    }
     g_free (sk_body);
     g_free (dz_body);
+    g_free (sk_url);
+    g_free (dz_url);
     return ok;
 }
 
@@ -1171,11 +1312,57 @@ fetch_task_thread (GTask *task, gpointer source_object, gpointer task_data,
         gchar *body = cal_weather_http_get_sync (url, NULL, cancellable,
                                                  &error);
 
-        g_free (url);
-        if (body != NULL)
+        if (body == NULL)
+        {
+            gchar *detail = weather_error_detail (error);
+
+            if (error != NULL
+                && g_error_matches (error, G_IO_ERROR,
+                                    G_IO_ERROR_CANCELLED))
+                g_info ("天气请求已取消：id=%s，名称=\"%s\"，请求地址=%s，%s",
+                        ft->id, ft->fallback_name, url, detail);
+            else
+                g_critical ("天气请求失败：id=%s，名称=\"%s\"，请求地址=%s，%s",
+                            ft->id, ft->fallback_name, url, detail);
+            g_free (detail);
+        }
+        else
         {
             ok = cal_weather_parse_town (body, ft->fallback_name, &data,
                                          &error);
+            if (ok)
+            {
+                g_info ("天气请求成功：id=%s，名称=\"%s\"，请求地址=%s，"
+                        "位置=\"%s\"，天气=\"%s\"，温度=\"%s\"，更新时间=\"%s\"",
+                        ft->id, ft->fallback_name, url,
+                        data != NULL && data->location != NULL
+                            ? data->location : "",
+                        data != NULL && data->weather != NULL
+                            ? data->weather : "",
+                        data != NULL && data->temperature != NULL
+                            ? data->temperature : "",
+                        data != NULL && data->updated != NULL
+                            ? data->updated : "");
+            }
+            else
+            {
+                gchar *detail = weather_error_detail (error);
+                const gchar *hint =
+                    g_cancellable_is_cancelled (cancellable)
+                        ? "；请求已取消" : "；将回退到上级区县";
+
+                if (error != NULL && error->message != NULL
+                    && strstr (error->message,
+                               "Empty town weather data") != NULL)
+                    g_warning ("天气请求失败：id=%s，名称=\"%s\"，请求地址=%s，"
+                               "页面返回的天气数据为空（%s）%s",
+                               ft->id, ft->fallback_name, url, detail, hint);
+                else
+                    g_warning ("天气请求失败：id=%s，名称=\"%s\"，请求地址=%s，"
+                               "解析失败（%s）%s",
+                               ft->id, ft->fallback_name, url, detail, hint);
+                g_free (detail);
+            }
             g_free (body);
         }
         /* 部分街道页面 forecast_default 为空：回退到上级区县（12 位 ID
@@ -1187,16 +1374,21 @@ fetch_task_thread (GTask *task, gpointer source_object, gpointer task_data,
 
             if (cal_weather_id_kind (parent) == CAL_WEATHER_KIND_CITY)
             {
+                gchar *parent_name = weather_parent_display_name (
+                    ft->fallback_name);
+
                 g_clear_error (&error);
                 cal_weather_data_free (data);
                 data = NULL;
-                ok = fetch_city_data (parent, ft->fallback_name, cancellable,
+                ok = fetch_city_data (parent, parent_name, cancellable,
                                       &data, &error);
                 if (ok && data != NULL)
                     data->is_fallback = TRUE;
+                g_free (parent_name);
             }
             g_free (parent);
         }
+        g_free (url);
     }
     else if (kind == CAL_WEATHER_KIND_CITY)
     {
@@ -1207,6 +1399,8 @@ fetch_task_thread (GTask *task, gpointer source_object, gpointer task_data,
     {
         g_set_error (&error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT,
                      "Invalid weather location id: %s", ft->id);
+        g_critical ("天气请求失败：id=%s，名称=\"%s\"，%s",
+                    ft->id, ft->fallback_name, error->message);
     }
 
     if (ok && data != NULL)
@@ -1216,8 +1410,12 @@ fetch_task_thread (GTask *task, gpointer source_object, gpointer task_data,
     {
         cal_weather_data_free (data);
         if (error == NULL)
+        {
             g_set_error (&error, G_IO_ERROR, G_IO_ERROR_FAILED,
                          "Failed to fetch weather");
+            g_critical ("天气请求失败：id=%s，名称=\"%s\"，%s",
+                        ft->id, ft->fallback_name, error->message);
+        }
         g_task_return_error (task, error);
     }
 }
@@ -1231,6 +1429,9 @@ cal_weather_fetch_async (const gchar *id, const gchar *fallback_name,
     GTask *task;
     WeatherFetchTask *ft;
 
+    g_debug ("天气请求开始：id=%s，名称=\"%s\"",
+             id != NULL ? id : "",
+             fallback_name != NULL ? fallback_name : "");
     task = g_task_new (NULL, cancellable, callback, user_data);
     g_task_set_source_tag (task, (gpointer) cal_weather_fetch_async);
     ft = g_new0 (WeatherFetchTask, 1);

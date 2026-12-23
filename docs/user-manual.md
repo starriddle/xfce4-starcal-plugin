@@ -297,6 +297,27 @@ cp data-extra/festivals/*.conf ~/.config/xfce4-starcal-plugin/festivals/
 - **刷新**：弹窗打开时如缓存超过 15 分钟会自动重新拉取，弹窗保持打开期间每 15 分钟刷新一次；关闭弹窗会取消未完成的请求并保留缓存。
 - 本功能需要联网访问 `weather.com.cn`（HTTPS），不要求用户配置 API Key。
 
+## 9. 日志
+
+插件运行日志保存在 `~/.cache/xfce4-starcal-plugin.log`（如系统设置了
+`XDG_CACHE_HOME`，则保存在 `$XDG_CACHE_HOME/xfce4-starcal-plugin.log`）。
+每行包含时间、级别与消息，例如：
+
+```text
+2026-12-23 22:00:00 [INFO] 天气请求成功：id=101020600，名称="浦东新区"，实况地址=https://d1.weather.com.cn/sk_2d/101020600.html?...，预报地址=https://d1.weather.com.cn/dingzhi/101020600.html?...，位置="浦东新区"，天气="多云"，温度="11.4℃"，更新时间="12:35"
+```
+
+- 日志级别为 `DEBUG`、`INFO`、`WARNING`、`ERROR`；默认记录 `INFO` 及以上。
+- 需要更详细的排查信息时，可在启动面板前设置环境变量 `starcal_debug=1`，
+  插件会额外记录 `DEBUG` 日志。该变量只在插件启动时读取一次，修改后需重启
+  面板才生效。
+- 每次天气城市检索和天气数据拉取都会按“实际请求对象”记录一行：成功为
+  `INFO`；失败为 `ERROR`，包含请求地址、错误域、错误码、错误信息，HTTP 非
+  2xx 时还附带返回响应体摘要；乡镇页面返回空数据/解析失败时为 `WARNING`，并
+  注明将回退上级区县。回退后的上级请求会单独记一行（例如周浦镇为空时先出现
+  周浦镇的 `WARNING`，再出现浦东新区的 `ERROR`/请求日志），不会把上级的错误
+  误记到原乡镇 ID 上。
+
 ## 附录 A 日期与时间格式标签
 
 “面板标签格式”“提示格式”“时钟格式”“日期格式”使用 GLib 的 `g_date_time_format` 标签。常用标签如下：
