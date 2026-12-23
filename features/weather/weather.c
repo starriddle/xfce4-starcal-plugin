@@ -1045,7 +1045,8 @@ weather_body_excerpt (const gchar *body)
 }
 
 /* 设置串形如 "周浦镇 · 浦东新区 · 上海"（乡镇・城市・省份）；回退上级
- * 区县时取城市段作为日志/兜底显示名，避免把原乡镇名误标到上级请求上 */
+ * 区县时去掉首段乡镇，保留 "浦东新区 · 上海" 作为日志/兜底显示名，
+ * 避免把原乡镇名误标到上级请求上 */
 static gchar *
 weather_parent_display_name (const gchar *city)
 {
@@ -1057,7 +1058,7 @@ weather_parent_display_name (const gchar *city)
         return g_strdup ("");
     parts = g_strsplit (city, " · ", -1);
     n = g_strv_length (parts);
-    name = g_strdup (n >= 3 ? parts[n - 2] : city);
+    name = n >= 2 ? g_strjoinv (" · ", parts + 1) : g_strdup (city);
     g_strfreev (parts);
     return name;
 }

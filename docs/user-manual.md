@@ -304,7 +304,7 @@ cp data-extra/festivals/*.conf ~/.config/xfce4-starcal-plugin/festivals/
 每行包含时间、级别与消息，例如：
 
 ```text
-2026-12-23 22:00:00 [INFO] 天气请求成功：id=101020600，名称="浦东新区"，实况地址=https://d1.weather.com.cn/sk_2d/101020600.html?...，预报地址=https://d1.weather.com.cn/dingzhi/101020600.html?...，位置="浦东新区"，天气="多云"，温度="11.4℃"，更新时间="12:35"
+2026-12-23 22:00:00 [INFO] 天气请求成功：id=101020600，名称="浦东新区 · 上海"，实况地址=https://d1.weather.com.cn/sk_2d/101020600.html?...，预报地址=https://d1.weather.com.cn/dingzhi/101020600.html?...，位置="浦东新区"，天气="多云"，温度="11.4℃"，更新时间="12:35"
 ```
 
 - 日志级别为 `DEBUG`、`INFO`、`WARNING`、`ERROR`；默认记录 `INFO` 及以上。

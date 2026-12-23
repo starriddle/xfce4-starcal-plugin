@@ -356,6 +356,12 @@ http_get_once (const gchar *url, const gchar *referer,
     g_string_append (request, "Accept: */*\r\n");
     g_string_append (request, "Accept-Encoding: identity\r\n");
     g_string_append (request, "Connection: close\r\n");
+    /* weather.com.cn 的 CDN 会拒绝缺少浏览器 Fetch Metadata 的请求
+     * （d1 / toy1 实测直接 403；补上以下头后恢复 200，cookie 预热无效）。
+     * 与浏览器 XHR/fetch 发出的同站请求头保持一致。 */
+    g_string_append (request, "Sec-Fetch-Dest: empty\r\n");
+    g_string_append (request, "Sec-Fetch-Mode: cors\r\n");
+    g_string_append (request, "Sec-Fetch-Site: same-site\r\n");
     if (referer != NULL && *referer != '\0')
         g_string_append_printf (request, "Referer: %s\r\n", referer);
     g_string_append (request, "\r\n");
